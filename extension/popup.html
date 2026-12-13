@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spoon2</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Spoon2</h1>
+    <output id="status" role="status">Loading</output>
+  </header>
+  <form id="connection">
+    <label for="url">Server URL</label>
+    <input id="url" type="url" placeholder="wss://server.example/cdp" required>
+    <label for="secret">Secret key</label>
+    <input id="secret" type="password" autocomplete="off" maxlength="512">
+    <div class="actions">
+      <button id="connect" type="submit" disabled>Connect</button>
+      <button id="disconnect" type="button" disabled>Disconnect</button>
+    </div>
+  </form>
+  <section aria-labelledby="tabs">
+    <h2 id="tabs">Approved tabs</h2>
+    <button id="attach" type="button" disabled>Approve current tab</button>
+    <ul id="sessions"></ul>
+  </section>
+  <p id="feedback" role="alert" hidden></p>
+</body>
+</html>

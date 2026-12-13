@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Spoon2",
+  "description": "Share CDP diagnostics for tabs you approve.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["activeTab", "alarms", "debugger", "storage"],
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "action": {"default_popup": "popup.html", "default_title": "Spoon2"}
+}
