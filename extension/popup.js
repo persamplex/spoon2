@@ -4,6 +4,7 @@ const secret = byId("secret");
 const status = byId("status");
 const sessions = byId("sessions");
 const feedback = byId("feedback");
+const tabActions = byId("tabActions");
 const approvalResult = byId("approvalResult");
 const labels = {
   disconnected: "Disconnected", connecting: "Connecting",
@@ -34,6 +35,8 @@ async function refresh() {
   status.textContent = labels[data.state];
   status.dataset.state = data.state;
   status.title = data.detail;
+  tabActions.checked = data.tabActions;
+  tabActions.disabled = busy || data.state !== "connected";
   byId("connect").disabled = busy;
   byId("attach").disabled = byId("attachAll").disabled = busy || data.state !== "connected";
   if (data.state !== "connected") approvalResult.hidden = true;
@@ -80,6 +83,7 @@ byId("connection").addEventListener("submit", event => {
   event.preventDefault();
   void run("connect", {url: url.value.trim(), secret: secret.value});
 });
+tabActions.addEventListener("change", () => run("tabActions", {enabled: tabActions.checked}));
 byId("attachAll").addEventListener("click", () => run("attachAll"));
 byId("attach").addEventListener("click", () => run("attach"));
 byId("disconnect").addEventListener("click", () => run("disconnect"));

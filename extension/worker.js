@@ -1,9 +1,14 @@
 import {Sessions} from "./sessions.js";
+import {TabActions} from "./tab-actions.js";
 import {Transport, endpoint} from "./transport.js";
 
 const alarmName = "connection-watchdog";
 const sessions = new Sessions(message => transport.send(message), () => transport.connection);
-const transport = new Transport(() => sessions.revokeAll(), message => sessions.command(message));
+const transport = new Transport(() => {
+  sessions.revokeAll();
+  tabs.reset();
+}, message => message.type === "tab.open" ? tabs.open(message) : sessions.command(message));
+const tabs = new TabActions(transport);
 let config = {};
 
 function start() {
@@ -30,7 +35,7 @@ async function handle(message) {
     case "status":
       return {
         state: transport.state, detail: transport.detail, url: config.url ?? "",
-        hasSecret: Boolean(config.secret), sessions: sessions.list(),
+        hasSecret: Boolean(config.secret), tabActions: tabs.allowed, sessions: sessions.list(),
       };
     case "connect": {
       const url = endpoint(message.url);
@@ -48,6 +53,9 @@ async function handle(message) {
       transport.stop();
       config = {...config, enabled: false};
       await Promise.all([chrome.storage.local.set({config}), chrome.alarms.clear(alarmName)]);
+      return {};
+    case "tabActions":
+      tabs.setAllowed(message.enabled === true);
       return {};
     case "attach":
       await sessions.attachActiveTab();

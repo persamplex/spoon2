@@ -13,3 +13,13 @@ Start with `docker compose up -d --build`. Check the reverse proxy configuration
 | `/spoon2/api/metrics/<session-id>` | Operator bearer token | Numeric Chrome performance metrics for an approved tab. |
 
 Send the operator key as `Authorization: Bearer <operator-key>`. Approve tabs in Chrome after the extension connects. Session IDs expire on detach, navigation, or disconnect. The API requests metrics on demand and sessions are kept in memory.
+
+## Open a blank tab in a group
+
+Enable **Let this server open grouped tabs** in Spoon2 1.2 or newer. From the server checkout, the operator can run:
+
+```sh
+docker exec -i spoon2 python - wss://YOUR_DOMAIN/spoon2/manage 'تست' < open_tab.py
+```
+
+The operator WebSocket uses the same bearer token as the HTTP API. The operator request is `{"type":"tab.open","group":"تست"}`. The bridge requires exactly one browser with tab actions enabled. The reply contains the group name and whether it was reused.

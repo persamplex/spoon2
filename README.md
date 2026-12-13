@@ -16,6 +16,10 @@ Use **Detach** for one tab or **Disconnect** to revoke all access and stop recon
 
 Spoon2 exposes a fixed set of Chrome diagnostics for page lifecycle and numeric performance metrics. The popup controls tab approval and revocation. The protocol is documented with wire examples and error codes in [PROTOCOL.md](PROTOCOL.md).
 
+## Open grouped tabs
+
+Enable **Let this server open grouped tabs** after connecting. An authenticated operator can open one blank tab in a named group in the last focused regular Chrome window. Spoon2 reuses an exact group name. The permission expires on disconnect and is independent of CDP diagnostics approval.
+
 ## Backend
 
 See the [server setup](server/README.md) for Docker Compose, Nginx, and the authenticated diagnostics API.

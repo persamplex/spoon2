@@ -48,6 +48,7 @@ class Peer:
     socket: ServerConnection
     sessions: dict = field(default_factory=dict)
     pending: dict = field(default_factory=dict)
+    can_open_tabs: bool = False
 
     async def send(self, **data):
         await self.socket.send(json.dumps(data, separators=(",", ":"), allow_nan=False))
@@ -55,18 +56,21 @@ class Peer:
     async def command(self, session, method):
         if session not in self.sessions:
             raise LookupError("session unavailable")
+        reply = await self.exchange(type="command", sessionId=session, method=method)
+        if "error" in reply or not isinstance(reply.get("result"), dict):
+            raise ValueError("diagnostics request failed")
+        return reply["result"]
+
+    async def exchange(self, **payload):
         request_id = secrets.token_hex(16)
         reply = asyncio.get_running_loop().create_future()
         self.pending[request_id] = reply
         try:
             async with asyncio.timeout(4):
-                await self.send(type="command", id=request_id, sessionId=session, method=method)
-                result = await reply
+                await self.send(id=request_id, **payload)
+                return await reply
         finally:
             self.pending.pop(request_id, None)
-        if "error" in result or not isinstance(result.get("result"), dict):
-            raise ValueError("diagnostics request failed")
-        return result["result"]
 
     def receive(self, data):
         kind = data.get("type")
@@ -76,6 +80,8 @@ class Peer:
                 self.sessions.setdefault(session, asyncio.Lock())
         elif kind == "session.closed" and session_id(session):
             self.sessions.pop(session, None)
+        elif kind == "capabilities":
+            self.can_open_tabs = data.get("openTab") is True
         elif kind == "response" and isinstance(data.get("id"), str):
             reply = self.pending.get(data["id"])
             if reply and not reply.done():
@@ -114,6 +120,10 @@ class Bridge:
             if len(origins) != 1 or not self.allowed_origin.fullmatch(origins[0]):
                 return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
             return None
+        if path == PREFIX + "/manage":
+            if request.headers.get_all("Origin") or not self.authorized(request.headers):
+                return self.reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
+            return None
         if path == PREFIX + "/healthz":
             return self.reply(connection, HTTPStatus.OK, ok=True)
         metrics_prefix = PREFIX + "/api/metrics/"
@@ -147,6 +157,37 @@ class Bridge:
         except (ConnectionClosed, LookupError, TimeoutError, ValueError):
             return self.reply(connection, HTTPStatus.BAD_GATEWAY, error="diagnostics_unavailable")
         return self.reply(connection, HTTPStatus.OK, sessionId=session, metrics=result.get("metrics", []))
+
+    async def websocket(self, socket):
+        if socket.request.path == PREFIX + "/manage":
+            await self.manage(socket)
+            return
+        await self.extension(socket)
+
+    async def manage(self, socket):
+        try:
+            async with asyncio.timeout(6):
+                request = message(await socket.recv())
+            group = request.get("group")
+            if request.get("type") != "tab.open" or set(request) != {"type", "group"} or \
+                    not isinstance(group, str) or not group.strip() or len(group) > 40:
+                await socket.send(json.dumps({"error": {"code": "INVALID_GROUP"}}))
+                return
+            peers = [peer for peer in self.peers if peer.can_open_tabs]
+            if len(peers) != 1:
+                code = "TAB_ACTIONS_DISABLED" if not peers else "MULTIPLE_BROWSERS_ENABLED"
+                await socket.send(json.dumps({"error": {"code": code}}))
+                return
+            try:
+                reply = await peers[0].exchange(type="tab.open", group=group)
+            except (TimeoutError, ConnectionClosed):
+                reply = {"error": {"code": "BROWSER_UNAVAILABLE"}}
+            payload = {key: reply[key] for key in ("result", "error") if key in reply}
+            await socket.send(json.dumps(payload))
+        except ConnectionClosed:
+            pass
+        except (TimeoutError, ValueError):
+            await socket.close(1008, "Protocol error")
 
     async def extension(self, socket):
         if self.socket_slots.locked():
@@ -197,7 +238,7 @@ async def main():
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
-    async with serve(bridge.extension, "0.0.0.0", 8765, process_request=bridge.request,
+    async with serve(bridge.websocket, "0.0.0.0", 8765, process_request=bridge.request,
                      max_size=8192, max_queue=8,
                      compression=None, open_timeout=15, close_timeout=3):
         print("Spoon2 listening on port 8765", flush=True)

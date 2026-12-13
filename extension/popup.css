@@ -49,3 +49,6 @@ section { border-top: 1px solid var(--line); padding-top: 14px; }
 ul { padding: 0; margin: 0; }
 li { margin-top: 8px; }
 #feedback { color: light-dark(#9e2619, #ffae9f); margin: 12px 0 0; }
+
+.tab-actions { margin-top: 14px; }
+.tab-actions input { vertical-align: middle; }

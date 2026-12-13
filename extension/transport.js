@@ -142,7 +142,7 @@ export class Transport {
         this.#lost(socket, "Invalid request ID.");
         return;
       }
-      const response = message.type === "command" ? await this.#onCommand(message) :
+      const response = ["command", "tab.open"].includes(message.type) ? await this.#onCommand(message) :
         {error: {code: "UNKNOWN_MESSAGE_TYPE"}};
       if (socket === this.connection) this.send({type: "response", id: message.id, ...response});
     };

@@ -32,3 +32,7 @@ Allowed commands are `Page.enable`, `Page.disable`, `Performance.enable`, `Perfo
 Error codes are `UNKNOWN_MESSAGE_TYPE`, `SESSION_UNAVAILABLE`, `METHOD_OR_PARAMS_DENIED`, `SESSION_BUSY` and `CDP_COMMAND_FAILED`. The extension sends code-only errors so that Chrome errors cannot disclose page content. Session closure reasons are `user`, `navigation`, `tab_closed`, `tab_replaced` and `debugger_detached`. Chrome may emit a detach event before a tab-close notification.
 
 A missed heartbeat reply closes the socket on the next heartbeat tick. On connection loss the extension revokes all approvals and retries with exponential backoff up to 30 seconds. The server discards all session IDs when the socket closes. After reconnection, the user approves each tab again. Using Disconnect disables automatic reconnect until the user selects Connect again.
+
+## Optional tab actions
+
+Spoon2 1.2 sends `{"type":"capabilities","openTab":true}` after a user enables grouped tabs for the current connection. Disabling it sends the same message with `false`. A fresh connection always starts disabled. The server may send `{"type":"tab.open","id":"r2","group":"تست"}`. The correlated result is `{"group":"تست","reused":false}` on first creation. Tab opening is limited to blank tabs with a short cooldown and is separate from the diagnostics session protocol.
