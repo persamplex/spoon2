@@ -12,6 +12,8 @@ The server sends only authentication frames until authentication finishes. An au
 
 ## Sessions and requests
 
+Bulk approval emits one `session.opened` message per successfully attached tab. Each session has its own ID and can be detached independently. Tab URLs and titles are not included in session messages.
+
 | Direction | JSON example | Meaning |
 | --- | --- | --- |
 | Extension → server | `{"type":"session.opened","sessionId":"s"}` | User approved a tab and Chrome attached. |

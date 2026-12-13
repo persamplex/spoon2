@@ -1,5 +1,8 @@
 import {projectEvent, projectResult, validMethod} from "./diagnostics.js";
 
+const isWebTab = (tab, url) => tab?.id !== undefined && !tab.incognito &&
+  tab.status === "complete" && !tab.pendingUrl && /^https?:\/\//i.test(url ?? "");
+
 export class Sessions {
   #byId = new Map();
   #byTab = new Map();
@@ -32,18 +35,50 @@ export class Sessions {
   }
 
   async attachActiveTab() {
-    const connection = this.#online();
-    if (!connection) throw new Error("Connect to the server first.");
+    const connection = this.#requireConnection();
     const [tab] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
-    if (tab?.id === undefined || !/^https?:\/\//i.test(tab.url ?? "") ||
-        tab.pendingUrl || tab.status !== "complete" || tab.incognito) {
+    if (!isWebTab(tab, tab?.url)) {
       throw new Error("Open a fully loaded HTTP or HTTPS tab to approve it.");
     }
+    await this.#attach(tab.id, connection);
+  }
+
+  async attachAllTabs() {
+    const connection = this.#requireConnection();
+    const [tabs, targets] = await Promise.all([
+      chrome.tabs.query({status: "complete"}),
+      chrome.debugger.getTargets(),
+    ]);
+    const pageUrls = new Map(targets.filter(target => target.type === "page" &&
+      target.tabId !== undefined).map(target => [target.tabId, target.url]));
+    let attached = 0;
+    let skipped = 0;
+    for (const tab of tabs) {
+      if (connection !== this.#online()) throw new Error("The connection changed. Approve the tabs again.");
+      if (!isWebTab(tab, pageUrls.get(tab.id)) || this.#byTab.get(tab.id)?.active) continue;
+      try {
+        await this.#attach(tab.id, connection);
+        attached++;
+      } catch {
+        skipped++;
+      }
+    }
+    if (connection !== this.#online()) throw new Error("The connection changed. Approve the tabs again.");
+    return {attached, skipped};
+  }
+
+  #requireConnection() {
+    const connection = this.#online();
+    if (!connection) throw new Error("Connect to the server first.");
+    return connection;
+  }
+
+  async #attach(tabId, connection) {
     if (connection !== this.#online()) throw new Error("The connection changed. Approve the tab again.");
-    if (this.#byTab.has(tab.id)) throw new Error("This tab already has a session.");
-    const session = {id: crypto.randomUUID(), tabId: tab.id, active: false, pending: false};
-    this.#byTab.set(tab.id, session);
-    session.attach = chrome.debugger.attach({tabId: tab.id}, "1.3");
+    if (this.#byTab.has(tabId)) throw new Error("This tab already has a session.");
+    const session = {id: crypto.randomUUID(), tabId, active: false, pending: false};
+    this.#byTab.set(tabId, session);
+    session.attach = chrome.debugger.attach({tabId}, "1.3");
     try {
       await session.attach;
       if (session.closing) throw new Error("Approval expired. Approve the tab again.");
@@ -51,7 +86,7 @@ export class Sessions {
       this.#byId.set(session.id, session);
       this.#send({type: "session.opened", sessionId: session.id});
     } catch (error) {
-      if (!session.closing) this.#byTab.delete(tab.id);
+      if (!session.closing) this.#byTab.delete(tabId);
       throw error;
     }
   }

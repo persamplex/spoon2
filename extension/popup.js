@@ -4,6 +4,7 @@ const secret = byId("secret");
 const status = byId("status");
 const sessions = byId("sessions");
 const feedback = byId("feedback");
+const approvalResult = byId("approvalResult");
 const labels = {
   disconnected: "Disconnected", connecting: "Connecting",
   connected: "Connected", reconnecting: "Reconnecting",
@@ -34,7 +35,8 @@ async function refresh() {
   status.dataset.state = data.state;
   status.title = data.detail;
   byId("connect").disabled = busy;
-  byId("attach").disabled = busy || data.state !== "connected";
+  byId("attach").disabled = byId("attachAll").disabled = busy || data.state !== "connected";
+  if (data.state !== "connected") approvalResult.hidden = true;
   byId("disconnect").disabled = data.state === "disconnected";
   const current = JSON.stringify(data.sessions);
   if (current === lastSessions) return;
@@ -54,10 +56,17 @@ async function run(action, values) {
   if (busy && action !== "disconnect") return;
   busy = true;
   byId("connect").disabled = true;
-  byId("attach").disabled = true;
+  byId("attach").disabled = byId("attachAll").disabled = true;
+  approvalResult.hidden = true;
   showFeedback("");
   try {
-    await send(action, values);
+    const result = await send(action, values);
+    if (action === "attachAll") {
+      const count = result.attached;
+      const skipped = result.skipped ? " " + result.skipped + " eligible tabs could not be attached." : "";
+      approvalResult.textContent = count + (count === 1 ? " new tab approved." : " new tabs approved.") + skipped;
+      approvalResult.hidden = false;
+    }
     if (action === "connect") secret.value = "";
   } catch (error) {
     showFeedback(error.message);
@@ -71,6 +80,7 @@ byId("connection").addEventListener("submit", event => {
   event.preventDefault();
   void run("connect", {url: url.value.trim(), secret: secret.value});
 });
+byId("attachAll").addEventListener("click", () => run("attachAll"));
 byId("attach").addEventListener("click", () => run("attach"));
 byId("disconnect").addEventListener("click", () => run("disconnect"));
 const poll = () => refresh().catch(error => showFeedback(error.message));

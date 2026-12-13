@@ -52,6 +52,8 @@ async function handle(message) {
     case "attach":
       await sessions.attachActiveTab();
       return {};
+    case "attachAll":
+      return sessions.attachAllTabs();
     case "detach":
       await sessions.detach(message.id);
       return {};

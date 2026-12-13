@@ -24,7 +24,11 @@
   </form>
   <section aria-labelledby="tabs">
     <h2 id="tabs">Approved tabs</h2>
-    <button id="attach" type="button" disabled>Approve current tab</button>
+    <div class="actions">
+      <button id="attachAll" type="button" disabled>Approve all open tabs</button>
+      <button id="attach" type="button" disabled>Current tab</button>
+    </div>
+    <p id="approvalResult" role="status" hidden></p>
     <ul id="sessions"></ul>
   </section>
   <p id="feedback" role="alert" hidden></p>
