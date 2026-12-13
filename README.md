@@ -16,6 +16,10 @@ Use **Detach** for one tab or **Disconnect** to revoke all access and stop recon
 
 Spoon2 exposes a fixed set of Chrome diagnostics for page lifecycle and numeric performance metrics. The popup controls tab approval and revocation. The protocol is documented with wire examples and error codes in [PROTOCOL.md](PROTOCOL.md).
 
+## Backend
+
+See the [server setup](server/README.md) for Docker Compose, Nginx, and the authenticated diagnostics API.
+
 ## Integration test
 
 Run `python3 tests/browser_integration.py --chrome /path/to/chromium` on Linux with Chromium 120 or newer, Python with `websockets>=15`, and OpenSSL. The test starts its own browser profile, fixture pages and WSS endpoint. The fixture uses a temporary TLS certificate and runs the unmodified extension in headless mode.

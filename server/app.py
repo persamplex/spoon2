@@ -1,0 +1,208 @@
+"""Spoon2's authenticated WebSocket peer and read-only diagnostics API."""
+
+import asyncio
+from dataclasses import dataclass, field
+import hmac
+from http import HTTPStatus
+import json
+import os
+import re
+import secrets
+import signal
+from uuid import UUID
+
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.exceptions import ConnectionClosed
+
+PREFIX = "/spoon2"
+PROOF = re.compile(r"[0-9a-f]{64}")
+EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}")
+MAX_SESSIONS = 128
+
+
+def credential(name):
+    value = os.environ.get(name, "")
+    if len(value.encode()) < 32 or not value.isascii():
+        raise SystemExit(f"{name} must contain at least 32 ASCII characters")
+    return value
+
+
+def session_id(value):
+    try:
+        return isinstance(value, str) and str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def message(raw):
+    if not isinstance(raw, str):
+        raise ValueError("Text frames required")
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Object required")
+    return data
+
+
+@dataclass(eq=False)
+class Peer:
+    socket: ServerConnection
+    sessions: dict = field(default_factory=dict)
+    pending: dict = field(default_factory=dict)
+
+    async def send(self, **data):
+        await self.socket.send(json.dumps(data, separators=(",", ":"), allow_nan=False))
+
+    async def command(self, session, method):
+        if session not in self.sessions:
+            raise LookupError("session unavailable")
+        request_id = secrets.token_hex(16)
+        reply = asyncio.get_running_loop().create_future()
+        self.pending[request_id] = reply
+        try:
+            async with asyncio.timeout(4):
+                await self.send(type="command", id=request_id, sessionId=session, method=method)
+                result = await reply
+        finally:
+            self.pending.pop(request_id, None)
+        if "error" in result or not isinstance(result.get("result"), dict):
+            raise ValueError("diagnostics request failed")
+        return result["result"]
+
+    def receive(self, data):
+        kind = data.get("type")
+        session = data.get("sessionId")
+        if kind == "session.opened" and session_id(session):
+            if len(self.sessions) < MAX_SESSIONS:
+                self.sessions.setdefault(session, asyncio.Lock())
+        elif kind == "session.closed" and session_id(session):
+            self.sessions.pop(session, None)
+        elif kind == "response" and isinstance(data.get("id"), str):
+            reply = self.pending.get(data["id"])
+            if reply and not reply.done():
+                reply.set_result(data)
+
+
+class Bridge:
+    def __init__(self):
+        self.shared_secret = credential("SPOON2_SECRET")
+        self.operator_key = credential("SPOON2_OPERATOR_KEY")
+        if self.shared_secret == self.operator_key:
+            raise SystemExit("Use distinct extension and operator keys")
+        origin = os.environ.get("SPOON2_EXTENSION_ORIGIN")
+        if origin and not EXTENSION_ORIGIN.fullmatch(origin):
+            raise SystemExit("SPOON2_EXTENSION_ORIGIN must be a Chrome extension origin")
+        self.allowed_origin = re.compile(re.escape(origin)) if origin else EXTENSION_ORIGIN
+        self.peers = set()
+        self.socket_slots = asyncio.Semaphore(16)
+
+    @staticmethod
+    def reply(connection, status, **body):
+        response = connection.respond(status, json.dumps(body) + "\n")
+        response.headers["Content-Type"] = "application/json"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def authorized(self, headers):
+        entries = headers.get_all("Authorization")
+        return len(entries) == 1 and hmac.compare_digest(
+            entries[0].encode(), ("Bearer " + self.operator_key).encode())
+
+    async def request(self, connection, request):
+        path = request.path
+        if path == PREFIX + "/ws":
+            origins = request.headers.get_all("Origin")
+            if len(origins) != 1 or not self.allowed_origin.fullmatch(origins[0]):
+                return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
+            return None
+        if path == PREFIX + "/healthz":
+            return self.reply(connection, HTTPStatus.OK, ok=True)
+        metrics_prefix = PREFIX + "/api/metrics/"
+        if path != PREFIX + "/api/sessions" and not path.startswith(metrics_prefix):
+            return self.reply(connection, HTTPStatus.NOT_FOUND, error="not_found")
+        if not self.authorized(request.headers):
+            return self.reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
+
+        if path == PREFIX + "/api/sessions":
+            return self.reply(connection, HTTPStatus.OK, connections=len(self.peers),
+                              sessions=[session for peer in self.peers for session in peer.sessions])
+
+        session = path.removeprefix(metrics_prefix)
+        for peer in self.peers:
+            lock = peer.sessions.get(session)
+            if lock is not None:
+                break
+        else:
+            return self.reply(connection, HTTPStatus.NOT_FOUND, error="session_unavailable")
+
+        if lock.locked():
+            return self.reply(connection, HTTPStatus.CONFLICT, error="session_busy")
+        try:
+            async with lock:
+                await peer.command(session, "Performance.enable")
+                try:
+                    result = await peer.command(session, "Performance.getMetrics")
+                finally:
+                    if session in peer.sessions:
+                        await peer.command(session, "Performance.disable")
+        except (ConnectionClosed, LookupError, TimeoutError, ValueError):
+            return self.reply(connection, HTTPStatus.BAD_GATEWAY, error="diagnostics_unavailable")
+        return self.reply(connection, HTTPStatus.OK, sessionId=session, metrics=result.get("metrics", []))
+
+    async def extension(self, socket):
+        if self.socket_slots.locked():
+            await socket.close(1013, "Server busy")
+            return
+        async with self.socket_slots:
+            await self.handle_extension(socket)
+
+    async def handle_extension(self, socket):
+        peer = Peer(socket)
+        nonce = secrets.token_hex(32)
+        try:
+            await peer.send(type="auth.challenge", version=1, nonce=nonce)
+            async with asyncio.timeout(7):
+                response = message(await socket.recv())
+            proof = response.get("proof")
+            expected = hmac.digest(self.shared_secret.encode(), ("spoon2.v1:" + nonce).encode(), "sha256").hex()
+            if response.get("type") != "auth.response" or not isinstance(proof, str) \
+                    or not PROOF.fullmatch(proof) or not hmac.compare_digest(proof, expected):
+                await peer.send(type="auth.error")
+                await socket.close(1008, "Authentication failed")
+                return
+
+            self.peers.add(peer)
+            await peer.send(type="auth.ok")
+            while True:
+                async with asyncio.timeout(55):
+                    data = message(await socket.recv())
+                if data.get("type") == "ping":
+                    await peer.send(type="pong")
+                else:
+                    peer.receive(data)
+        except ConnectionClosed:
+            pass
+        except (TimeoutError, ValueError):
+            await socket.close(1008, "Protocol error")
+        finally:
+            self.peers.discard(peer)
+            peer.sessions.clear()
+            for future in peer.pending.values():
+                if not future.done():
+                    future.set_result({"error": "connection_ended"})
+
+
+async def main():
+    bridge = Bridge()
+    stopped = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(signum, stopped.set)
+    async with serve(bridge.extension, "0.0.0.0", 8765, process_request=bridge.request,
+                     max_size=8192, max_queue=8,
+                     compression=None, open_timeout=15, close_timeout=3):
+        print("Spoon2 listening on port 8765", flush=True)
+        await stopped.wait()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
