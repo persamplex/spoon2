@@ -16,4 +16,4 @@ Spoon2 exposes a fixed set of Chrome diagnostics for page lifecycle and numeric 
 
 ## Integration test
 
-Run `python3 tests/browser_integration.py --chrome /path/to/chromium` on Linux with Chromium 120 or newer, Python with `websockets>=14`, and OpenSSL. The test starts its own browser profile, fixture pages and WSS endpoint. The fixture uses a temporary TLS certificate and a test-only tab metadata permission so the popup can be driven in headless mode.
+Run `python3 tests/browser_integration.py --chrome /path/to/chromium` on Linux with Chromium 120 or newer, Python with `websockets>=15`, and OpenSSL. The test starts its own browser profile, fixture pages and WSS endpoint. The fixture uses a temporary TLS certificate and a test-only tab metadata permission so the popup can be driven in headless mode.

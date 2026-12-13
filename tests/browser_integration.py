@@ -182,8 +182,13 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     async def approve(target):
         await browser.activate(target)
         await browser.until(target, "document.readyState", "complete")
+        await browser.until(popup, "document.querySelector('#attach').disabled === false")
         await browser.evaluate(popup, "document.querySelector('#attach').click()")
-        return (await peer.expect(messages, "session.opened"))["sessionId"]
+        try:
+            return (await peer.expect(messages, "session.opened"))["sessionId"]
+        except TimeoutError:
+            feedback = await browser.evaluate(popup, "document.querySelector('#feedback').textContent")
+            raise AssertionError(f"Tab approval produced no session. {feedback}") from None
 
     session_one = await approve(fixture_one)
     session_two = await approve(fixture_two)
