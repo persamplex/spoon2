@@ -8,10 +8,6 @@ export class TabActions {
     this.#transport = transport;
   }
 
-  get allowed() {
-    return this.#allowed;
-  }
-
   setAllowed(value) {
     this.#allowed = value && Boolean(this.#transport.connection);
     this.#transport.send({type: "capabilities", openTab: this.#allowed});

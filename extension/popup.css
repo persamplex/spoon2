@@ -12,14 +12,13 @@ body {
   background: light-dark(#fafbfe, #17202a);
   color: light-dark(#162236, #e6edf7);
 }
-header, li, .actions {
+header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 h1 { font-size: 20px; margin: 0; }
-h2 { font-size: 15px; margin: 0 0 10px; }
 output {
   border-radius: 12px;
   padding: 4px 8px;
@@ -43,12 +42,7 @@ input, button {
 button { cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); }
-.actions { justify-content: flex-start; margin-top: 3px; }
-#connect, #attachAll { color: var(--accent); font-weight: 600; }
-section { border-top: 1px solid var(--line); padding-top: 14px; }
-ul { padding: 0; margin: 0; }
-li { margin-top: 8px; }
+#toggle { color: var(--accent); font-weight: 600; }
+#toggle[aria-pressed="true"] { color: light-dark(#9e2619, #ffae9f); }
+#access, #approvedTabs { margin: 0; }
 #feedback { color: light-dark(#9e2619, #ffae9f); margin: 12px 0 0; }
-
-.tab-actions { margin-top: 14px; }
-.tab-actions input { vertical-align: middle; }

@@ -7,18 +7,24 @@ A standalone Chrome Manifest V3 extension that sends CDP diagnostics for tabs yo
 1. Extract the Spoon2 ZIP, or clone this repository.
 2. In Chrome 120 or newer, open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted directory containing `manifest.json`, or the repository's `extension` directory.
-4. Open the Spoon2 toolbar popup, enter the WSS endpoint and shared secret, and select **Connect**. The server must implement the [Spoon2 protocol](PROTOCOL.md).
-5. Select **Approve all open tabs** in the toolbar popup to share diagnostics from all currently loaded HTTP and HTTPS tabs across regular Chrome windows. Select **Current tab** to approve just the active tab.
+4. Open Spoon2, enter the WSS endpoint and shared secret, and select **Turn on**.
 
-Bulk approval applies to the tabs open at the time you click. Chrome UI, extension pages, private tabs and tabs that are still loading are skipped. Click the button again when a new tab is ready.
+While on, Spoon2 shares numeric diagnostics from loaded HTTP and HTTPS tabs in regular Chrome windows and lets the authenticated server open blank grouped tabs. New web tabs join automatically after loading. **Turn off** disconnects and revokes both capabilities. When updating from a version with separate approval controls, turn on Spoon2 once to enable the combined permission. Saved connection settings are retained.
 
-Use **Detach** for one tab or **Disconnect** to revoke all access and stop reconnecting. Navigation revokes the approval for that tab. Connection loss also clears approvals, and a fresh connection starts with zero sessions.
+The [protocol](PROTOCOL.md) documents the diagnostics and grouped-tab actions.
 
-Spoon2 exposes a fixed set of Chrome diagnostics for page lifecycle and numeric performance metrics. The popup controls tab approval and revocation. The protocol is documented with wire examples and error codes in [PROTOCOL.md](PROTOCOL.md).
+## Update the existing Windows installation
+
+Download `Update-Spoon2.ps1` from the update endpoint on the Spoon2 server and run it against the directory already loaded in Chrome. The script downloads the latest ZIP, verifies its checksum, and updates the same directory. In `chrome://extensions`, click **Reload** on the existing Spoon2 card to load the new files. Chrome keeps the extension ID and its saved settings when reloading that directory.
+
+```powershell
+Unblock-File -LiteralPath .\Update-Spoon2.ps1
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Update-Spoon2.ps1 -ExtensionPath 'C:\path\to\existing\Spoon2'
+```
 
 ## Open grouped tabs
 
-Enable **Let this server open grouped tabs** after connecting. An authenticated operator can open one blank tab in a named group in the last focused regular Chrome window. Spoon2 reuses an exact group name. The permission expires on disconnect and is independent of CDP diagnostics approval.
+Turn on Spoon2 to enable grouped tabs. An authenticated operator can open one blank tab in a named group in the last focused regular Chrome window. Spoon2 reuses an exact group name. Each connection enables these actions while the Spoon2 switch is on.
 
 ## Backend
 

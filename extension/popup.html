@@ -17,23 +17,10 @@
     <input id="url" type="url" placeholder="wss://server.example/cdp" required>
     <label for="secret">Secret key</label>
     <input id="secret" type="password" autocomplete="off" maxlength="512">
-    <div class="actions">
-      <button id="connect" type="submit" disabled>Connect</button>
-      <button id="disconnect" type="button" disabled>Disconnect</button>
-    </div>
+    <p id="access">While on, Spoon2 shares diagnostics from web tabs and lets this server open blank grouped tabs.</p>
+    <button id="toggle" type="submit" disabled aria-pressed="false" aria-describedby="access">Turn on</button>
   </form>
-  <section aria-labelledby="tabs">
-    <h2 id="tabs">Approved tabs</h2>
-    <div class="actions">
-      <button id="attachAll" type="button" disabled>Approve all open tabs</button>
-      <button id="attach" type="button" disabled>Current tab</button>
-    </div>
-    <p id="approvalResult" role="status" hidden></p>
-    <ul id="sessions"></ul>
-  </section>
-  <section class="tab-actions">
-    <label><input id="tabActions" type="checkbox" disabled> Let this server open grouped tabs</label>
-  </section>
+  <p id="approvedTabs" role="status" hidden></p>
   <p id="feedback" role="alert" hidden></p>
 </body>
 </html>

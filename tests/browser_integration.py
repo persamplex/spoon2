@@ -154,7 +154,7 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     fixture_two = await browser.tab(fixture + "/two")
     popup = await browser.tab(f"chrome-extension://{extension}/popup.html")
     try:
-        await browser.until(popup, "document.querySelector('#connect')?.disabled === false")
+        await browser.until(popup, "document.querySelector('#toggle')?.disabled === false")
     except TimeoutError:
         print(await browser.evaluate(popup, "[location.href, document.body.innerText]"))
         print(await browser.call("Target.getTargets", {}))
@@ -163,36 +163,29 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     async def configure(key):
         await browser.evaluate(popup, f"""document.querySelector('#url').value = {json.dumps(endpoint)};
             document.querySelector('#secret').value = {json.dumps(key)};
-            document.querySelector('#connect').click();""")
+            document.querySelector('#toggle').click();""")
 
     await configure("wrong-for-this-fixture")
     await asyncio.wait_for(peer.rejected.wait(), TIMEOUT)
     await browser.until(popup, "document.querySelector('#status').textContent", "Reconnecting")
+    await browser.evaluate(popup, "document.querySelector('#toggle').click()")
+    await browser.until(popup, "document.querySelector('#status').textContent", "Off")
+    for target in (fixture_one, fixture_two):
+        await browser.until(target, "document.readyState", "complete")
     await configure(SECRET)
     socket, messages = await peer.next_connection()
     await browser.until(popup, "document.querySelector('#status').textContent", "Connected")
     print("PASS WSS and HMAC authentication (invalid and valid secret)", flush=True)
 
-    await peer.command(socket, "unapproved", "bad", "Performance.enable")
-    await peer.expect(messages, "response", id="unapproved", error={"code": "SESSION_UNAVAILABLE"})
-
-    async def approve_all(connection_messages, count):
-        await browser.until(popup, "document.querySelector('#attachAll').disabled === false")
-        await browser.evaluate(popup, "document.querySelector('#attachAll').click()")
-        sessions = [(await peer.expect(connection_messages, "session.opened"))["sessionId"]
-                    for _ in range(count)]
-        announcement = f"{count} new tab approved." if count == 1 else f"{count} new tabs approved."
-        await browser.until(popup, """document.querySelector('#approvalResult').hidden ?
-            null : document.querySelector('#approvalResult').textContent""", announcement)
-        return sessions
-
-    for target in (fixture_one, fixture_two):
-        await browser.until(target, "document.readyState", "complete")
-    opened = await approve_all(messages, 2)
+    await peer.expect(messages, "capabilities", openTab=True)
+    opened = [(await peer.expect(messages, "session.opened"))["sessionId"] for _ in range(2)]
     session_one, session_two = opened
     assert session_one != session_two
-    await approve_all(messages, 0)
-    print("PASS one-click approval of all open web tabs and no duplicate sessions", flush=True)
+    assert await browser.evaluate(popup, "document.querySelectorAll('button').length") == 1
+    await browser.until(popup, "document.querySelector('#approvedTabs').textContent", "2 web tabs connected")
+    await peer.command(socket, "unapproved", "bad", "Performance.enable")
+    await peer.expect(messages, "response", id="unapproved", error={"code": "SESSION_UNAVAILABLE"})
+    print("PASS one on/off control enables diagnostics and grouped tabs together", flush=True)
 
     await peer.command(socket, "enable1", session_one, "Performance.enable")
     await peer.command(socket, "enable2", session_two, "Performance.enable")
@@ -224,32 +217,25 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     for method in ("Page.disable", "Performance.disable"):
         await peer.command(socket, method, session_one, method)
         await peer.expect(messages, "response", id=method, result={})
-    await browser.until(popup, "document.querySelectorAll('#sessions li').length", 2)
-    await browser.evaluate(popup, f"document.querySelectorAll('#sessions button')[{opened.index(session_one)}].click()")
-    await peer.expect(messages, "session.closed", sessionId=session_one, reason="user")
-
     await browser.evaluate(fixture_two, "location.href = '/new-page'")
     await peer.expect(messages, "session.closed", sessionId=session_two, reason="navigation")
+    replacement_id = (await peer.expect(messages, "session.opened"))["sessionId"]
+    assert replacement_id not in opened
     await peer.command(socket, "revoked", session_two, "Performance.getMetrics")
     await peer.expect(messages, "response", id="revoked", error={"code": "SESSION_UNAVAILABLE"})
-    print("PASS real CDP event, manual detach and revocation on navigation", flush=True)
+    print("PASS real CDP event and navigation starts a fresh session", flush=True)
 
     await asyncio.wait_for(peer.ping.wait(), 23)
     fixture_three = await browser.tab(fixture + "/three")
     await browser.until(fixture_three, "document.readyState", "complete")
-    await browser.until(popup, "document.querySelectorAll('#sessions li').length", 0)
-    old_id, *_ = await approve_all(messages, 3)
+    old_id = (await peer.expect(messages, "session.opened"))["sessionId"]
     await socket.close()
     new_socket, new_messages = await peer.next_connection()
-    await browser.until(popup, "document.querySelectorAll('#sessions li').length", 0)
+    await peer.expect(new_messages, "capabilities", openTab=True)
+    new_ids = [(await peer.expect(new_messages, "session.opened"))["sessionId"] for _ in range(3)]
+    assert len(set(new_ids)) == 3 and old_id not in new_ids
     await peer.command(new_socket, "stale", old_id, "Performance.enable")
     await peer.expect(new_messages, "response", id="stale", error={"code": "SESSION_UNAVAILABLE"})
-    await approve_all(new_messages, 3)
-    await peer.send(new_socket, type="tab.open", id="disabled", group="تست")
-    await peer.expect(new_messages, "response", id="disabled", error={"code": "TAB_ACTIONS_DISABLED"})
-    await browser.until(popup, "document.querySelector('#tabActions').disabled === false")
-    await browser.evaluate(popup, "document.querySelector('#tabActions').click()")
-    await peer.expect(new_messages, "capabilities", openTab=True)
     await peer.send(new_socket, type="tab.open", id="reject-url", group="تست", url=fixture)
     await peer.expect(new_messages, "response", id="reject-url", error={"code": "INVALID_GROUP"})
     await peer.send(new_socket, type="tab.open", id="open", group="تست")
@@ -260,17 +246,17 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     targets = (await browser.call("Target.getTargets", {}))["targetInfos"]
     assert sum(t.get("url") == "about:blank" and t["type"] == "page" for t in targets) == 3, targets
     print("PASS Chrome opens blank tabs and reuses the named group after local consent", flush=True)
-    await browser.evaluate(popup, "document.querySelector('#disconnect').click()")
+    await browser.evaluate(popup, "document.querySelector('#toggle').click()")
     await asyncio.wait_for(new_socket.wait_closed(), TIMEOUT)
-    await browser.until(popup, "document.querySelector('#status').textContent", "Disconnected")
-    await browser.until(popup, "document.querySelectorAll('#sessions li').length", 0)
+    await browser.until(popup, "document.querySelector('#status').textContent", "Off")
+    await browser.until(popup, "document.querySelector('#approvedTabs').hidden", True)
     try:
         await asyncio.wait_for(peer.connections.get(), 2)
     except TimeoutError:
         pass
     else:
         raise AssertionError("Disconnect opened another connection.")
-    print("PASS 20-second heartbeat, automatic reconnect without old approvals, and immediate disconnect", flush=True)
+    print("PASS 20-second heartbeat, automatic reconnect with fresh session IDs, and immediate disconnect", flush=True)
 
 
 async def main(chrome):

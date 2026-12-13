@@ -25,13 +25,15 @@ export class Transport {
   #heartbeat;
   #delay = 1000;
   #onDrop;
+  #onConnect;
   #onCommand;
   state = "disconnected";
   detail = "";
 
-  constructor(onDrop, onCommand) {
+  constructor(onDrop, onCommand, onConnect) {
     this.#onDrop = onDrop;
     this.#onCommand = onCommand;
+    this.#onConnect = onConnect;
   }
 
   get connection() {
@@ -128,6 +130,7 @@ export class Transport {
           waitingPong = true;
           this.send({type: "ping"});
         }, heartbeatMs);
+        this.#onConnect();
         return;
       }
       if (phase !== "connected") {

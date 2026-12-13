@@ -6,13 +6,17 @@ const isWebTab = (tab, url) => tab?.id !== undefined && !tab.incognito &&
 export class Sessions {
   #byId = new Map();
   #byTab = new Map();
+  #canceled = new Set();
   #send;
   #online;
 
   constructor(send, online) {
     this.#send = send;
     this.#online = online;
-    chrome.debugger.onDetach.addListener(({tabId}) => this.detachTab(tabId, "debugger_detached", false));
+    chrome.debugger.onDetach.addListener(({tabId}, reason) => {
+      if (reason === "canceled_by_user" && this.#byTab.get(tabId)?.active) this.#canceled.add(tabId);
+      this.detachTab(tabId, "debugger_detached", false);
+    });
     chrome.debugger.onEvent.addListener((source, method, params) => {
       const session = this.#byTab.get(source.tabId);
       const event = projectEvent(method, params);
@@ -25,22 +29,20 @@ export class Sessions {
         void this.detachTab(tabId, "navigation");
       }
     });
-    chrome.tabs.onRemoved.addListener(tabId => this.detachTab(tabId, "tab_closed", false));
+    chrome.tabs.onRemoved.addListener(tabId => {
+      this.#canceled.delete(tabId);
+      this.detachTab(tabId, "tab_closed", false);
+    });
     chrome.tabs.onReplaced.addListener((_added, removed) =>
       this.detachTab(removed, "tab_replaced", false));
   }
 
-  list() {
-    return [...this.#byId.values()].map(({id, tabId}) => ({id, tabId}));
+  get count() {
+    return this.#byId.size;
   }
 
-  async attachActiveTab() {
-    const connection = this.#requireConnection();
-    const [tab] = await chrome.tabs.query({active: true, lastFocusedWindow: true});
-    if (!isWebTab(tab, tab?.url)) {
-      throw new Error("Open a fully loaded HTTP or HTTPS tab to approve it.");
-    }
-    await this.#attach(tab.id, connection);
+  clearCanceled() {
+    this.#canceled.clear();
   }
 
   async attachAllTabs() {
@@ -51,20 +53,18 @@ export class Sessions {
     ]);
     const pageUrls = new Map(targets.filter(target => target.type === "page" &&
       target.tabId !== undefined).map(target => [target.tabId, target.url]));
-    let attached = 0;
-    let skipped = 0;
     for (const tab of tabs) {
       if (connection !== this.#online()) throw new Error("The connection changed. Approve the tabs again.");
-      if (!isWebTab(tab, pageUrls.get(tab.id)) || this.#byTab.get(tab.id)?.active) continue;
+      if (!isWebTab(tab, pageUrls.get(tab.id)) || this.#canceled.has(tab.id)) continue;
       try {
+        await this.#byTab.get(tab.id)?.closing;
+        if (this.#byTab.has(tab.id)) continue;
         await this.#attach(tab.id, connection);
-        attached++;
       } catch {
-        skipped++;
+        // Chrome may reject individual targets, for example when DevTools owns them.
       }
     }
     if (connection !== this.#online()) throw new Error("The connection changed. Approve the tabs again.");
-    return {attached, skipped};
   }
 
   #requireConnection() {
@@ -113,11 +113,6 @@ export class Sessions {
     } finally {
       this.#byTab.delete(session.tabId);
     }
-  }
-
-  detach(id) {
-    const session = this.#byId.get(id);
-    return session && this.detachTab(session.tabId, "user");
   }
 
   revokeAll() {
