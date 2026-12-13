@@ -179,19 +179,19 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     await peer.command(socket, "unapproved", "bad", "Performance.enable")
     await peer.expect(messages, "response", id="unapproved", error={"code": "SESSION_UNAVAILABLE"})
 
-    async def approve(target):
+    async def approve(target, connection_messages):
         await browser.activate(target)
         await browser.until(target, "document.readyState", "complete")
         await browser.until(popup, "document.querySelector('#attach').disabled === false")
         await browser.evaluate(popup, "document.querySelector('#attach').click()")
         try:
-            return (await peer.expect(messages, "session.opened"))["sessionId"]
+            return (await peer.expect(connection_messages, "session.opened"))["sessionId"]
         except TimeoutError:
             feedback = await browser.evaluate(popup, "document.querySelector('#feedback').textContent")
             raise AssertionError(f"Tab approval produced no session. {feedback}") from None
 
-    session_one = await approve(fixture_one)
-    session_two = await approve(fixture_two)
+    session_one = await approve(fixture_one, messages)
+    session_two = await approve(fixture_two, messages)
     assert session_one != session_two
 
     await peer.command(socket, "enable1", session_one, "Performance.enable")
@@ -218,6 +218,9 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     event = await peer.expect(messages, "event", sessionId=session_one, method="Performance.metrics")
     assert set(event["params"]) == {"metrics"}, event
     assert event["params"]["metrics"], event
+    for method in ("Page.disable", "Performance.disable"):
+        await peer.command(socket, method, session_one, method)
+        await peer.expect(messages, "response", id=method, result={})
     await browser.until(popup, "document.querySelectorAll('#sessions li').length", 2)
     await browser.evaluate(popup, "document.querySelector('#sessions button').click()")
     await peer.expect(messages, "session.closed", sessionId=session_one, reason="user")
@@ -229,13 +232,13 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     print("PASS real CDP event, manual detach and revocation on navigation", flush=True)
 
     await asyncio.wait_for(peer.ping.wait(), 23)
-    old_id = await approve(fixture_two)
+    old_id = await approve(fixture_two, messages)
     await socket.close()
     new_socket, new_messages = await peer.next_connection()
     await browser.until(popup, "document.querySelectorAll('#sessions li').length", 0)
     await peer.command(new_socket, "stale", old_id, "Performance.enable")
     await peer.expect(new_messages, "response", id="stale", error={"code": "SESSION_UNAVAILABLE"})
-    await approve(fixture_one)
+    await approve(fixture_one, new_messages)
     await browser.evaluate(popup, "document.querySelector('#disconnect').click()")
     await asyncio.wait_for(new_socket.wait_closed(), TIMEOUT)
     await browser.until(popup, "document.querySelector('#status').textContent", "Disconnected")
