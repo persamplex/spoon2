@@ -43,3 +43,17 @@ bearer token. It lists currently authenticated connections. Each list item
 represents a connection and receives a fresh ID on reconnect. The panel refreshes
 every 10 seconds. Device connection events and panel API requests are logged as
 JSON to the container log. API responses include `X-Trace-Id` for correlation.
+
+### Add a panel page
+
+Put the view fragment and page features in `web/pages/<name>/`. Export one call
+to `createPage({ title, description, view, mount })` and add it to the route map
+in `web/shared/app/app.js`. Links use `#<name>`. The function supplies the shell,
+heading and action area. Add `data-page-action` to an action in the fragment to
+move it into the header. Use the mount function's abort signal to clean up timers
+and pending work on navigation.
+
+Use the shared theme for buttons, fields, panels and card grids. Render a grid
+with `createCardList(list, { key, create, update })` and return a stable key for
+each item. It keeps existing card nodes and animates cards when layout positions
+change. It respects the browser's reduced motion preference.

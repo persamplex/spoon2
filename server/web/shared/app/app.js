@@ -1,13 +1,23 @@
-import { mountDevices } from "../../pages/devices/devices.js";
+import { devicesPage } from "../../pages/devices/devices.js";
 
+const pages = new Map([["devices", devicesPage]]);
 const root = document.querySelector("#app-view");
-try {
-  const response = await fetch(new URL("../../pages/devices/view.html", import.meta.url));
-  if (!response.ok) throw new Error("Devices view unavailable");
-  const template = document.createElement("template");
-  template.innerHTML = await response.text();
-  root.replaceChildren(template.content);
-  mountDevices(root);
-} catch {
-  root.textContent = "The Devices panel could not load. Reload the page to try again.";
+let route;
+
+async function showPage() {
+  const name = location.hash.slice(1);
+  route?.abort();
+  const controller = new AbortController();
+  route = controller;
+  try {
+    await (pages.get(name) ?? devicesPage)(root, controller.signal);
+  } catch {
+    if (!controller.signal.aborted) {
+      controller.abort();
+      root.textContent = "The panel could not load. Reload the page to try again.";
+    }
+  }
 }
+
+window.addEventListener("hashchange", showPage);
+void showPage();

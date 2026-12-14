@@ -1,9 +1,11 @@
 import { fetchDevices } from "./device-api.js";
-import { renderDevices } from "./device-list.js";
+import { createDeviceList } from "./device-list.js";
+import { createPage } from "../../shared/app/page.js";
 
 const REFRESH_MS = 10000;
 
-export function mountDevices(root) {
+function mountDevices(root, lifetime) {
+  root.classList.add("devices-panel");
   const form = root.querySelector("#unlock");
   const input = root.querySelector("#key");
   const submit = form.querySelector("button");
@@ -11,6 +13,7 @@ export function mountDevices(root) {
   const list = root.querySelector("#devices");
   const status = root.querySelector("#status");
   const template = root.querySelector("#device-template");
+  const renderDevices = createDeviceList(list, template);
   let session;
   let timer;
 
@@ -22,7 +25,7 @@ export function mountDevices(root) {
     session?.controller.abort();
     session = undefined;
     clearTimeout(timer);
-    list.replaceChildren();
+    renderDevices([]);
     form.hidden = false;
     lock.hidden = true;
     submit.disabled = false;
@@ -41,10 +44,10 @@ export function mountDevices(root) {
       if (result.error) {
         if (unlocking) return reset(result.error, result.trace);
         showStatus(result.error, result.trace);
-        list.replaceChildren();
+        renderDevices([]);
         return;
       }
-      renderDevices(list, template, result.devices);
+      renderDevices(result.devices);
       form.hidden = true;
       lock.hidden = false;
       const count = result.devices.length;
@@ -53,7 +56,7 @@ export function mountDevices(root) {
     } catch {
       if (session !== current) return;
       if (unlocking) return reset("Could not reach Spoon2.");
-      list.replaceChildren();
+      renderDevices([]);
       showStatus("Connection interrupted. Retrying…");
     } finally {
       if (session === current) timer = setTimeout(() => refresh(current), REFRESH_MS);
@@ -68,7 +71,19 @@ export function mountDevices(root) {
     submit.disabled = true;
     showStatus("Connecting…");
     void refresh(session, true);
-  });
-  lock.addEventListener("click", () => reset());
-  window.addEventListener("pagehide", () => reset());
+  }, { signal: lifetime });
+  lock.addEventListener("click", () => reset(), { signal: lifetime });
+  window.addEventListener("pagehide", () => reset(), { signal: lifetime });
+  lifetime.addEventListener("abort", () => {
+    session?.controller.abort();
+    session = undefined;
+    clearTimeout(timer);
+  }, { once: true });
 }
+
+export const devicesPage = createPage({
+  title: "Devices",
+  description: "Enter your panel key to view connected devices.",
+  view: new URL("./view.html", import.meta.url),
+  mount: mountDevices,
+});
