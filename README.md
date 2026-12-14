@@ -11,6 +11,8 @@ A standalone Chrome Manifest V3 extension that sends CDP diagnostics for tabs yo
 
 While on, Spoon2 shares numeric diagnostics from loaded HTTP and HTTPS tabs in regular Chrome windows and lets the authenticated server open blank grouped tabs. New web tabs join automatically after loading. **Turn off** disconnects and revokes both capabilities. When updating from a version with separate approval controls, turn on Spoon2 once to enable the combined permission. Saved connection settings are retained.
 
+A green dot appears next to the tab title while Spoon2 runs a command. It briefly stays visible after the command finishes.
+
 The [protocol](PROTOCOL.md) documents the diagnostics and grouped-tab actions.
 
 ## Update the existing Windows installation

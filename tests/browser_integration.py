@@ -217,6 +217,10 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     for method in ("Page.disable", "Performance.disable"):
         await peer.command(socket, method, session_one, method)
         await peer.expect(messages, "response", id=method, result={})
+    await browser.until(fixture_one, "document.title.startsWith('🟢 ')")
+    await browser.until(fixture_one, "!document.title.startsWith('🟢 ')")
+    print("PASS tab title shows and clears Spoon2 activity", flush=True)
+
     await browser.evaluate(fixture_two, "location.href = '/new-page'")
     await peer.expect(messages, "session.closed", sessionId=session_two, reason="navigation")
     replacement_id = (await peer.expect(messages, "session.opened"))["sessionId"]

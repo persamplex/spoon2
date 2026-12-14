@@ -1,3 +1,4 @@
+import {markTab} from "./tab-indicator.js";
 import {projectEvent, projectResult, validMethod} from "./diagnostics.js";
 
 const isWebTab = (tab, url) => tab?.id !== undefined && !tab.incognito &&
@@ -107,7 +108,11 @@ export class Sessions {
   async #detach(session, detachDebugger) {
     try {
       await session.attach;
-      if (detachDebugger) await chrome.debugger.detach({tabId: session.tabId});
+      if (detachDebugger) {
+        const target = {tabId: session.tabId};
+        if (session.hasIndicator) await markTab(target, "clear");
+        await chrome.debugger.detach(target);
+      }
     } catch {
       // Chrome may already have detached or closed the target.
     } finally {
@@ -125,14 +130,19 @@ export class Sessions {
     if (!validMethod(method, params)) return {error: {code: "METHOD_OR_PARAMS_DENIED"}};
     if (session.pending) return {error: {code: "SESSION_BUSY"}};
 
+    const target = {tabId: session.tabId};
     session.pending = true;
+    session.hasIndicator = true;
     try {
-      const result = await chrome.debugger.sendCommand({tabId: session.tabId}, method, {});
+      await markTab(target, "begin");
+      if (!session.active) return {error: {code: "SESSION_UNAVAILABLE"}};
+      const result = await chrome.debugger.sendCommand(target, method, {});
       return session.active ? {result: projectResult(method, result)} :
         {error: {code: "SESSION_UNAVAILABLE"}};
     } catch {
       return {error: {code: session.active ? "CDP_COMMAND_FAILED" : "SESSION_UNAVAILABLE"}};
     } finally {
+      if (session.active) await markTab(target, "finish");
       session.pending = false;
     }
   }

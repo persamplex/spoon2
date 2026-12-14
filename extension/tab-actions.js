@@ -1,3 +1,5 @@
+import {markNewTab} from "./tab-indicator.js";
+
 export class TabActions {
   #transport;
   #allowed = false;
@@ -46,6 +48,7 @@ export class TabActions {
       if (!existing) await chrome.tabGroups.update(groupId, {title});
       if (!authorized()) throw new Error();
       this.#lastOpened = Date.now();
+      void markNewTab(tab.id);
       return {result: {group: title, reused: Boolean(existing)}};
     } catch {
       if (tab?.id !== undefined) await chrome.tabs.remove(tab.id).catch(() => {});
