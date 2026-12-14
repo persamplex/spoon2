@@ -35,12 +35,27 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty}) => {
       Object.getOwnPropertyDescriptor(fieldType.prototype, "value").set.call(element, message);
       element.dispatchEvent(new Event("input", {bubbles: true}));
     } else {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const selection = getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      if (!document.execCommand("insertText", false, message)) return {error: "input_failed"};
+      const original = element.innerText;
+      const matchesMessage = () => element.isConnected && element.innerText.trim() === message.trim();
+      // A modal can retain focus. Never direct a document command into its editor.
+      if (document.activeElement === element) {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (document.activeElement === element && element.contains(selection.anchorNode)) {
+          document.execCommand("insertText", false, message);
+        }
+      }
+      if (matchesMessage()) return {ok: true};
+      if (!element.isConnected || original.trim() || element.innerText !== original) return {error: "input_failed"};
+
+      // Rich editors such as ProseMirror handle paste through their own document model.
+      const data = new DataTransfer();
+      data.setData("text/plain", message);
+      element.dispatchEvent(new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}));
+      if (!matchesMessage()) return {error: "input_failed"};
     }
     return {ok: true};
   }

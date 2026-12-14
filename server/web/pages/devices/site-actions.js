@@ -11,6 +11,7 @@ const ERRORS = {
   ambiguous_selector: "The selector matches more than one element.",
   element_missing: "No element matches this selector.",
   element_unavailable: "The matching element is hidden or unsuitable for this action.",
+  input_failed: "The editor did not accept the test message. Nothing was sent.",
   input_not_empty: "Clear the website’s input box before the final test.",
   checks_required: "Run each element test again before the final test.",
   answer_not_verified: "The answer did not match the test number in time.",

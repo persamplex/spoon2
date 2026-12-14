@@ -63,6 +63,26 @@ async function inspectBrowserActions(browser) {
   assert.deepEqual(await execute({kind:"send-button", selector:"#send"}), {ok:true});
   assert.equal(new URL(page.url()).pathname, "/chat/new-conversation");
   assert.deepEqual(await execute({kind:"answer-box", selector:"#answer"}), {ok:true, answer:"سلام"});
+  await page.setContent(`<div contenteditable="true" id="editor"><p><br></p></div>
+    <button id="submit" disabled>Send</button><dialog><input value="untouched"></dialog>`);
+  await page.evaluate(() => {
+    const editor = document.querySelector("#editor");
+    const submit = document.querySelector("#submit");
+    editor.addEventListener("paste", event => {
+      event.preventDefault();
+      editor.querySelector("p").textContent += event.clipboardData.getData("text/plain");
+      submit.disabled = false;
+    });
+    submit.onclick = () => { submit.dataset.sent = editor.innerText; };
+    document.querySelector("dialog").showModal();
+  });
+  const challenge = {kind:"input-box", selector:"#editor", message:"123456", requireEmpty:true};
+  assert.deepEqual(await execute(challenge), {ok:true});
+  assert.deepEqual(await execute(challenge), {error:"input_not_empty"});
+  assert.deepEqual(await execute({kind:"send-button", selector:"#submit"}), {ok:true});
+  assert.equal(await page.locator("#submit").getAttribute("data-sent"), "123456");
+  assert.equal(await page.locator("dialog input").inputValue(), "untouched");
+  assert.equal(await page.locator("dialog:modal").count(), 1);
   await page.close();
 }
 
