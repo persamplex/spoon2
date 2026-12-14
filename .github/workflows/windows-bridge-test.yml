@@ -19,3 +19,8 @@ jobs:
       - name: Start the CMD launcher
         shell: cmd
         run: call bridge\windows\Start-Spoon2.cmd --help
+      - name: Run the packaged panel download
+        shell: cmd
+        run: |
+          python bridge\package_windows.py "%RUNNER_TEMP%\Spoon2.bat"
+          call "%RUNNER_TEMP%\Spoon2.bat" --help

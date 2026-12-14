@@ -1,6 +1,7 @@
 import { fetchDevices, updateSession } from "./device-api.js";
 import { mountEnrollment } from "./device-enrollment.js";
 import { createDeviceList } from "./device-list.js";
+import { mountDownloads } from "./downloads.js";
 import { createPage } from "../../shared/app/page.js";
 
 const REFRESH_MS = 2000;
@@ -16,6 +17,7 @@ function mountDevices(root, lifetime) {
   let session;
   let timer;
   let pending;
+  const setDownloads = mountDownloads(root, lifetime);
   const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
 
   function showStatus(message, trace) {
@@ -34,6 +36,7 @@ function mountDevices(root, lifetime) {
     session = undefined;
     enrollment.close();
     enrollment.setAllowed(false);
+    setDownloads(false);
     render([]);
     form.hidden = false;
     lock.hidden = true;
@@ -59,6 +62,7 @@ function mountDevices(root, lifetime) {
       }
       session ??= { controller: new AbortController() };
       enrollment.setAllowed(true);
+      setDownloads(true);
       form.hidden = true;
       lock.hidden = false;
       render(result.devices);

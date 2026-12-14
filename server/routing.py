@@ -23,6 +23,15 @@ def json_reply(connection, status, **body):
     return response
 
 
+def same_panel_origin(headers):
+    # Nginx overwrites the forwarded scheme; the backend listens on loopback.
+    hosts = headers.get_all("Host")
+    if len(hosts) != 1 or headers.get_all("X-Forwarded-Proto") != ["https"]:
+        return False
+    authority = hosts[0].lower().removesuffix(":443")
+    return bool(authority) and headers.get_all("Origin") == [f"https://{authority}"]
+
+
 class Router:
     def __init__(self, settings, connections):
         self.settings = settings
@@ -66,9 +75,9 @@ class Router:
                                     self.panel_sessions.active(request.headers),
                                     self.connections.connected_devices, json_reply)
         if path == ADMIN_PATH:
-            if not self.connections.registry or not self.settings.panel_origin:
+            if not self.connections.registry:
                 return json_reply(connection, HTTPStatus.SERVICE_UNAVAILABLE, error="enrollment_disabled")
-            if request.headers.get_all("Origin") != [self.settings.panel_origin]:
+            if not same_panel_origin(request.headers):
                 return json_reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
             if not self.panel_sessions.active(request.headers):
                 return json_reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")

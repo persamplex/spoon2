@@ -35,7 +35,7 @@ Build the extension package with `python3 updates/package.py extension OUTPUT_DI
 
 Set `SPOON2_PANEL_PASSWORD` in the server's `.env` file to a password you choose.
 Use printable ASCII characters without leading or trailing spaces. Nginx limits requests to the panel session endpoint per client IP.
-Set `SPOON2_PANEL_ORIGIN=https://YOUR_DOMAIN` for device management.
+The device-management WebSocket checks the request host against the browser origin. Nginx supplies the host and HTTPS scheme; no panel-origin environment variable is needed. Remove `SPOON2_PANEL_ORIGIN` from older installations.
 Recreate the container to apply changes and open `https://YOUR_DOMAIN/spoon2/panel/`.
 Remove the previous `SPOON2_PANEL_KEY` and `SPOON2_DEVICE_ADMIN_KEY` entries
 when migrating. You can reuse the previous admin key as your password.
@@ -61,6 +61,18 @@ Use the shared theme for buttons, fields, panels and card grids. Render a grid
 with `createCardList(list, { key, create, update })` and return a stable key for
 each item. It keeps existing card nodes and animates cards when layout positions
 change. It respects the browser's reduced motion preference.
+
+### Publish the Windows download
+
+From the repository root, build and install the BAT served by Nginx:
+
+```sh
+python3 bridge/package_windows.py /tmp/Spoon2.bat
+install -m 644 /tmp/Spoon2.bat /var/www/spoon2-updates/Spoon2.bat
+```
+
+The archive is embedded in the BAT. Users still need Python and Chrome.
+The **Download** dialog has a Windows download; the other platforms are unavailable.
 
 ### Register Windows devices
 

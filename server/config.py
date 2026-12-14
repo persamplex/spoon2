@@ -19,7 +19,6 @@ class Settings:
     shared_secret: str
     operator_key: str
     panel_password: str
-    panel_origin: str
     allowed_origin: re.Pattern
     device_db: str
 
@@ -37,7 +36,7 @@ class Settings:
         if origin and not EXTENSION_ORIGIN.fullmatch(origin):
             raise SystemExit("SPOON2_EXTENSION_ORIGIN must be a Chrome extension origin")
         return cls(
-            *keys, os.environ.get("SPOON2_PANEL_ORIGIN", ""),
+            *keys,
             re.compile(re.escape(origin)) if origin else EXTENSION_ORIGIN,
             os.environ.get("SPOON2_DEVICE_DB", "/data/devices.sqlite"),
         )

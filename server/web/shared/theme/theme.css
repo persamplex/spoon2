@@ -64,7 +64,7 @@ body {
   margin-block: clamp(2rem, 8vh, 5rem) 2rem;
   box-shadow: inset 0 1px #ffffff12, 0 22px 70px #0005;
 }
-input, button {
+input, button, .button-link {
   font: inherit;
   color: var(--ink);
   border: 1px solid var(--rim);
@@ -74,13 +74,14 @@ input, button {
   padding: .65rem 1rem;
   min-width: 0;
 }
-button { cursor: pointer; color: var(--accent); transition: background-color .18s ease; }
-button:hover:not(:disabled) { background: var(--rim); }
+button, .button-link { cursor: pointer; color: var(--accent); transition: background-color .18s ease; }
+.button-link:hover, button:hover:not(:disabled) { background: var(--rim); }
+.button-link { text-decoration: none; }
 button:disabled { opacity: .6; cursor: wait; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  button { transition: none; }
+  button, .button-link { transition: none; }
 }
 
 .page-header, .card-heading {
@@ -148,3 +149,14 @@ button:disabled { opacity: .6; cursor: wait; }
 .button-danger { color: #ffb9b9; border-color: #fa8b8b55; }
 .button-danger:hover:not(:disabled) { background: #fa8b8b20; }
 .card-grid:empty { display: none; }
+
+.panel-dialog {
+  width: min(29rem, calc(100% - 2rem));
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.panel-dialog::backdrop { background: #020b11bc; }
+.panel-dialog h2 { margin: 0; font-size: 1.25rem; }

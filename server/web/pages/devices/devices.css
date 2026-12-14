@@ -49,17 +49,11 @@
 
 .presence.online { color: #aaf1cc; background: #63d39a15; border-color: #63d39a33; }
 .device-actions { margin-top: .9rem; }
-#device-dialog {
-  width: min(29rem, calc(100% - 2rem));
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--rim);
-  border-radius: var(--radius);
-  padding: clamp(1rem, 4vw, 2rem);
-}
-#device-dialog::backdrop { background: #020b11bc; }
-#device-dialog h2 { margin: 0; font-size: 1.25rem; }
 #device-dialog form { display: grid; gap: .6rem; margin-top: 1rem; }
 #device-dialog dd { overflow-wrap: anywhere; margin: 0 0 .7rem; font-family: monospace; }
 
 #status { color: var(--muted); font-size: .9rem; }
+
+.download-platforms { display: grid; gap: .55rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.download-platforms li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.download-platforms button:disabled { cursor: default; }

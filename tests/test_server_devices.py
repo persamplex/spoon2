@@ -20,7 +20,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 from app import build_router
 from config import Settings
 
-ORIGIN = "https://panel.example.test"
 PASSWORD = "test-42"
 SHARED = "shared-" + "s" * 32
 
@@ -33,7 +32,6 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             "SPOON2_SECRET": SHARED,
             "SPOON2_OPERATOR_KEY": "operator-" + "o" * 32,
             "SPOON2_PANEL_PASSWORD": PASSWORD,
-            "SPOON2_PANEL_ORIGIN": ORIGIN,
             "SPOON2_EXTENSION_ORIGIN": "",
             "SPOON2_DEVICE_DB": str(Path(directory) / "devices.sqlite"),
         }):
@@ -65,9 +63,10 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 return json.load(response)
         return await asyncio.to_thread(read)
 
-    async def manage(self, action, cookie=None, origin=ORIGIN, **fields):
-        headers = {"Cookie": self.cookie if cookie is None else cookie}
-        async with connect(f"ws://{self.address}/devices/ws", origin=origin, additional_headers=headers,
+    async def manage(self, action, cookie=None, origin=None, scheme="https", **fields):
+        headers = {"Cookie": self.cookie if cookie is None else cookie, "X-Forwarded-Proto": scheme}
+        expected = "https://" + self.address.split("/", 1)[0]
+        async with connect(f"ws://{self.address}/devices/ws", origin=origin or expected, additional_headers=headers,
                            open_timeout=2) as socket:
             await socket.send(json.dumps(dict(fields, action=action)))
             return json.loads(await asyncio.wait_for(socket.recv(), 2))
@@ -102,6 +101,9 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(InvalidStatus) as foreign:
             await self.manage("add", origin="https://elsewhere.test", name="Denied")
         self.assertEqual(foreign.exception.response.status_code, 403)
+        with self.assertRaises(InvalidStatus) as insecure:
+            await self.manage("add", scheme="http", name="Denied")
+        self.assertEqual(insecure.exception.response.status_code, 403)
 
         def logout():
             request = Request(f"http://{self.address}/api/panel-session",

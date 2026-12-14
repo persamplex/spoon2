@@ -1,4 +1,5 @@
 <button id="add-device" class="button-primary" type="button" data-page-action hidden>Add device</button>
+<button id="download" type="button" data-page-action hidden>Download</button>
 <button id="lock" type="button" data-page-action hidden>Lock panel</button>
 <form id="unlock" hidden>
   <label for="key">Panel password</label>
@@ -22,7 +23,7 @@
   </li>
 </template>
 
-<dialog id="device-dialog" aria-labelledby="device-dialog-heading">
+<dialog class="panel-dialog" id="device-dialog" aria-labelledby="device-dialog-heading">
   <header class="card-heading">
     <h2 id="device-dialog-heading">Device setup</h2>
     <button type="button" data-close>Close</button>
@@ -41,4 +42,17 @@
     <dt>Connection key</dt><dd data-connection-key></dd>
     <dd><button type="button" data-copy-key>Copy connection key</button></dd>
   </dl>
+</dialog>
+
+<dialog class="panel-dialog" id="download-dialog" aria-labelledby="download-heading">
+  <header class="card-heading">
+    <h2 id="download-heading">Download Spoon2</h2>
+    <button type="button" data-close-download>Close</button>
+  </header>
+  <ul class="download-platforms">
+    <li><span>Windows</span><a class="button-link button-primary" href="../updates/Spoon2.bat" download="Spoon2.bat">.bat</a></li>
+    <li><span>Linux</span><button type="button" disabled>Unavailable</button></li>
+    <li><span>Android</span><button type="button" disabled>Unavailable</button></li>
+    <li><span>iOS</span><button type="button" disabled>Unavailable</button></li>
+  </ul>
 </dialog>
