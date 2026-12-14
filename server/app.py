@@ -44,6 +44,12 @@ def message(raw):
 
 
 @dataclass(eq=False)
+class NativeBrowser:
+    socket: ServerConnection
+    operator_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+@dataclass(eq=False)
 class Peer:
     socket: ServerConnection
     sessions: dict = field(default_factory=dict)
@@ -99,7 +105,9 @@ class Bridge:
             raise SystemExit("SPOON2_EXTENSION_ORIGIN must be a Chrome extension origin")
         self.allowed_origin = re.compile(re.escape(origin)) if origin else EXTENSION_ORIGIN
         self.peers = set()
+        self.native_browsers = set()
         self.socket_slots = asyncio.Semaphore(16)
+        self.native_slots = asyncio.Semaphore(8)
 
     @staticmethod
     def reply(connection, status, **body):
@@ -115,6 +123,17 @@ class Bridge:
 
     async def request(self, connection, request):
         path = request.path
+        if path == PREFIX + "/native/ws":
+            if request.headers.get_all("Origin"):
+                return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
+            return None
+        if path == PREFIX + "/cdp/ws":
+            if request.headers.get_all("Origin") or not self.authorized(request.headers):
+                return self.reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
+            if len(self.native_browsers) != 1:
+                return self.reply(connection, HTTPStatus.SERVICE_UNAVAILABLE,
+                                  error="browser_unavailable")
+            return None
         if path == PREFIX + "/ws":
             origins = request.headers.get_all("Origin")
             if len(origins) != 1 or not self.allowed_origin.fullmatch(origins[0]):
@@ -159,10 +178,82 @@ class Bridge:
         return self.reply(connection, HTTPStatus.OK, sessionId=session, metrics=result.get("metrics", []))
 
     async def websocket(self, socket):
+        if socket.request.path == PREFIX + "/native/ws":
+            await self.native_browser(socket)
+            return
+        if socket.request.path == PREFIX + "/cdp/ws":
+            await self.cdp(socket)
+            return
         if socket.request.path == PREFIX + "/manage":
             await self.manage(socket)
             return
         await self.extension(socket)
+
+    async def native_browser(self, socket):
+        if self.native_slots.locked():
+            await socket.close(1013, "Server busy")
+            return
+        async with self.native_slots:
+            nonce = secrets.token_hex(32)
+            try:
+                await socket.send(json.dumps({
+                    "type": "auth.challenge", "version": 1, "nonce": nonce,
+                }))
+                async with asyncio.timeout(7):
+                    response = message(await socket.recv())
+                proof = response.get("proof")
+                expected = hmac.digest(
+                    self.shared_secret.encode(),
+                    ("spoon2.v1:" + nonce).encode(),
+                    "sha256",
+                ).hex()
+                if response.get("type") != "auth.response" or not isinstance(proof, str) \
+                        or not PROOF.fullmatch(proof) or not hmac.compare_digest(proof, expected):
+                    await socket.send(json.dumps({"type": "auth.error"}))
+                    await socket.close(1008, "Authentication failed")
+                    return
+                browser = NativeBrowser(socket)
+                self.native_browsers.add(browser)
+                await socket.send(json.dumps({"type": "auth.ok"}))
+                print("Spoon2 native CDP browser connected", flush=True)
+                await socket.wait_closed()
+            except ConnectionClosed:
+                pass
+            except (TimeoutError, ValueError):
+                await socket.close(1008, "Protocol error")
+            finally:
+                if "browser" in locals():
+                    self.native_browsers.discard(browser)
+                    print("Spoon2 native CDP browser disconnected", flush=True)
+
+    @staticmethod
+    async def relay(source, destination):
+        async for payload in source:
+            await destination.send(payload)
+
+    async def cdp(self, socket):
+        browsers = tuple(self.native_browsers)
+        if len(browsers) != 1:
+            await socket.close(1013, "Browser unavailable")
+            return
+        browser = browsers[0]
+        if browser.operator_lock.locked():
+            await socket.close(1013, "CDP client already connected")
+            return
+        async with browser.operator_lock:
+            pumps = {
+                asyncio.create_task(self.relay(socket, browser.socket)),
+                asyncio.create_task(self.relay(browser.socket, socket)),
+            }
+            try:
+                done, pending = await asyncio.wait(
+                    pumps, return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*done, *pending, return_exceptions=True)
+            finally:
+                await socket.close(1000, "CDP tunnel closed")
 
     async def manage(self, socket):
         try:
@@ -239,7 +330,7 @@ async def main():
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
     async with serve(bridge.websocket, "0.0.0.0", 8765, process_request=bridge.request,
-                     max_size=8192, max_queue=8,
+                     max_size=64 * 1024 * 1024, max_queue=4,
                      compression=None, open_timeout=15, close_timeout=3):
         print("Spoon2 listening on port 8765", flush=True)
         await stopped.wait()
