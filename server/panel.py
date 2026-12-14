@@ -45,22 +45,25 @@ def validate_panel_key(key, shared_secret, operator_key):
     return key
 
 
-def devices_response(connection, headers, key, devices, reply):
+def devices_response(connection, headers, key, admin_key, devices, reply):
     identifier = trace_id()
     started = perf_counter()
     entries = headers.get_all("Authorization")
     count = None
-    if not key:
+    bearer = entries[0].encode() if len(entries) == 1 else b""
+    is_admin = bool(admin_key) and hmac.compare_digest(bearer, ("Bearer " + admin_key).encode())
+    is_reader = bool(key) and hmac.compare_digest(bearer, ("Bearer " + key).encode())
+    if not (key or admin_key):
         status = HTTPStatus.SERVICE_UNAVAILABLE
         body = {"error": "panel_disabled"}
-    elif len(entries) != 1 or not hmac.compare_digest(entries[0].encode(), ("Bearer " + key).encode()):
+    elif not (is_reader or is_admin):
         status = HTTPStatus.UNAUTHORIZED
         body = {"error": "unauthorized"}
     else:
         status = HTTPStatus.OK
-        snapshots = [device.snapshot() for device in devices()]
+        snapshots = devices()
         count = len(snapshots)
-        body = {"devices": snapshots}
+        body = {"devices": snapshots, "can_manage": is_admin}
     response = reply(connection, status, **body)
     response.headers["X-Trace-Id"] = identifier
     trace("panel.devices", identifier, status=status.value, device_count=count,

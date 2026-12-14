@@ -1,4 +1,5 @@
 import { fetchDevices } from "./device-api.js";
+import { mountEnrollment } from "./device-enrollment.js";
 import { createDeviceList } from "./device-list.js";
 import { createPage } from "../../shared/app/page.js";
 
@@ -16,6 +17,7 @@ function mountDevices(root, lifetime) {
   const renderDevices = createDeviceList(list, template);
   let session;
   let timer;
+  const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
 
   function showStatus(message, trace) {
     status.textContent = trace ? message + " Trace " + trace : message;
@@ -25,6 +27,8 @@ function mountDevices(root, lifetime) {
     session?.controller.abort();
     session = undefined;
     clearTimeout(timer);
+    enrollment.close();
+    enrollment.setAllowed(false);
     renderDevices([]);
     form.hidden = false;
     lock.hidden = true;
@@ -34,9 +38,13 @@ function mountDevices(root, lifetime) {
   }
 
   async function refresh(current, unlocking = false) {
+    clearTimeout(timer);
+    const request = Symbol();
+    current.request = request;
+    const active = () => session === current && current.request === request;
     try {
       const result = await fetchDevices(current.key, current.controller.signal);
-      if (session !== current) return;
+      if (!active()) return;
       if (result.locked) {
         reset(unlocking ? "The panel key was rejected." : "Panel access expired.", result.trace);
         return;
@@ -47,19 +55,21 @@ function mountDevices(root, lifetime) {
         renderDevices([]);
         return;
       }
-      renderDevices(result.devices);
+      current.canManage = result.can_manage;
+      enrollment.setAllowed(current.canManage);
+      renderDevices(result.devices, current.canManage);
       form.hidden = true;
       lock.hidden = false;
-      const count = result.devices.length;
+      const count = result.devices.filter(device => device.online).length;
       showStatus(count ? count + (count === 1 ? " device online" : " devices online") :
         "No devices connected.");
     } catch {
-      if (session !== current) return;
+      if (!active()) return;
       if (unlocking) return reset("Could not reach Spoon2.");
       renderDevices([]);
       showStatus("Connection interrupted. Retrying…");
     } finally {
-      if (session === current) timer = setTimeout(() => refresh(current), REFRESH_MS);
+      if (active()) timer = setTimeout(() => refresh(current), REFRESH_MS);
     }
   }
 

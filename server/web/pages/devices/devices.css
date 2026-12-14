@@ -32,20 +32,36 @@
 .device-id, .device time { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .device time { margin-top: .15rem; }
 .device-id { border-top: 1px solid var(--rim); margin: .8rem 0 0; padding-top: .6rem; font-family: ui-monospace, monospace; }
-.online {
+.presence {
   display: inline-flex;
   align-items: center;
   gap: .4rem;
-  color: #aaf1cc;
-  background: #63d39a15;
-  border: 1px solid #63d39a33;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--rim);
   padding: .2rem .55rem;
   border-radius: 100px;
   font-size: .76rem;
   white-space: nowrap;
 }
-.online::before { content: ""; width: .38rem; height: .38rem; background: currentColor; border-radius: 50%; }
+.presence::before { content: ""; width: .38rem; height: .38rem; background: currentColor; border-radius: 50%; }
 @media (max-width: 36rem) {
   .devices-panel:has(#unlock:not([hidden])) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .page-description { max-width: none; }
 }
+
+.presence.online { color: #aaf1cc; background: #63d39a15; border-color: #63d39a33; }
+[data-reveal] { margin-top: .75rem; }
+#device-dialog {
+  width: min(29rem, calc(100% - 2rem));
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius);
+  padding: clamp(1rem, 4vw, 2rem);
+}
+#device-dialog::backdrop { background: #020b11bc; }
+#device-dialog h2 { margin: 0; font-size: 1.25rem; }
+#device-dialog form { display: grid; gap: .6rem; margin-top: 1rem; }
+#device-dialog dd { overflow-wrap: anywhere; margin: 0 0 .7rem; font-family: monospace; }
+.page-actions:has(button) { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }

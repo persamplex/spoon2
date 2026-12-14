@@ -15,7 +15,10 @@ from uuid import UUID
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 
+from device_admin import ADMIN_PATH, manage_device
+from device_registry import DeviceRegistry
 from device_presence import Device, record_presence
+from trace_log import timestamp
 from panel import DEVICES_PATH, PANEL_PATH, devices_response, panel_response, validate_panel_key
 
 PREFIX = "/spoon2"
@@ -108,6 +111,14 @@ class Bridge:
             raise SystemExit("Use distinct extension and operator keys")
         self.panel_key = validate_panel_key(
             os.environ.get("SPOON2_PANEL_KEY", ""), self.shared_secret, self.operator_key)
+        self.admin_key = validate_panel_key(
+            os.environ.get("SPOON2_DEVICE_ADMIN_KEY", ""), self.shared_secret, self.operator_key)
+        if self.admin_key and self.admin_key == self.panel_key:
+            raise SystemExit("Use distinct panel and device admin keys")
+        self.panel_origin = os.environ.get("SPOON2_PANEL_ORIGIN", "")
+        self.registry = DeviceRegistry(os.environ.get("SPOON2_DEVICE_DB", "/data/devices.sqlite"),
+                                       self.shared_secret) if self.admin_key else None
+        self.admin_slots = asyncio.Semaphore(8)
         origin = os.environ.get("SPOON2_EXTENSION_ORIGIN")
         if origin and not EXTENSION_ORIGIN.fullmatch(origin):
             raise SystemExit("SPOON2_EXTENSION_ORIGIN must be a Chrome extension origin")
@@ -132,13 +143,20 @@ class Bridge:
 
     def connected_devices(self):
         devices = [peer.device for peer in (*self.native_browsers, *self.peers)]
-        return sorted(devices, key=lambda device: (device.connected_at, device.id))
+        devices.sort(key=lambda device: (device.connected_at, device.id))
+        return self.registry.snapshots(devices) if self.registry else [device.snapshot() for device in devices]
 
     async def request(self, connection, request):
         path = request.path
         if path == DEVICES_PATH:
             return devices_response(connection, request.headers, self.panel_key,
-                                    self.connected_devices, self.reply)
+                                    self.admin_key, self.connected_devices, self.reply)
+        if path == ADMIN_PATH:
+            if not self.registry or not self.panel_origin:
+                return self.reply(connection, HTTPStatus.SERVICE_UNAVAILABLE, error="enrollment_disabled")
+            if request.headers.get_all("Origin") != [self.panel_origin]:
+                return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
+            return None
         if path == PANEL_PATH.rstrip("/") or path.startswith(PANEL_PATH):
             return panel_response(connection, path)
         if path == PREFIX + "/native/ws":
@@ -196,6 +214,13 @@ class Bridge:
         return self.reply(connection, HTTPStatus.OK, sessionId=session, metrics=result.get("metrics", []))
 
     async def websocket(self, socket):
+        if socket.request.path == ADMIN_PATH:
+            if self.admin_slots.locked():
+                await socket.close(1013, "Server busy")
+                return
+            async with self.admin_slots:
+                await manage_device(socket, self.admin_key, self.registry)
+            return
         if socket.request.path == PREFIX + "/native/ws":
             await self.native_browser(socket)
             return
@@ -220,21 +245,30 @@ class Bridge:
                 async with asyncio.timeout(7):
                     response = message(await socket.recv())
                 proof = response.get("proof")
+                identifier = response.get("device_id")
+                key = self.shared_secret if "device_id" not in response else (
+                    self.registry.secret(identifier) if self.registry else None)
                 expected = hmac.digest(
-                    self.shared_secret.encode(),
+                    (key or self.shared_secret).encode(),
                     ("spoon2.v1:" + nonce).encode(),
                     "sha256",
                 ).hex()
-                if response.get("type") != "auth.response" or not isinstance(proof, str) \
+                if not key or response.get("type") != "auth.response" or not isinstance(proof, str) \
                         or not PROOF.fullmatch(proof) or not hmac.compare_digest(proof, expected):
                     await socket.send(json.dumps({"type": "auth.error"}))
                     await socket.close(1008, "Authentication failed")
                     return
                 browser = NativeBrowser(socket)
+                if identifier:
+                    if any(peer.device.id == identifier for peer in self.native_browsers):
+                        await socket.close(1008, "Device already connected")
+                        return
+                    browser.device.id = identifier
+                    self.registry.seen(identifier, browser.device.last_seen)
                 self.native_browsers.add(browser)
                 await socket.send(json.dumps({"type": "auth.ok"}))
                 record_presence(browser.device, "device.connected")
-                await socket.wait_closed()
+                await self.native_heartbeat(browser, identifier)
             except ConnectionClosed:
                 pass
             except (TimeoutError, ValueError):
@@ -243,6 +277,25 @@ class Bridge:
                 if "browser" in locals():
                     self.native_browsers.discard(browser)
                     record_presence(browser.device, "device.disconnected")
+
+    async def native_heartbeat(self, browser, identifier):
+        socket = browser.socket
+        while True:
+            try:
+                await asyncio.wait_for(socket.wait_closed(), 15)
+                return
+            except TimeoutError:
+                pass
+            try:
+                async with asyncio.timeout(8):
+                    await (await socket.ping())
+            except TimeoutError:
+                record_presence(browser.device, "device.heartbeat_timeout")
+                await socket.close(1011, "Heartbeat timeout")
+                return
+            browser.device.last_seen = timestamp()
+            if identifier:
+                self.registry.seen(identifier, browser.device.last_seen)
 
     @staticmethod
     async def relay(source, destination):
@@ -327,6 +380,7 @@ class Bridge:
                 async with asyncio.timeout(55):
                     data = message(await socket.recv())
                 if data.get("type") == "ping":
+                    peer.device.last_seen = timestamp()
                     await peer.send(type="pong")
                 else:
                     peer.receive(data)

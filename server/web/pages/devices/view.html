@@ -1,3 +1,4 @@
+<button id="add-device" class="button-primary" type="button" data-page-action hidden>Add device</button>
 <button id="lock" type="button" data-page-action hidden>Lock panel</button>
 <form id="unlock">
   <label for="key">Panel key</label>
@@ -5,15 +6,33 @@
   <button class="button-primary" type="submit">Unlock <span aria-hidden="true">→</span></button>
 </form>
 <p id="status" role="status"></p>
-<ul id="devices" class="card-grid" aria-label="Connected devices"></ul>
+<ul id="devices" class="card-grid" aria-label="Devices"></ul>
 <template id="device-template">
   <li class="card device">
     <div class="card-heading">
       <span class="card-symbol" aria-hidden="true"></span>
-      <span class="online">Online</span>
+      <span class="presence" data-presence></span>
     </div>
     <strong></strong>
     <time></time>
     <p class="device-id"></p>
+    <button type="button" data-reveal hidden>Show secret key</button>
   </li>
 </template>
+
+<dialog id="device-dialog" aria-labelledby="device-dialog-heading">
+  <header class="card-heading">
+    <h2 id="device-dialog-heading">Device setup</h2>
+    <button type="button" data-close>Close</button>
+  </header>
+  <form hidden>
+    <label for="device-name">Device name</label>
+    <input id="device-name" name="deviceName" maxlength="64" required>
+    <button type="submit" class="button-primary">Add device</button>
+  </form>
+  <p role="status"></p>
+  <dl hidden>
+    <dt>Device ID</dt><dd data-device-id></dd>
+    <dt>Secret key</dt><dd data-device-secret></dd>
+  </dl>
+</dialog>

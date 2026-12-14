@@ -68,8 +68,9 @@ def server_url(value):
     return url._replace(path="/spoon2/native/ws").geturl()
 
 
-def secret():
-    value = os.getenv("SPOON2_SECRET") or getpass.getpass("Spoon2 shared secret: ")
+def secret(device_id):
+    variable = "SPOON2_DEVICE_SECRET" if device_id else "SPOON2_SECRET"
+    value = os.getenv(variable) or getpass.getpass("Spoon2 device secret: " if device_id else "Spoon2 shared secret: ")
     if not value.isascii() or len(value) < 32:
         raise ValueError("The shared secret must be at least 32 ASCII characters.")
     return value
@@ -104,7 +105,7 @@ async def ensure_chrome(cdp_url, executable, profile, process):
     raise TimeoutError("Chrome did not open its CDP port.")
 
 
-async def authenticate(socket, key):
+async def authenticate(socket, key, device_id):
     challenge = json.loads(await asyncio.wait_for(socket.recv(), 10))
     nonce = challenge.get("nonce")
     if challenge.get("type") != "auth.challenge" or challenge.get("version") != 1 \
@@ -112,7 +113,10 @@ async def authenticate(socket, key):
         raise RuntimeError("Invalid Spoon2 authentication challenge.")
     proof = hmac.new(key.encode("ascii"), ("spoon2.v1:" + nonce).encode(),
                      hashlib.sha256).hexdigest()
-    await socket.send(json.dumps({"type": "auth.response", "proof": proof}))
+    response = {"type": "auth.response", "proof": proof}
+    if device_id:
+        response["device_id"] = device_id
+    await socket.send(json.dumps(response))
     reply = json.loads(await asyncio.wait_for(socket.recv(), 10))
     if reply.get("type") != "auth.ok":
         raise RuntimeError("Spoon2 rejected the shared secret.")
@@ -123,12 +127,12 @@ async def relay(source, target):
         await target.send(message)
 
 
-async def tunnel(remote_url, cdp_url, key):
+async def tunnel(remote_url, cdp_url, key, device_id):
     async with connect(browser_ws(cdp_url), proxy=None, max_size=MAX_FRAME,
                        max_queue=4, compression=None) as browser:
         async with connect(remote_url, proxy=None, max_size=MAX_FRAME,
                            max_queue=4, compression=None) as server:
-            await authenticate(server, key)
+            await authenticate(server, key, device_id)
             print("Full CDP tunnel is ready.", flush=True)
             print("Operator endpoint: " + remote_url.removesuffix("/native/ws") + "/cdp/ws",
                   flush=True)
@@ -146,17 +150,18 @@ async def main():
     parser.add_argument("--cdp-url", default="http://127.0.0.1:9222")
     parser.add_argument("--chrome", help="Path to chrome.exe; auto-detected by default")
     parser.add_argument("--profile", help="Chrome profile directory")
+    parser.add_argument("--device-id", help="Device ID shown in the Spoon2 panel")
     args = parser.parse_args()
     remote = server_url(args.server)
     local_url(args.cdp_url, ("http", "https"))
     profile = Path(args.profile).expanduser() if args.profile else \
         Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local")) / "Spoon2/ChromeProfile"
-    key = secret()
+    key = secret(args.device_id)
     process, delay = None, 1
     while True:
         try:
             process = await ensure_chrome(args.cdp_url, args.chrome, profile, process)
-            await tunnel(remote, args.cdp_url, key)
+            await tunnel(remote, args.cdp_url, key, args.device_id)
         except asyncio.CancelledError:
             raise
         except Exception as error:

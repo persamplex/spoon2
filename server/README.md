@@ -39,8 +39,7 @@ Nginx with the included configuration. Open `https://YOUR_DOMAIN/spoon2/panel/`
 and enter that key. The panel keeps it in memory until you lock or reload the page.
 
 The read-only `GET /spoon2/api/devices` endpoint accepts the panel key as a
-bearer token. It lists currently authenticated connections. Each list item
-represents a connection and receives a fresh ID on reconnect. The panel refreshes
+bearer token. It lists registered devices and currently authenticated legacy connections. Legacy connections receive a fresh ID on reconnect. The panel refreshes
 every 10 seconds. Device connection events and panel API requests are logged as
 JSON to the container log. API responses include `X-Trace-Id` for correlation.
 
@@ -57,3 +56,23 @@ Use the shared theme for buttons, fields, panels and card grids. Render a grid
 with `createCardList(list, { key, create, update })` and return a stable key for
 each item. It keeps existing card nodes and animates cards when layout positions
 change. It respects the browser's reduced motion preference.
+
+### Register Windows devices
+
+Set a distinct `SPOON2_DEVICE_ADMIN_KEY` (generate with `openssl rand -hex 32`)
+and `SPOON2_PANEL_ORIGIN=https://YOUR_DOMAIN`. Sign in with the device admin
+key to add a device and reveal its individual secret. The read-only panel key
+continues to list devices without permission to reveal secrets. Registered
+entries and last-seen timestamps use the Compose `device-data` volume.
+Keep the server's shared secret stable because device keys are derived from it.
+
+Run the Windows bridge with the displayed ID and enter that device's secret
+when prompted. The existing bridge usage without an ID still works.
+
+```powershell
+py .\spoon2_bridge.py --server wss://YOUR_DOMAIN/spoon2/native/ws --device-id DEVICE_ID
+```
+
+The server checks Windows bridge presence with a WebSocket Ping every 15 seconds
+and waits up to 8 seconds for a Pong. Chrome extensions retain their existing
+heartbeat. The operator CDP endpoint still requires exactly one connected bridge.

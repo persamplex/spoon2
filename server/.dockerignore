@@ -1,6 +1,8 @@
 *
 !app.py
 !device_presence.py
+!device_registry.py
+!device_admin.py
 !panel.py
 !trace_log.py
 !Dockerfile
