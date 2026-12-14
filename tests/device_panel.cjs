@@ -137,6 +137,11 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
+  assert.equal(await page.locator(".site-action-slots .card").count(), 5);
+  assert.equal(await page.locator(".site-rule-slots li").count(), 3);
+  assert.equal(await page.getByRole("button", {name:"Add site rule"}).isDisabled(), true);
+  assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
+    [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
   await page.waitForFunction(() => document.getAnimations().length === 0);
   await page.locator("#site-settings-back").click();
   await site.waitFor();
