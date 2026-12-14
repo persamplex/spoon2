@@ -1,4 +1,4 @@
-"""Serve the Devices panel and its read-only presence endpoint."""
+"""Serve the Devices panel and its authenticated presence endpoint."""
 
 import hmac
 import re
@@ -44,22 +44,21 @@ def bearer_matches(headers, key):
     return bool(key) and len(entries) == 1 and hmac.compare_digest(entries[0].encode(), ("Bearer " + key).encode())
 
 
-def devices_response(connection, headers, key, admin_key, devices, reply):
+def devices_response(connection, enabled, authorized, devices, reply):
     identifier = trace_id()
     started = perf_counter()
     count = None
-    is_admin = bearer_matches(headers, admin_key)
-    if not (key or admin_key):
+    if not enabled:
         status = HTTPStatus.SERVICE_UNAVAILABLE
         body = {"error": "panel_disabled"}
-    elif not is_admin and not bearer_matches(headers, key):
+    elif not authorized:
         status = HTTPStatus.UNAUTHORIZED
         body = {"error": "unauthorized"}
     else:
         status = HTTPStatus.OK
         snapshots = devices()
         count = len(snapshots)
-        body = {"devices": snapshots, "can_manage": is_admin}
+        body = {"devices": snapshots}
     response = reply(connection, status, **body)
     response.headers["X-Trace-Id"] = identifier
     trace("panel.devices", identifier, status=status.value, device_count=count,

@@ -1,11 +1,10 @@
 <button id="add-device" class="button-primary" type="button" data-page-action hidden>Add device</button>
 <button id="lock" type="button" data-page-action hidden>Lock panel</button>
-<form id="unlock">
-  <label for="key">Panel key</label>
-  <input id="key" type="password" required autocomplete="off" spellcheck="false">
+<form id="unlock" hidden>
+  <label for="key">Panel password</label>
+  <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
   <button class="button-primary" type="submit">Unlock <span aria-hidden="true">→</span></button>
 </form>
-<p id="access-note" class="access-note" hidden><strong>Read-only access.</strong> Use Switch key and enter your device admin key to add devices or view their secret keys.</p>
 <p id="status" role="status"></p>
 <ul id="devices" class="card-grid" aria-label="Devices"></ul>
 <template id="device-template">

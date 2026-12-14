@@ -1,7 +1,6 @@
 """One authenticated enrollment or key reveal per WebSocket."""
 
 import asyncio
-import hmac
 import json
 
 from websockets.exceptions import ConnectionClosed
@@ -11,7 +10,7 @@ from trace_log import trace, trace_id
 ADMIN_PATH = "/spoon2/devices/ws"
 
 
-async def manage_device(socket, admin_key, registry):
+async def manage_device(socket, registry):
     identifier = trace_id()
     event = "device.admin"
     outcome = "invalid_request"
@@ -23,9 +22,6 @@ async def manage_device(socket, admin_key, registry):
         data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
-        key = data.get("key")
-        if not isinstance(key, str) or not hmac.compare_digest(admin_key.encode(), key.encode()):
-            raise ValueError("unauthorized")
         action = data.get("action")
         if action == "add":
             device_id = registry.add(data.get("name"))

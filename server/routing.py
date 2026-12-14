@@ -7,9 +7,12 @@ import json
 from websockets.exceptions import ConnectionClosed
 
 from device_admin import ADMIN_PATH, manage_device
+from panel_session import PanelSessions
+from trace_log import trace, trace_id
 from panel import DEVICES_PATH, PANEL_PATH, bearer_matches, devices_response, panel_response
 
 PREFIX = "/spoon2"
+PANEL_SESSION_PATH = PREFIX + "/api/panel-session"
 
 
 def json_reply(connection, status, **body):
@@ -24,6 +27,7 @@ class Router:
     def __init__(self, settings, connections):
         self.settings = settings
         self.connections = connections
+        self.panel_sessions = PanelSessions()
         self.routes = {
             ADMIN_PATH: (self.enrollment, asyncio.Semaphore(8)),
             PREFIX + "/native/ws": (connections.native_browser, asyncio.Semaphore(8)),
@@ -33,18 +37,41 @@ class Router:
         }
 
     async def enrollment(self, socket):
-        await manage_device(socket, self.settings.admin_key, self.connections.registry)
+        await manage_device(socket, self.connections.registry)
+
+    def panel_session(self, connection, headers):
+        action = headers.get_all("X-Spoon2-Session")
+        if action == ["close"]:
+            response = json_reply(connection, HTTPStatus.OK, ok=True)
+            response.headers["Set-Cookie"] = self.panel_sessions.end(headers)
+            return response
+        if action != ["open"]:
+            return json_reply(connection, HTTPStatus.BAD_REQUEST, error="invalid_action")
+        if not self.settings.panel_password:
+            return json_reply(connection, HTTPStatus.SERVICE_UNAVAILABLE, error="panel_disabled")
+        authorized = bearer_matches(headers, self.settings.panel_password)
+        trace("panel.login", trace_id(), outcome="ok" if authorized else "denied")
+        if not authorized:
+            return json_reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
+        response = json_reply(connection, HTTPStatus.OK, ok=True)
+        response.headers["Set-Cookie"] = self.panel_sessions.start()
+        return response
 
     async def request(self, connection, request):
         path = request.path
+        if path == PANEL_SESSION_PATH:
+            return self.panel_session(connection, request.headers)
         if path == DEVICES_PATH:
-            return devices_response(connection, request.headers, self.settings.panel_key,
-                                    self.settings.admin_key, self.connections.connected_devices, json_reply)
+            return devices_response(connection, self.settings.panel_password,
+                                    self.panel_sessions.active(request.headers),
+                                    self.connections.connected_devices, json_reply)
         if path == ADMIN_PATH:
             if not self.connections.registry or not self.settings.panel_origin:
                 return json_reply(connection, HTTPStatus.SERVICE_UNAVAILABLE, error="enrollment_disabled")
             if request.headers.get_all("Origin") != [self.settings.panel_origin]:
                 return json_reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
+            if not self.panel_sessions.active(request.headers):
+                return json_reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
             return None
         if path == PANEL_PATH.rstrip("/") or path.startswith(PANEL_PATH):
             return panel_response(connection, path)

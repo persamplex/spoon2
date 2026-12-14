@@ -6,7 +6,7 @@ export function createDeviceList(list, template) {
   return createCardList(list, {
     key: device => device.id,
     create: () => template.content.firstElementChild.cloneNode(true),
-    update(card, device, canManage = false) {
+    update(card, device) {
       card.querySelector("strong").textContent = device.name ??
         (device.kind === "windows_bridge" ? "Windows bridge" : "Chrome extension");
       const badge = card.querySelector("[data-presence]");
@@ -19,7 +19,7 @@ export function createDeviceList(list, template) {
         ? "Last heartbeat · " + dateFormat.format(new Date(device.last_seen)) : "No heartbeat yet";
       const reveal = card.querySelector("[data-reveal]");
       reveal.dataset.reveal = device.id;
-      reveal.hidden = !(canManage && device.registered);
+      reveal.hidden = !device.registered;
     },
   });
 }

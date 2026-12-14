@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from websockets.asyncio.client import connect
@@ -20,8 +21,7 @@ from app import build_router
 from config import Settings
 
 ORIGIN = "https://panel.example.test"
-READER = "reader-" + "r" * 32
-ADMIN = "admin-" + "a" * 32
+PASSWORD = "Spoon2 fixture passphrase"
 SHARED = "shared-" + "s" * 32
 
 
@@ -32,8 +32,7 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ, {
             "SPOON2_SECRET": SHARED,
             "SPOON2_OPERATOR_KEY": "operator-" + "o" * 32,
-            "SPOON2_PANEL_KEY": READER,
-            "SPOON2_DEVICE_ADMIN_KEY": ADMIN,
+            "SPOON2_PANEL_PASSWORD": PASSWORD,
             "SPOON2_PANEL_ORIGIN": ORIGIN,
             "SPOON2_EXTENSION_ORIGIN": "",
             "SPOON2_DEVICE_DB": str(Path(directory) / "devices.sqlite"),
@@ -45,19 +44,32 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         )
         self.address = f"127.0.0.1:{server.sockets[0].getsockname()[1]}/spoon2"
 
-    async def list_devices(self, key):
+    async def login(self, password=PASSWORD):
+        def open_session():
+            headers = {"Authorization": f"Bearer {password}", "X-Spoon2-Session": "open"}
+            request = Request(f"http://{self.address}/api/panel-session", headers=headers)
+            with urlopen(request, timeout=2) as response:
+                cookie = response.headers["Set-Cookie"]
+                for flag in ("HttpOnly", "Secure", "SameSite=Strict", "Max-Age=28800"):
+                    self.assertIn(flag, cookie)
+                return cookie.split(";", 1)[0]
+        self.cookie = await asyncio.to_thread(open_session)
+
+    async def list_devices(self, cookie=None):
         def read():
-            request = Request(f"http://{self.address}/api/devices",
-                              headers={"Authorization": f"Bearer {key}"})
+            headers = {"Cookie": self.cookie if cookie is None else cookie}
+            request = Request(f"http://{self.address}/api/devices", headers=headers)
             with urlopen(request, timeout=2) as response:
                 self.assertEqual(response.headers.get_all("Content-Type"), ["application/json"])
                 self.assertTrue(response.headers["X-Trace-Id"])
                 return json.load(response)
         return await asyncio.to_thread(read)
 
-    async def manage(self, action, key=ADMIN, origin=ORIGIN, **fields):
-        async with connect(f"ws://{self.address}/devices/ws", origin=origin, open_timeout=2) as socket:
-            await socket.send(json.dumps(dict(fields, action=action, key=key)))
+    async def manage(self, action, cookie=None, origin=ORIGIN, **fields):
+        headers = {"Cookie": self.cookie if cookie is None else cookie}
+        async with connect(f"ws://{self.address}/devices/ws", origin=origin, additional_headers=headers,
+                           open_timeout=2) as socket:
+            await socket.send(json.dumps(dict(fields, action=action)))
             return json.loads(await asyncio.wait_for(socket.recv(), 2))
 
     async def authenticate(self, socket, key, **fields):
@@ -68,28 +80,45 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         return json.loads(await asyncio.wait_for(socket.recv(), 2))
 
     async def test_admin_can_enroll_and_reveal_without_exposing_key_in_list(self):
+        await self.login()
         device = await self.manage("add", name="  Office PC  ")
         self.assertRegex(device["id"], r"^[a-f0-9]{32}$")
         self.assertRegex(device["secret"], r"^[a-f0-9]{64}$")
         self.assertEqual(await self.manage("reveal", id=device["id"]), device)
-        reader = await self.list_devices(READER)
-        self.assertFalse(reader["can_manage"])
-        self.assertTrue((await self.list_devices(ADMIN))["can_manage"])
-        row, = reader["devices"]
+        row, = (await self.list_devices())["devices"]
         self.assertEqual((row["id"], row["name"]), (device["id"], "Office PC"))
         self.assertFalse(row["online"])
         self.assertNotIn("secret", row)
 
-    async def test_read_only_key_and_foreign_origin_cannot_manage_devices(self):
-        device = await self.manage("add", name="Office PC")
-        for action, fields in (("add", {"name": "Denied"}), ("reveal", {"id": device["id"]})):
-            self.assertEqual(await self.manage(action, key=READER, **fields), {"error": "unauthorized"})
-        with self.assertRaises(InvalidStatus) as rejected:
-            await self.manage("reveal", origin="https://elsewhere.test", id=device["id"])
-        self.assertEqual(rejected.exception.response.status_code, 403)
-        self.assertEqual(len((await self.list_devices(READER))["devices"]), 1)
+    async def test_session_survives_reload_and_logout_revokes_it(self):
+        with self.assertRaises(HTTPError) as rejected:
+            await self.login("not the panel password")
+        self.assertEqual(rejected.exception.code, 401)
+        await self.login()
+        self.assertEqual(await self.list_devices(), await self.list_devices())
+        with self.assertRaises(InvalidStatus) as unauthenticated:
+            await self.manage("add", cookie="invalid=1", name="Denied")
+        self.assertEqual(unauthenticated.exception.response.status_code, 401)
+        with self.assertRaises(InvalidStatus) as foreign:
+            await self.manage("add", origin="https://elsewhere.test", name="Denied")
+        self.assertEqual(foreign.exception.response.status_code, 403)
+
+        def logout():
+            request = Request(f"http://{self.address}/api/panel-session",
+                              headers={"Cookie": self.cookie, "X-Spoon2-Session": "close"})
+            with urlopen(request, timeout=2) as response:
+                self.assertIn("Max-Age=0", response.headers["Set-Cookie"])
+
+        await asyncio.to_thread(logout)
+        with self.assertRaises(HTTPError) as expired:
+            await self.list_devices()
+        self.assertEqual(expired.exception.code, 401)
+        with self.assertRaises(InvalidStatus) as revoked:
+            await self.manage("add", name="Denied")
+        self.assertEqual(revoked.exception.response.status_code, 401)
 
     async def test_heartbeat_updates_presence_and_keeps_disconnected_device(self):
+        await self.login()
         device = await self.manage("add", name="Office PC")
         endpoint = f"ws://{self.address}/native/ws"
         async with connect(endpoint) as unauthenticated:
@@ -98,18 +127,18 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         async with connect(endpoint) as socket:
             self.assertEqual(await self.authenticate(socket, device["secret"], device_id=device["id"]),
                              {"type": "auth.ok"})
-            first, = (await self.list_devices(READER))["devices"]
+            first, = (await self.list_devices())["devices"]
             self.assertTrue(first["online"])
             async with asyncio.timeout(3):
                 while True:
-                    row, = (await self.list_devices(READER))["devices"]
+                    row, = (await self.list_devices())["devices"]
                     if row["last_seen"] != first["last_seen"]:
                         break
                     await asyncio.sleep(0.02)
 
         async with asyncio.timeout(3):
             while True:
-                offline, = (await self.list_devices(READER))["devices"]
+                offline, = (await self.list_devices())["devices"]
                 if not offline["online"]:
                     break
                 await asyncio.sleep(0.02)

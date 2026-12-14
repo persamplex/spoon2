@@ -33,15 +33,20 @@ Build the extension package with `python3 updates/package.py extension OUTPUT_DI
 
 ## Devices panel
 
-Set `SPOON2_PANEL_KEY` in the same `.env` file to a separate key generated with
-`openssl rand -hex 32`. Rebuild the image, recreate the container and reload
-Nginx with the included configuration. Open `https://YOUR_DOMAIN/spoon2/panel/`
-and enter that key. The panel keeps it in memory until you lock or reload the page.
+Set `SPOON2_PANEL_PASSWORD` in the server's `.env` file to a password you choose.
+Use at least 12 printable ASCII characters without leading or trailing spaces.
+Set `SPOON2_PANEL_ORIGIN=https://YOUR_DOMAIN` for device management.
+Recreate the container to apply changes and open `https://YOUR_DOMAIN/spoon2/panel/`.
+Remove the previous `SPOON2_PANEL_KEY` and `SPOON2_DEVICE_ADMIN_KEY` entries
+when migrating. You can reuse the previous admin key as your password.
 
-The read-only `GET /spoon2/api/devices` endpoint accepts the panel key as a
-bearer token. It lists registered devices and currently authenticated legacy connections. Legacy connections receive a fresh ID on reconnect. The panel refreshes
-every 10 seconds. Device connection events and panel API requests are logged as
-JSON to the container log. API responses include `X-Trace-Id` for correlation.
+The panel has one administrator role. It uses a secure HTTP-only session
+cookie that survives page refreshes for up to eight hours. Locking the panel
+revokes the session. Restarting the server clears active panel sessions.
+
+Authenticated clients can read `GET /spoon2/api/devices` using the session
+cookie. The panel checks presence every two seconds. Connection events and
+panel API requests are logged as JSON with a trace identifier.
 
 ### Add a panel page
 
@@ -59,12 +64,10 @@ change. It respects the browser's reduced motion preference.
 
 ### Register Windows devices
 
-Set a distinct `SPOON2_DEVICE_ADMIN_KEY` (generate with `openssl rand -hex 32`)
-and `SPOON2_PANEL_ORIGIN=https://YOUR_DOMAIN`. Sign in with the device admin
-key to add a device and reveal its individual secret. The read-only panel key
-continues to list devices without permission to reveal secrets. Registered
-entries and last-seen timestamps use the Compose `device-data` volume.
-Keep the server's shared secret stable because device keys are derived from it.
+Use the panel password to add devices and reveal each device's own secret.
+Registered entries and last-seen timestamps use the Compose `device-data`
+volume. Keep the server's shared secret stable because device keys are derived
+from it.
 
 Run the Windows bridge with the displayed ID and enter that device's secret
 when prompted. The existing bridge usage without an ID still works.

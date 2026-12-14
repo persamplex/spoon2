@@ -26,12 +26,12 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
 
   async function send(fields) {
     const session = getSession();
-    if (!session?.canManage || pending) return;
+    if (!session || pending) return;
     const controller = new AbortController();
     pending = controller;
     status.textContent = "Working…";
     try {
-      const result = await manageDevice(session.key, fields,
+      const result = await manageDevice(fields,
         AbortSignal.any([lifetime, controller.signal, session.controller.signal]));
       if (controller.signal.aborted || getSession() !== session) return;
       if (result.error) {
@@ -58,7 +58,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
   add.addEventListener("click", () => show(true), listeners);
   root.querySelector("#devices").addEventListener("click", event => {
     const button = event.target.closest("[data-reveal]");
-    if (!button || !getSession()?.canManage) return;
+    if (!button || !getSession()) return;
     show(false);
     void send({ action: "reveal", id: button.dataset.reveal });
   }, listeners);

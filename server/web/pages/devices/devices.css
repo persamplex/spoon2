@@ -63,11 +63,4 @@
 #device-dialog form { display: grid; gap: .6rem; margin-top: 1rem; }
 #device-dialog dd { overflow-wrap: anywhere; margin: 0 0 .7rem; font-family: monospace; }
 
-:is(#status, .access-note) { color: var(--muted); font-size: .9rem; }
-.access-note {
-  background: var(--card);
-  border: 1px solid var(--rim);
-  border-radius: 12px;
-  padding: .7rem .85rem;
-}
-.access-note strong { color: var(--ink); }
+#status { color: var(--muted); font-size: .9rem; }

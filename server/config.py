@@ -7,10 +7,10 @@ import re
 EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}")
 
 
-def credential(name, required=True):
+def credential(name, minimum=32, required=True):
     value = os.environ.get(name, "")
-    if (required or value) and (len(value) < 32 or not value.isascii()):
-        raise SystemExit(f"{name} must contain at least 32 ASCII characters")
+    if (required or value) and (len(value) < minimum or not value.isascii() or not value.isprintable() or value != value.strip()):
+        raise SystemExit(f"{name} must contain at least {minimum} printable ASCII characters without leading or trailing spaces")
     return value
 
 
@@ -18,8 +18,7 @@ def credential(name, required=True):
 class Settings:
     shared_secret: str
     operator_key: str
-    panel_key: str
-    admin_key: str
+    panel_password: str
     panel_origin: str
     allowed_origin: re.Pattern
     device_db: str
@@ -29,8 +28,7 @@ class Settings:
         keys = (
             credential("SPOON2_SECRET"),
             credential("SPOON2_OPERATOR_KEY"),
-            credential("SPOON2_PANEL_KEY", required=False),
-            credential("SPOON2_DEVICE_ADMIN_KEY", required=False),
+            credential("SPOON2_PANEL_PASSWORD", minimum=12, required=False),
         )
         configured_keys = [key for key in keys if key]
         if len(configured_keys) != len(set(configured_keys)):

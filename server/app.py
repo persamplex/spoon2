@@ -13,7 +13,7 @@ from routing import Router
 
 
 def build_router(settings):
-    registry = DeviceRegistry(settings.device_db, settings.shared_secret) if settings.admin_key else None
+    registry = DeviceRegistry(settings.device_db, settings.shared_secret) if settings.panel_password else None
     return Router(settings, Connections(settings.shared_secret, registry))
 
 

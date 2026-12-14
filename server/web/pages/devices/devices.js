@@ -1,9 +1,9 @@
-import { fetchDevices } from "./device-api.js";
+import { fetchDevices, updateSession } from "./device-api.js";
 import { mountEnrollment } from "./device-enrollment.js";
 import { createDeviceList } from "./device-list.js";
 import { createPage } from "../../shared/app/page.js";
 
-const REFRESH_MS = 10000;
+const REFRESH_MS = 2000;
 
 function mountDevices(root, lifetime) {
   root.classList.add("devices-panel");
@@ -11,93 +11,103 @@ function mountDevices(root, lifetime) {
   const input = root.querySelector("#key");
   const submit = form.querySelector("button");
   const lock = root.querySelector("#lock");
-  const list = root.querySelector("#devices");
-  const accessNote = root.querySelector("#access-note");
   const status = root.querySelector("#status");
-  const template = root.querySelector("#device-template");
-  const renderDevices = createDeviceList(list, template);
+  const render = createDeviceList(root.querySelector("#devices"), root.querySelector("#device-template"));
   let session;
   let timer;
+  let pending;
   const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
 
   function showStatus(message, trace) {
     status.textContent = trace ? message + " Trace " + trace : message;
   }
 
-  function stopSession() {
+  function stopRefresh() {
+    pending?.abort();
+    pending = undefined;
+    clearTimeout(timer);
+  }
+
+  function reset() {
+    stopRefresh();
     session?.controller.abort();
     session = undefined;
-    clearTimeout(timer);
-  }
-
-  function reset(message = "", trace) {
-    stopSession();
     enrollment.close();
     enrollment.setAllowed(false);
-    renderDevices([]);
+    render([]);
     form.hidden = false;
     lock.hidden = true;
-    accessNote.hidden = true;
-    submit.disabled = false;
-    showStatus(message, trace);
-    input.focus();
   }
 
-  function unavailable(message, trace, unlocking) {
-    if (unlocking) return reset(message, trace);
-    renderDevices([]);
-    showStatus(message, trace);
-  }
-
-  async function refresh(current, unlocking = false) {
-    clearTimeout(timer);
-    const request = Symbol();
-    current.request = request;
-    const active = () => session === current && current.request === request;
+  async function refresh() {
+    stopRefresh();
+    const request = new AbortController();
+    pending = request;
+    const signal = AbortSignal.any([lifetime, request.signal]);
     try {
-      const result = await fetchDevices(current.key, current.controller.signal);
-      if (!active()) return;
+      const result = await fetchDevices(signal);
+      if (signal.aborted) return;
       if (result.locked) {
-        return reset(unlocking ? "The panel key was rejected." : "Panel access expired.", result.trace);
+        const expired = Boolean(session);
+        reset();
+        showStatus(expired ? "Panel session expired. Sign in again." : "", expired ? result.trace : null);
+        return;
       }
-      if (result.error) return unavailable(result.error, result.trace, unlocking);
-      current.canManage = result.can_manage;
-      enrollment.setAllowed(current.canManage);
-      renderDevices(result.devices, current.canManage);
+      if (result.error) {
+        showStatus(result.error, result.trace);
+        return;
+      }
+      session ??= { controller: new AbortController() };
+      enrollment.setAllowed(true);
       form.hidden = true;
       lock.hidden = false;
-      lock.textContent = current.canManage ? "Lock panel" : "Switch key";
-      accessNote.hidden = current.canManage;
+      render(result.devices);
       const count = result.devices.filter(device => device.online).length;
-      showStatus(count ? count + (count === 1 ? " device online" : " devices online") :
-        "No devices connected.");
+      showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
     } catch {
-      if (active()) {
-        const message = unlocking ? "Could not reach Spoon2." : "Connection interrupted. Retrying…";
-        unavailable(message, null, unlocking);
-      }
+      if (!signal.aborted) showStatus("Connection interrupted. Retrying…");
     } finally {
-      if (active()) timer = setTimeout(() => refresh(current), REFRESH_MS);
+      if (!signal.aborted) timer = setTimeout(refresh, REFRESH_MS);
     }
   }
 
+  async function changeSession(action, password, button) {
+    button.disabled = true;
+    stopRefresh();
+    try {
+      await updateSession(action, lifetime, password);
+      if (lifetime.aborted) return;
+      if (action === "close") {
+        reset();
+        showStatus("");
+        input.focus();
+      } else {
+        await refresh();
+      }
+    } catch (error) {
+      if (!lifetime.aborted) showStatus(error.message);
+      if (session && !lifetime.aborted) timer = setTimeout(refresh, REFRESH_MS);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  const listeners = { signal: lifetime };
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (session) return;
-    session = { key: input.value, controller: new AbortController() };
+    const password = input.value;
     input.value = "";
-    submit.disabled = true;
-    showStatus("Connecting…");
-    void refresh(session, true);
-  }, { signal: lifetime });
-  lock.addEventListener("click", () => reset(), { signal: lifetime });
-  window.addEventListener("pagehide", () => reset(), { signal: lifetime });
-  lifetime.addEventListener("abort", stopSession, { once: true });
+    void changeSession("open", password, submit);
+  }, listeners);
+  lock.addEventListener("click", () => void changeSession("close", undefined, lock), listeners);
+  window.addEventListener("pagehide", enrollment.close, listeners);
+  lifetime.addEventListener("abort", reset, { once: true });
+  void refresh();
 }
 
 export const devicesPage = createPage({
   title: "Devices",
-  description: "Use your panel key to view devices or your device admin key to manage them.",
+  description: "Enter the panel password to manage your devices.",
   view: new URL("./view.html", import.meta.url),
   mount: mountDevices,
 });
