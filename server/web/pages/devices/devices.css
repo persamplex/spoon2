@@ -1,7 +1,4 @@
-.devices-panel { max-width: 53rem; margin-inline: auto; }
 .devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) {
-  inline-size: 100%;
-  max-inline-size: 58rem;
   min-block-size: min(25rem, 100%);
 }
 .devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) > .page-header {
@@ -21,7 +18,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1rem clamp(1.25rem, 5vw, 3rem);
   align-items: center;
-  max-width: 48rem;
 }
 .devices-panel:has(#unlock[hidden]) :is(.page-description, .page-symbol) { display: none; }
 #unlock {

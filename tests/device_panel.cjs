@@ -10,10 +10,18 @@ const devices = [{id:"laptop-id", name:"laptop", kind:"windows_bridge", register
                  {id:"test-id", name:"test", kind:"windows_bridge", registered:true, online:false}];
 const mime = {js:"text/javascript",css:"text/css",html:"text/html",png:"image/png"};
 for (let i=0; i<20; i++) devices.push({id:`extra-${i}`,name:`Device ${i}`,kind:"windows_bridge"});
+let panelUnlocked = true;
 const server = http.createServer((req,res)=>{
-  if(req.url === "/spoon2/api/devices") {
+  if (req.url === "/spoon2/api/panel-session") {
+    panelUnlocked = req.headers["x-spoon2-session"] === "open";
     res.setHeader("Content-Type","application/json");
-    res.end(JSON.stringify({devices}));
+    res.end(JSON.stringify({ok:true}));
+    return;
+  }
+  if(req.url === "/spoon2/api/devices") {
+    if (!panelUnlocked) res.statusCode = 401;
+    res.setHeader("Content-Type","application/json");
+    res.end(JSON.stringify(panelUnlocked ? {devices} : {error:"unauthorized"}));
     return;
   }
   const relative = req.url.startsWith(prefix) ? req.url.slice(prefix.length) || "index.html" : "";
@@ -118,6 +126,47 @@ async function inspect(browser, width, reducedMotion) {
   assert.deepEqual(errors,[]);
   await page.close();
 }
+async function inspectPanelTransition(browser, width) {
+  panelUnlocked = false;
+  const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    window.sessionMotion = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(frames, options) {
+      if (this.matches("#unlock, #devices")) window.sessionMotion.push([this.id, frames]);
+      return animate.call(this, frames, options);
+    };
+  });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const settled = () => page.waitForFunction(() => document.getAnimations().length === 0);
+  const panelWidth = () => page.locator(".page-panel").evaluate(el => el.getBoundingClientRect().width);
+  await page.goto("http://127.0.0.1:" + server.address().port + "/spoon2/panel/");
+  await page.getByLabel("Panel password").fill("fixture-password");
+  const loginWidth = await panelWidth();
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByRole("button", { name: "Lock panel" }).waitFor();
+  await settled();
+  assert.equal(await panelWidth(), loginWidth);
+  await page.getByRole("button", { name: /laptop/ }).click();
+  await page.getByRole("heading", { name: "laptop", exact: true }).waitFor();
+  await settled();
+  assert.equal(await panelWidth(), loginWidth);
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Lock panel" }).waitFor();
+  await settled();
+  await page.getByRole("button", { name: "Lock panel" }).click();
+  await page.getByLabel("Panel password").waitFor();
+  await settled();
+  assert.equal(await panelWidth(), loginWidth);
+  const animations = await page.evaluate(() => window.sessionMotion);
+  assert.ok(animations.some(([id, frames]) => id === "unlock" && frames[1].opacity < 0.2));
+  assert.ok(animations.some(([id, frames]) => id === "unlock" && frames[0].opacity < frames[1].opacity));
+  assert.ok(animations.some(([id, frames]) => id === "devices" && frames[0].opacity < frames[1].opacity));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async()=>{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   let browser;
@@ -125,6 +174,8 @@ async function inspect(browser, width, reducedMotion) {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
     await inspect(browser,1250,"no-preference");
     await inspect(browser,390,"reduce");
-    console.log("PASS: desktop morph, mobile reduced motion, details, 12 boxes, delete confirmation, back and focus");
+    await inspectPanelTransition(browser, 1250);
+    await inspectPanelTransition(browser, 390);
+    console.log("PASS: device details and animation, fixed shell, equal page widths, animated login and lock");
   } finally { if(browser) await browser.close(); server.close(); }
 })().catch(err=>{ console.error(err); process.exitCode=1; });

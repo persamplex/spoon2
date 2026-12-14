@@ -46,7 +46,7 @@ export function createViewTransition(lifetime) {
 
       update();
       animations.splice(0).forEach(animation => animation.cancel());
-      const target = destination();
+      const target = destination?.();
       const to = box(target);
       const reveal = incoming();
       const entering = [

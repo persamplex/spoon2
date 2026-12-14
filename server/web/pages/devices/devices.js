@@ -3,12 +3,18 @@ import { mountEnrollment } from "./device-enrollment.js";
 import { mountDeviceDetails } from "./device-details.js";
 import { mountDownloads } from "./downloads.js";
 import { createPage } from "../../shared/app/page.js";
+import { createViewTransition } from "../../shared/motion/view-transition.js";
 
 const REFRESH_MS = 2000;
 
 function mountDevices(root, lifetime) {
   root.classList.add("devices-panel");
   const form = root.querySelector("#unlock");
+  const list = root.querySelector("#devices");
+  const heading = root.querySelector("#page-title");
+  const header = heading.closest(".page-header");
+  const motion = createViewTransition(lifetime);
+  const transition = (outgoing, incoming, update) => motion.run(update, { outgoing, incoming, header });
   const input = root.querySelector("#key");
   const submit = form.querySelector("button");
   const lock = root.querySelector("#lock");
@@ -18,7 +24,7 @@ function mountDevices(root, lifetime) {
   let pending;
   const setDownloads = mountDownloads(root, lifetime);
   const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
-  const details = mountDeviceDetails(root, lifetime, visible => {
+  const details = mountDeviceDetails(root, lifetime, motion, visible => {
     enrollment.setAllowed(visible);
     setDownloads(visible);
     lock.hidden = !visible;
@@ -34,7 +40,7 @@ function mountDevices(root, lifetime) {
     clearTimeout(timer);
   }
 
-  function reset() {
+  function showLocked() {
     stopRefresh();
     session?.controller.abort();
     session = undefined;
@@ -43,7 +49,12 @@ function mountDevices(root, lifetime) {
     form.hidden = false;
   }
 
-  async function refresh() {
+  function reset() {
+    motion.cancel();
+    showLocked();
+  }
+
+  async function refresh(animateEntry = false) {
     stopRefresh();
     const request = new AbortController();
     pending = request;
@@ -61,11 +72,19 @@ function mountDevices(root, lifetime) {
         showStatus(result.error, result.trace);
         return;
       }
-      session ??= { controller: new AbortController() };
-      form.hidden = true;
-      details.render(result.devices);
-      const count = result.devices.filter(device => device.online).length;
-      showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
+      const showDevices = () => {
+        session ??= { controller: new AbortController() };
+        form.hidden = true;
+        details.render(result.devices);
+        const count = result.devices.filter(device => device.online).length;
+        showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
+        if (animateEntry) heading.focus({ preventScroll: true });
+      };
+      if (animateEntry && !form.hidden) {
+        await transition(form, () => list.children.length ? list : status, showDevices);
+      } else {
+        showDevices();
+      }
     } catch {
       if (!signal.aborted) showStatus("Connection interrupted. Retrying…");
     } finally {
@@ -75,22 +94,27 @@ function mountDevices(root, lifetime) {
 
   async function changeSession(action, password, button) {
     button.disabled = true;
+    list.inert = true;
     stopRefresh();
     try {
       await updateSession(action, lifetime, password);
       if (lifetime.aborted) return;
       if (action === "close") {
-        reset();
-        showStatus("");
-        input.focus();
+        const outgoing = list.children.length ? list : status;
+        await transition(outgoing, () => form, () => {
+          showLocked();
+          showStatus("");
+          input.focus({ preventScroll: true });
+        });
       } else {
-        await refresh();
+        await refresh(true);
       }
     } catch (error) {
       if (!lifetime.aborted) showStatus(error.message);
       if (session && !lifetime.aborted) timer = setTimeout(refresh, REFRESH_MS);
     } finally {
       button.disabled = false;
+      list.inert = false;
     }
   }
 

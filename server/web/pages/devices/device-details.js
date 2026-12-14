@@ -1,7 +1,6 @@
-import { createViewTransition } from "../../shared/motion/view-transition.js";
 import { createDeviceList, deviceKind, deviceName, updatePresence } from "./device-list.js";
 
-export function mountDeviceDetails(root, lifetime, setListActions) {
+export function mountDeviceDetails(root, lifetime, motion, setListActions) {
   const list = root.querySelector("#devices");
   const detail = root.querySelector("#device-detail");
   const tools = root.querySelector("#device-tools");
@@ -12,7 +11,6 @@ export function mountDeviceDetails(root, lifetime, setListActions) {
   const status = root.querySelector("#status");
   const kind = detail.querySelector("[data-device-kind]");
   const renderCards = createDeviceList(list, root.querySelector("#device-template"));
-  const motion = createViewTransition(lifetime);
   const listeners = { signal: lifetime };
   const lookup = id => devices.find(device => device.id === id);
   const cardFor = id => [...list.children].find(card => card.dataset.deviceId === id);
@@ -89,7 +87,6 @@ export function mountDeviceDetails(root, lifetime, setListActions) {
       else paint();
     },
     reset() {
-      motion.cancel();
       navigation = undefined;
       selected = undefined;
       devices = [];

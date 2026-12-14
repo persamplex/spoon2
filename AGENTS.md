@@ -10,6 +10,8 @@
 - Keep the outer web shell and page panel fixed to the viewport. Put tall
   card content in a keyboard-focusable `.scroll-card` with vertical scrolling
   and no visible scrollbar. Keep the header and page actions outside that region.
+  Use the shared `.page-panel` width for login, lists and detail views.
+  Use the shared view transition for changes between panel states.
   Use `assets/spoon2.png` for both the site mark and favicon.
 - Preserve the existing HTTP and WebSocket contracts unless the task calls
   for a change. Never log keys, browser payloads, or authorization headers.

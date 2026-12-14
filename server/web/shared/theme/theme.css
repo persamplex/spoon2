@@ -34,6 +34,9 @@ body {
 .panel.page-panel {
   display: flex;
   flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: 58rem;
+  margin-inline: auto;
   min-block-size: 0;
   overflow: clip;
   margin-block: 0;
