@@ -12,6 +12,7 @@ ROOT = Path(__file__).with_name("web")
 PANEL_PATH = "/spoon2/panel/"
 DEVICES_PATH = "/spoon2/api/devices"
 ASSET = re.compile(r"(?:pages|shared)/(?:[a-z0-9-]+/)*[a-z0-9-]+\.(?:js|css|html)")
+BRAND_ASSET = "assets/spoon2.png"
 MIME = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
 
 
@@ -22,16 +23,24 @@ def panel_response(connection, path):
         return response
 
     relative = path.removeprefix(PANEL_PATH)
-    if relative and not ASSET.fullmatch(relative):
+    if relative and relative != BRAND_ASSET and not ASSET.fullmatch(relative):
         return connection.respond(HTTPStatus.NOT_FOUND, "Not found")
     asset = ROOT / (relative or "index.html")
     if not asset.is_file():
         return connection.respond(HTTPStatus.NOT_FOUND, "Not found")
-    response = connection.respond(HTTPStatus.OK, asset.read_text(encoding="utf-8"))
+    if relative == BRAND_ASSET:
+        response = connection.respond(HTTPStatus.OK, "")
+        response.body = asset.read_bytes()
+        del response.headers["Content-Length"]
+        response.headers["Content-Length"] = str(len(response.body))
+        content_type = "image/png"
+    else:
+        response = connection.respond(HTTPStatus.OK, asset.read_text(encoding="utf-8"))
+        content_type = MIME[asset.suffix[1:]] + "; charset=utf-8"
     del response.headers["Content-Type"]
-    response.headers["Content-Type"] = MIME[asset.suffix[1:]] + "; charset=utf-8"
+    response.headers["Content-Type"] = content_type
     response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; script-src 'self'; style-src 'self'; "
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
         "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"

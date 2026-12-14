@@ -25,6 +25,7 @@ export function createPage({ title, description = "", view, mount }) {
     intro.textContent = description;
     const actions = panel.querySelector(".page-actions");
     for (const action of content.content.querySelectorAll("[data-page-action]")) actions.append(action);
+    for (const dialog of content.content.querySelectorAll(".panel-dialog")) dialog.classList.add("scroll-card");
     panel.append(content.content);
     root.replaceChildren(panel);
     document.title = title + " · Spoon2";

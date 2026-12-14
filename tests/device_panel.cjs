@@ -8,7 +8,8 @@ const prefix = "/spoon2/panel/";
 const now = new Date().toISOString();
 const devices = [{id:"laptop-id", name:"laptop", kind:"windows_bridge", registered:true, online:true, last_seen:now},
                  {id:"test-id", name:"test", kind:"windows_bridge", registered:true, online:false}];
-const mime = {js:"text/javascript",css:"text/css",html:"text/html"};
+const mime = {js:"text/javascript",css:"text/css",html:"text/html",png:"image/png"};
+for (let i=0; i<20; i++) devices.push({id:`extra-${i}`,name:`Device ${i}`,kind:"windows_bridge"});
 const server = http.createServer((req,res)=>{
   if(req.url === "/spoon2/api/devices") {
     res.setHeader("Content-Type","application/json");
@@ -27,7 +28,7 @@ const server = http.createServer((req,res)=>{
   res.end(fs.readFileSync(asset));
 });
 async function inspect(browser, width, reducedMotion) {
-  const page = await browser.newPage({viewport:{width,height:820},reducedMotion});
+  const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const errors = [];
   page.on("pageerror",error=>errors.push(error.message));
   await page.addInitScript(() => {
@@ -44,6 +45,17 @@ async function inspect(browser, width, reducedMotion) {
   await page.getByRole("heading",{name:"Devices",exact:true}).waitFor();
   const first = page.getByRole("button",{name:/laptop/});
   await first.waitFor();
+  await page.waitForFunction(() => document.querySelector(".brand-mark").naturalWidth > 0);
+  assert.equal(await page.locator('link[rel="icon"]').getAttribute("href"),
+               await page.locator(".brand-mark").getAttribute("src"));
+  assert.equal(await page.evaluate(() => {
+    const list = document.querySelector("#devices");
+    list.scrollTop = 90;
+    const scrolled = list.scrollTop > 0 && getComputedStyle(list).scrollbarWidth === "none";
+    list.scrollTop = 0;
+    window.scrollTo(0, 100);
+    return scrolled && window.scrollY === 0;
+  }), true, "Only the long Devices list scrolls, with no scrollbar.");
   assert.equal(await page.getByRole("button",{name:"Delete",exact:true}).isVisible(),false);
   await first.press("Enter");
   if (reducedMotion !== "reduce") {
@@ -65,7 +77,17 @@ async function inspect(browser, width, reducedMotion) {
     const detail = document.querySelector("#device-detail").getBoundingClientRect();
     return detail.top - header.bottom;
   });
-  assert.ok(gap >= 18, "The detail card has visible separation from its header.");
+  if (width >= 500) assert.ok(gap >= 18, "The detail card has visible separation from its header.");
+  if (width < 500) {
+    assert.equal(await page.evaluate(() => {
+      const area = document.querySelector(".device-boxes");
+      const heading = document.querySelector(".page-header");
+      const fixed = heading.getBoundingClientRect().top;
+      area.scrollTop = 80;
+      return area.scrollTop > 0 && scrollY === 0 &&
+        heading.getBoundingClientRect().top === fixed && getComputedStyle(area).scrollbarWidth === "none";
+    }), true, "On a short screen the detail workspace scrolls independently.");
+  }
   await page.getByRole("button",{name:"Delete",exact:true}).click();
   await page.getByRole("dialog",{name:"Delete device"}).waitFor();
   await page.getByRole("button",{name:"Cancel",exact:true}).click();

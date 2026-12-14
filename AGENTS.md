@@ -7,6 +7,10 @@
   page and card functions for new web pages. Put page-specific code beside
   its view and put shared styles in the theme. Use native buttons with the
   shared theme variants and `.button-group` for grouped actions.
+- Keep the outer web shell and page panel fixed to the viewport. Put tall
+  card content in a keyboard-focusable `.scroll-card` with vertical scrolling
+  and no visible scrollbar. Keep the header and page actions outside that region.
+  Use `assets/spoon2.png` for both the site mark and favicon.
 - Preserve the existing HTTP and WebSocket contracts unless the task calls
   for a change. Never log keys, browser payloads, or authorization headers.
 - When changing enrollment, access checks or heartbeat, update the focused

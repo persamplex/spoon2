@@ -43,7 +43,13 @@
 }
 .presence::before { content: ""; width: .38rem; height: .38rem; background: currentColor; border-radius: 50%; }
 @media (max-width: 36rem) {
-  .devices-panel:has(#unlock:not([hidden])) { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+  .devices-panel:has(#unlock:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 1rem;
+  }
+  #unlock { align-self: stretch; }
   .page-description { max-width: none; }
 }
 
@@ -73,8 +79,16 @@
   margin-bottom: clamp(1.25rem, 3vw, 2rem);
   flex-wrap: wrap;
 }
-.device-detail { padding: clamp(1rem, 3vw, 1.65rem); }
+.devices-panel .card-grid { align-content: start; padding: 3px; margin-inline: -3px; }
+.device-detail {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: clip;
+  padding: clamp(1rem, 3vw, 1.65rem);
+}
 .device-detail > .card-heading {
+  flex-shrink: 0;
   gap: .8rem 1.3rem;
   padding-bottom: 1.15rem;
   border-bottom: 1px solid var(--rim);
@@ -86,8 +100,9 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(.65rem, 2.2vw, 1.15rem);
   margin: 1.2rem 0 0;
-  padding: 0;
+  padding: 2px;
   list-style: none;
+  align-content: start;
 }
 .device-boxes li {
   min-height: clamp(3.75rem, 11vw, 6.25rem);
@@ -98,4 +113,11 @@
 @media (max-width: 36rem) {
   #device-tools { gap: .55rem; }
   .device-boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-height: 34rem) {
+  .devices-panel:has(#device-tools:not([hidden])) > .page-header { margin-bottom: .8rem; }
+  .device-detail { padding: .8rem; }
+  .device-detail > .card-heading { padding-bottom: .65rem; }
+  .device-boxes { margin-top: .75rem; }
 }

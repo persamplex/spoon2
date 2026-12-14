@@ -21,7 +21,11 @@ export function mountDeviceDetails(root, lifetime, setListActions) {
   let navigation;
 
   detail.querySelector(".device-boxes").append(
-    ...Array.from({ length: 12 }, () => document.createElement("li")),
+    ...Array.from({ length: 12 }, () => {
+      const placeholder = document.createElement("li");
+      placeholder.setAttribute("aria-hidden", "true");
+      return placeholder;
+    }),
   );
 
   function paint(enabled = true) {

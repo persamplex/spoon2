@@ -194,3 +194,12 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         async with connect(endpoint) as socket:
             self.assertEqual(await self.authenticate(socket, device["secret"], device_id=device["id"]),
                              {"type": "auth.error"})
+
+    async def test_brand_asset_serves_png(self):
+        def read():
+            with urlopen(f"http://{self.address}/panel/assets/spoon2.png", timeout=2) as response:
+                self.assertEqual(response.headers.get_all("Content-Type"), ["image/png"])
+                data = response.read()
+                self.assertEqual(int(response.headers["Content-Length"]), len(data))
+                self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        await asyncio.to_thread(read)

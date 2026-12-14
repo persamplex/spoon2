@@ -8,13 +8,13 @@
   </div>
   <button id="device-back" type="button"><span aria-hidden="true">←</span> Back</button>
 </div>
-<form id="unlock" hidden>
+<form id="unlock" class="scroll-card" tabindex="0" hidden>
   <label for="key">Panel password</label>
   <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
   <button class="button-primary" type="submit">Unlock <span aria-hidden="true">→</span></button>
 </form>
 <p id="status" role="status"></p>
-<ul id="devices" class="card-grid" aria-label="Devices"></ul>
+<ul id="devices" class="card-grid scroll-card" aria-label="Devices" tabindex="0"></ul>
 <template id="device-template">
   <li class="device">
     <button class="card device-open" type="button" data-open-device>
@@ -39,7 +39,7 @@
     </div>
     <span class="presence" data-presence></span>
   </div>
-  <ul class="device-boxes" aria-hidden="true"></ul>
+  <ul class="device-boxes scroll-card" aria-label="Device workspace" tabindex="0"></ul>
 </section>
 
 <dialog class="panel-dialog" id="device-dialog" aria-labelledby="device-dialog-heading">

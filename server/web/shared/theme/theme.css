@@ -11,16 +11,42 @@
   color: var(--ink);
   background: #07141c;
 }
-* { box-sizing: border-box; scrollbar-width: none; }
+* { box-sizing: border-box; }
+html, body { overflow: clip; }
 body {
   margin: 0;
-  min-height: 100dvh;
+  block-size: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   background:
     radial-gradient(ellipse at 75% -12%, #214853 0%, transparent 58%),
     radial-gradient(ellipse at 0% 40%, #0c2731 0%, transparent 54%),
     #07141c;
 }
 .shell { width: min(64rem, calc(100% - 2rem)); margin-inline: auto; }
+#app-view {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: clip;
+  padding-block: clamp(.65rem, 3.5dvh, 2.6rem) clamp(.65rem, 2.5dvh, 1.8rem);
+}
+.panel.page-panel {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: clip;
+  margin-block: 0;
+}
+.page-panel > .page-header, .page-panel > [role="status"] { flex-shrink: 0; }
+.scroll-card {
+  min-block-size: 0;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.scroll-card::-webkit-scrollbar { display: none; }
+.scroll-card:focus-visible { outline-offset: -2px; }
 .masthead {
   display: flex;
   align-items: center;
@@ -39,22 +65,11 @@ body {
 }
 .brand-version { color: var(--accent); margin-inline-start: .12em; }
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  aspect-ratio: 1;
-  border: 1px solid #b0f4e25c;
-  border-radius: 10px;
-  background: linear-gradient(150deg, #2d6564, #17353e);
-}
-.brand-mark::before {
-  content: "";
-  width: .56rem;
-  height: .79rem;
-  border: 2px solid #b4f7e9;
-  border-radius: 65%;
-  box-shadow: .36rem .37rem 0 -.19rem #b4f7e9;
-  transform: rotate(-37deg);
+  display: block;
+  width: 2.45rem;
+  height: 2.45rem;
+  border-radius: 12px;
+  border: 1px solid var(--rim);
 }
 .panel {
   background: linear-gradient(135deg, #142d38, var(--surface) 52%);
@@ -156,7 +171,13 @@ button:disabled { opacity: .6; cursor: wait; }
   color: var(--ink);
   border: 1px solid var(--rim);
   border-radius: var(--radius);
+  max-block-size: calc(100dvh - 2rem);
   padding: clamp(1rem, 4vw, 2rem);
 }
 .panel-dialog::backdrop { background: #020b11bc; }
 .panel-dialog h2 { margin: 0; font-size: 1.25rem; }
+
+@media (max-height: 34rem) {
+  .masthead { min-height: 3.25rem; }
+  .page-panel { padding: .9rem; }
+}
