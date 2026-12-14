@@ -23,6 +23,7 @@ export function mountSiteActions(root, lifetime, request) {
   const close = form.querySelector("[data-action-close]");
   const help = form.querySelector("[data-action-help]");
   const guide = form.querySelector("#site-action-help");
+  const learn = form.querySelector("[data-action-learn]");
   const final = form.querySelector("[type=submit]");
   const fields = [...form.querySelectorAll("[data-action-field]")].map(row => ({
     row, kind: row.dataset.actionField, input: row.querySelector("input"),
@@ -50,6 +51,8 @@ export function mountSiteActions(root, lifetime, request) {
     }
     final.disabled = !ready || fields.some(field => !field.proof);
     close.disabled = Boolean(view?.runningFinal);
+    learn.disabled = !view?.learning && !ready;
+    learn.textContent = view?.learning ? "Stop learning" : "Learn from chat";
   }
 
   function clearProofs() {
@@ -88,10 +91,54 @@ export function mountSiteActions(root, lifetime, request) {
 
   close.addEventListener("click", () => dialog.close(), options);
   dialog.addEventListener("cancel", event => { if (view?.runningFinal) event.preventDefault(); }, options);
-  dialog.addEventListener("close", () => dismiss?.(), options);
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    view?.learning?.abort();
+    dismiss?.();
+  }, options);
   help.addEventListener("click", () => {
     guide.hidden = !guide.hidden;
     help.setAttribute("aria-expanded", String(!guide.hidden));
+  }, options);
+
+  learn.addEventListener("click", async () => {
+    if (view?.learning) {
+      view.learning.abort();
+      dismiss?.();
+      return;
+    }
+    if (learn.disabled || !view) return;
+    const current = view;
+    const operation = new AbortController();
+    current.learning = operation;
+    current.busy = true;
+    paint();
+    report("Send a message in the connected tab and wait for its answer. Listening for up to 45 seconds.", "info", 0);
+    try {
+      const result = await request("site-flow-learn", current.url, {}, 67000, operation.signal);
+      if (view !== current || operation.signal.aborted) return;
+      let found = 0;
+      for (const field of fields) {
+        const selector = result.selectors[field.kind];
+        const proof = result.proofs[field.kind];
+        if (!selector || !proof) continue;
+        field.input.value = selector;
+        field.proof = proof;
+        field.status.textContent = "Detected · Passed";
+        found++;
+      }
+      if (found === fields.length) report("All three elements detected. You can run the final test.", "success");
+      else if (found) report("Some elements were detected. Set and test the remaining selectors.", "warning");
+      else report("No elements detected. Try again and click the send button when replying.", "warning");
+    } catch (error) {
+      if (view === current && !operation.signal.aborted) report(ERRORS[error.message] ?? "Could not learn from this tab.", "error");
+    } finally {
+      if (view === current) {
+        current.learning = undefined;
+        current.busy = false;
+        paint();
+      }
+    }
   }, options);
 
   for (const field of fields) {
@@ -156,6 +203,7 @@ export function mountSiteActions(root, lifetime, request) {
   return {
     show(url) {
       if (url === (view?.url ?? "")) return;
+      view?.learning?.abort();
       if (dialog.open) dialog.close();
       form.reset();
       clearProofs();

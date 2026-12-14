@@ -345,6 +345,21 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(called[4]["message"].endswith("123456"))
         self.assertEqual(len(called), 8)
 
+    async def test_learning_returns_checked_selectors_without_saving_them(self):
+        await self.login()
+        device = await self.manage("add", name="Learn fixture")
+        fields = {"id": device["id"], "url": "https://example.test/learn"}
+        self.assertEqual(await self.manage("site-flow-learn", **fields), {"error": "unknown_site"})
+        await self.manage("site-save", **fields)
+        async with connect(f"ws://{self.address}/native/ws") as browser:
+            await self.authenticate(browser, device["secret"], device_id=device["id"])
+            with patch("sites.learn_chat", AsyncMock(return_value={"input-box": "#input"})):
+                result = await self.manage("site-flow-learn", **fields)
+            self.assertEqual(result["selectors"], {"input-box": "#input"})
+            self.assertEqual(list(result["proofs"]), ["input-box"])
+            self.assertFalse((await self.manage("site-flow-get", **fields))["verified"])
+            self.assertEqual((await self.manage("site-flow-get", **fields))["selectors"]["input-box"], "")
+
     async def test_brand_asset_serves_png(self):
         def read():
             with urlopen(f"http://{self.address}/panel/assets/spoon2.png", timeout=2) as response:

@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 
+from site_action_learning import learn_chat
 from site_browser_actions import KINDS, run_on_tab, validate_selector, verify_chat
 
 
@@ -136,11 +137,7 @@ async def site_browser_action(registry, browsers, data, *, check):
     message = data.get("message", "")
     if not isinstance(message, str) or len(message) > 4000 or (kind == "input-box" and not check and not message):
         raise ValueError("invalid_message")
-    browser = next((b for b in browsers if b.device.id == identifier), None)
-    if browser is None:
-        raise ValueError("offline")
-    if browser.operator_lock.locked():
-        raise ValueError("browser_busy")
+    browser = connected_browser(browsers, identifier)
     result = await run_on_tab(browser, {"url": url, "kind": kind, "selector": selector,
                                       "message": message if kind == "input-box" and not check else "", "check": check})
     if check:
@@ -162,6 +159,25 @@ def valid_proof(registry, proof, fields, selector):
             hmac.compare_digest(signature, check_signature(registry, int(expires), fields, selector)))
 
 
+def connected_browser(browsers, identifier):
+    browser = next((b for b in browsers if b.device.id == identifier), None)
+    if browser is None:
+        raise ValueError("offline")
+    if browser.operator_lock.locked():
+        raise ValueError("browser_busy")
+    return browser
+
+
+async def learn_site_flow(registry, browsers, data):
+    with closing(registry.connect()) as db:
+        identifier, url, _ = action_context(db, {**data, "kind": KINDS[0]})
+    selectors = await learn_chat(connected_browser(browsers, identifier), url)
+    expires = int(time()) + 600
+    proofs = {kind: f"{expires}." + check_signature(registry, expires, (identifier, url, kind), selector)
+              for kind, selector in selectors.items()}
+    return {"selectors": selectors, "proofs": proofs}
+
+
 async def site_flow(registry, browsers, data):
     if registry is None:
         raise ValueError("enrollment_disabled")
@@ -178,11 +194,7 @@ async def site_flow(registry, browsers, data):
     selectors = {kind: validate_selector(drafts.get(kind)) for kind in KINDS}
     if not all(valid_proof(registry, proofs.get(kind), (identifier, url, kind), selectors[kind]) for kind in KINDS):
         raise ValueError("checks_required")
-    browser = next((b for b in browsers if b.device.id == identifier), None)
-    if browser is None:
-        raise ValueError("offline")
-    if browser.operator_lock.locked():
-        raise ValueError("browser_busy")
+    browser = connected_browser(browsers, identifier)
     with closing(registry.connect()) as db, db:
         db.execute("DELETE FROM verified_site_actions WHERE device_id = ? AND url = ?", (identifier, url))
     async with asyncio.timeout(50):

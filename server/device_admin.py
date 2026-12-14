@@ -5,10 +5,24 @@ import json
 
 from websockets.exceptions import ConnectionClosed
 
-from sites import manage_sites, site_browser_action, site_flow
+from sites import learn_site_flow, manage_sites, site_browser_action, site_flow
 from trace_log import trace, trace_id
 
 ADMIN_PATH = "/spoon2/devices/ws"
+
+
+async def learn_until_closed(socket, learner):
+    task = asyncio.create_task(learner)
+    closed = asyncio.create_task(socket.wait_closed())
+    try:
+        done, _ = await asyncio.wait((task, closed), return_when=asyncio.FIRST_COMPLETED)
+        if closed in done:
+            return
+        await socket.send(json.dumps(task.result()))
+    finally:
+        for pending in (task, closed):
+            pending.cancel()
+        await asyncio.gather(task, closed, return_exceptions=True)
 
 
 async def manage_device(socket, registry, delete_device, browsers=()):
@@ -29,6 +43,11 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         if action == "site-action-check":
             event = action
             await socket.send(json.dumps(await site_browser_action(registry, browsers, data, check=True)))
+            outcome = "ok"
+            return
+        if action == "site-flow-learn":
+            event = action
+            await learn_until_closed(socket, learn_site_flow(registry, browsers, data))
             outcome = "ok"
             return
         if action in ("site-flow-get", "site-flow-verify"):

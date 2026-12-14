@@ -64,6 +64,42 @@ async function inspectBrowserActions(browser) {
   await page.close();
 }
 
+async function inspectChatLearning(browser) {
+  const script = execFileSync("python", ["-c", "from site_action_learning import LEARN; print(LEARN)"], {
+    cwd: path.resolve(__dirname, "../server"), encoding: "utf8",
+  });
+  const page = await browser.newPage();
+  const url = "https://example.test/learn";
+  await page.route(url, route => route.fulfill({contentType:"text/html", body:
+    '<div id="chat"><div data-role="assistant">Previous answer</div></div>' +
+    '<form><textarea data-testid="composer-input"></textarea><button type="submit">Send</button></form>'
+  }));
+  await page.goto(url);
+  await page.evaluate(() => {
+    document.querySelector("form").onsubmit = event => {
+      event.preventDefault();
+      const answer = document.createElement("div");
+      answer.dataset.role = "assistant";
+      answer.textContent = "Private answer";
+      document.querySelector("#chat").append(answer);
+    };
+  });
+  await page.evaluate(`void (globalThis.lesson = (${script})(${JSON.stringify({url, key:"learningStop"})}))`);
+  await page.locator("textarea").pressSequentially("Private prompt");
+  await page.getByRole("button", {name:"Send"}).click();
+  const result = await page.evaluate(() => globalThis.lesson);
+  assert.deepEqual(Object.keys(result.selectors).sort(), ["answer-box", "input-box", "send-button"]);
+  assert.ok(!JSON.stringify(result).includes("Private"));
+  assert.equal(await page.locator(result.selectors["answer-box"]).count(), 1);
+  assert.equal(await page.locator(result.selectors["answer-box"]).textContent(), "Private answer");
+  assert.equal(await page.evaluate(() => Boolean(globalThis.learningStop)), false);
+
+  await page.evaluate(`void (globalThis.lesson = (${script})(${JSON.stringify({url, key:"learningStop"})}))`);
+  await page.evaluate(() => globalThis.learningStop());
+  assert.deepEqual(await page.evaluate(() => globalThis.lesson), {selectors:{}});
+  await page.close();
+}
+
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const sites = ["https://example.net/"];
@@ -71,6 +107,10 @@ async function inspect(browser, width, reducedMotion) {
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action === "site-flow-get") return ws.send(JSON.stringify(actions.get(url) ?? {verified:false, selectors:{}}));
+    if (action === "site-flow-learn") return ws.send(JSON.stringify({
+      selectors: {"input-box":"#learned-input", "send-button":"#learned-send", "answer-box":"#learned-answer"},
+      proofs: {"input-box":"input-box", "send-button":"send-button", "answer-box":"answer-box"}
+    }));
     if (action === "site-action-check") return ws.send(JSON.stringify(
       selector.startsWith("#") ? {ok:true, proof:kind} : {error:"element_missing"}));
     if (action === "site-flow-verify") {
@@ -203,6 +243,10 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await tile.getAttribute("data-verified"), "");
   await tile.click();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#latest");
+  await dialog.getByRole("button", {name:"Learn from chat"}).click();
+  await dialog.getByText("All three elements detected. You can run the final test.").waitFor();
+  assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#learned-answer");
+  assert.equal(await final.isDisabled(), false);
   await dialog.getByRole("button", {name:"Close"}).click();
   await page.locator("#site-settings-back").click();
   await site.waitFor();
@@ -294,6 +338,7 @@ async function inspectPanelTransition(browser, width) {
   try {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
     await inspectBrowserActions(browser);
+    await inspectChatLearning(browser);
     await inspect(browser,1250,"no-preference");
     await inspect(browser,390,"reduce");
     await inspectPanelTransition(browser, 1250);

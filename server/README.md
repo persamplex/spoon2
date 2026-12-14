@@ -95,6 +95,11 @@ visible match. Keep one tab open at the saved URL. Pick only the latest answer
 text. If the conversation has no answer yet, create one manually before testing.
 Leave the input empty before the final test.
 
+Alternatively, select **Learn from chat** and send a message manually in the
+connected tab. The panel suggests and checks selectors for the observed turn.
+Learning runs for up to 45 seconds, returns only selectors, and can be stopped
+without saving anything.
+
 **Run final test** sends one random number challenge. The selectors are saved
 and the card shows Verified only if the answer is exactly that number.
 

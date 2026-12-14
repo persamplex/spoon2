@@ -81,8 +81,10 @@ export function mountSites(root, lifetime, navigate) {
     form.reset();
   }
 
-  async function request(action, url, fields = {}, timeoutMs) {
-    const signal = AbortSignal.any([lifetime, controller.signal]);
+  async function request(action, url, fields = {}, timeoutMs, cancellation) {
+    const signals = [lifetime, controller.signal];
+    if (cancellation) signals.push(cancellation);
+    const signal = AbortSignal.any(signals);
     const result = await manageDevice({ action, id: device, url, ...fields }, signal, timeoutMs);
     signal.throwIfAborted();
     if (result.error) throw new Error(result.error);
