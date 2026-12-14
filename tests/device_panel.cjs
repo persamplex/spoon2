@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "../server/web");
 const prefix = "/spoon2/panel/";
+const release = "v-0123456789abcdef/";
 const now = new Date().toISOString();
 const devices = [{id:"laptop-id", name:"laptop", kind:"windows_bridge", registered:true, online:true, last_seen:now},
                  {id:"test-id", name:"test", kind:"windows_bridge", registered:true, online:false}];
@@ -25,7 +26,7 @@ const server = http.createServer((req,res)=>{
     return;
   }
   const relative = req.url.startsWith(prefix) ? req.url.slice(prefix.length) || "index.html" : "";
-  const asset = path.resolve(root, relative);
+  const asset = path.resolve(root, relative.replace(new RegExp("^" + release), ""));
   const type = mime[path.extname(asset).slice(1)];
   if (!asset.startsWith(root + path.sep) || !type || !fs.existsSync(asset)) {
     res.writeHead(404);
@@ -33,11 +34,12 @@ const server = http.createServer((req,res)=>{
     return;
   }
   res.setHeader("Content-Type", type);
-  res.end(fs.readFileSync(asset));
+  const content = fs.readFileSync(asset);
+  res.end(relative === "index.html" ? content.toString().replaceAll("__PANEL_ASSETS__", release) : content);
 });
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
-  const sites = [];
+  const sites = ["https://example.net/"];
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url} = JSON.parse(raw);
     if (action === "site-save") sites.push(url);
@@ -94,7 +96,11 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await page.locator("#devices").isVisible(),false);
   const add = page.getByRole("button", {name:"Add site"});
   await add.waitFor();
-  assert.equal(await page.locator(".device-boxes li").count(),1);
+  await page.getByRole("button", {name:"Settings for example.net"}).click();
+  await page.getByRole("region", {name:"Site settings"}).waitFor();
+  await page.locator("#site-settings-back").click();
+  await add.waitFor();
+  assert.equal(await page.locator(".device-boxes li").count(),2);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   assert.ok(await add.evaluate(el => el.getBoundingClientRect().left > innerWidth / 2));
   for(const name of ["Back","Delete","Show connection key"]) {
@@ -113,22 +119,22 @@ async function inspect(browser, width, reducedMotion) {
   await page.waitForFunction(() => document.getAnimations().length === 0);
   assert.ok(await page.locator("#site-editor").evaluate(el =>
     el.offsetTop >= 0 && el.getBoundingClientRect().top -
-      document.querySelector(".page-header").getBoundingClientRect().bottom >= 15));
+      document.querySelector(".page-header").getBoundingClientRect().bottom >= 19));
   await page.locator("#site-back").click();
   await add.waitFor();
-  assert.deepEqual(sites, []);
+  assert.deepEqual(sites, ["https://example.net/"]);
   await add.click();
   await page.locator("#site-url").fill("example.org");
   await page.locator("#site-test").click();
   await page.waitForFunction(() => document.querySelector("#site-preview img")?.naturalWidth > 0);
   await page.locator("#site-save").click();
-  await page.locator(".device-boxes img").waitFor();
-  assert.deepEqual(sites, ["https://example.org/"]);
+  await add.waitFor();
+  assert.deepEqual(sites, ["https://example.net/", "https://example.org/"]);
   await page.waitForFunction(() => document.getAnimations().length === 0);
-  const site = page.getByRole("button", {name:"example.org"});
+  const site = page.getByRole("button", {name:"Settings for example.org"});
   assert.ok(await site.evaluate(el => el.getBoundingClientRect().right <
     document.querySelector(".site-add").getBoundingClientRect().left));
-  await site.press("Enter");
+  await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
   await page.waitForFunction(() => document.getAnimations().length === 0);
@@ -141,7 +147,11 @@ async function inspect(browser, width, reducedMotion) {
       const area = document.querySelector(".device-boxes");
       const heading = document.querySelector(".page-header");
       const fixed = heading.getBoundingClientRect().top;
-      for (let i=0;i<24;i++) area.append(document.createElement("li"));
+      for (let i=0;i<24;i++) {
+        const card = document.createElement("li");
+        card.append(document.createElement("button"));
+        area.append(card);
+      }
       area.scrollTop = 80;
       return area.scrollTop > 0 && scrollY === 0 &&
         heading.getBoundingClientRect().top === fixed && getComputedStyle(area).scrollbarWidth === "none";

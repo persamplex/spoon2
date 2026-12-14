@@ -57,6 +57,7 @@ export function mountSites(root, lifetime, navigate) {
       }
       const button = document.createElement("button");
       button.type = "button";
+      button.setAttribute("aria-label", `Settings for ${new URL(url).host}`);
       tile(button, url);
       button.addEventListener("click", () => navigate(url), options);
       buttons.set(url, button);

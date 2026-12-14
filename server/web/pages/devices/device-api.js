@@ -1,5 +1,5 @@
 const REQUEST_TIMEOUT = 8000;
-const endpoint = new URL("../../../api/devices", import.meta.url);
+const endpoint = new URL("../api/devices", document.baseURI);
 
 export async function fetchDevices(signal) {
   const response = await fetch(endpoint, {
@@ -17,7 +17,7 @@ export async function fetchDevices(signal) {
 }
 
 export async function updateSession(action, signal, password) {
-  const endpoint = new URL("../../../api/panel-session", import.meta.url);
+  const endpoint = new URL("../api/panel-session", document.baseURI);
   const headers = { "X-Spoon2-Session": action };
   if (password !== undefined) headers.Authorization = "Bearer " + password;
   const response = await fetch(endpoint, { headers, cache: "no-store",
@@ -28,7 +28,7 @@ export async function updateSession(action, signal, password) {
 }
 
 export function manageDevice(fields, signal) {
-  const url = new URL("../../../devices/ws", import.meta.url);
+  const url = new URL("../devices/ws", document.baseURI);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return new Promise((resolve, reject) => {
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)]);

@@ -1,6 +1,7 @@
 """Serve the Devices panel and its authenticated presence endpoint."""
 
 import hmac
+from hashlib import sha256
 import re
 from http import HTTPStatus
 from pathlib import Path
@@ -16,13 +17,26 @@ BRAND_ASSET = "assets/spoon2.png"
 MIME = {"html": "text/html", "css": "text/css", "js": "text/javascript"}
 
 
+def asset_revision():
+    digest = sha256()
+    for path in sorted(ROOT.rglob("*")):
+        if path.is_file():
+            digest.update(path.relative_to(ROOT).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+REVISION = asset_revision()
+REVISION_PREFIX = re.compile(r"^v-[a-f0-9]{16}/")
+
+
 def panel_response(connection, path):
     if path == PANEL_PATH.rstrip("/"):
         response = connection.respond(HTTPStatus.PERMANENT_REDIRECT, "")
         response.headers["Location"] = PANEL_PATH
         return response
 
-    relative = path.removeprefix(PANEL_PATH)
+    relative = REVISION_PREFIX.sub("", path.removeprefix(PANEL_PATH))
     if relative and relative != BRAND_ASSET and not ASSET.fullmatch(relative):
         return connection.respond(HTTPStatus.NOT_FOUND, "Not found")
     asset = ROOT / (relative or "index.html")
@@ -35,7 +49,10 @@ def panel_response(connection, path):
         response.headers["Content-Length"] = str(len(response.body))
         content_type = "image/png"
     else:
-        response = connection.respond(HTTPStatus.OK, asset.read_text(encoding="utf-8"))
+        content = asset.read_text(encoding="utf-8")
+        if not relative:
+            content = content.replace("__PANEL_ASSETS__", f"v-{REVISION}/")
+        response = connection.respond(HTTPStatus.OK, content)
         content_type = MIME[asset.suffix[1:]] + "; charset=utf-8"
     del response.headers["Content-Type"]
     response.headers["Content-Type"] = content_type
@@ -44,7 +61,7 @@ def panel_response(connection, path):
         "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 

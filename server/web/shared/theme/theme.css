@@ -44,9 +44,11 @@ body {
 .page-panel > .page-header, .page-panel > [role="status"] { flex-shrink: 0; }
 .page-header:has(~ .page-content:not([hidden])) {
   flex-wrap: wrap;
-  margin-block-end: clamp(1rem, 3vw, 2rem);
 }
-.page-content { padding: clamp(1rem, 3vw, 1.65rem); }
+.page-content {
+  margin-block-start: clamp(1.25rem, 3.2vw, 2rem);
+  padding: clamp(1rem, 3vw, 1.65rem);
+}
 .scroll-card {
   min-block-size: 0;
   overflow: hidden auto;

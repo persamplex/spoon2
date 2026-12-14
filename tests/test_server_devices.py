@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -226,4 +227,16 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 data = response.read()
                 self.assertEqual(int(response.headers["Content-Length"]), len(data))
                 self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+        await asyncio.to_thread(read)
+
+    async def test_panel_serves_revisioned_assets_without_cache(self):
+        def read():
+            base = f"http://{self.address}/panel/"
+            with urlopen(base, timeout=2) as response:
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                html = response.read().decode()
+            asset = re.search(r'src="(v-[a-f0-9]{16}/shared/app/app.js)"', html)
+            self.assertIsNotNone(asset)
+            with urlopen(base + asset[1], timeout=2) as response:
+                self.assertIn(b"devicesPage", response.read())
         await asyncio.to_thread(read)
