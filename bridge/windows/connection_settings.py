@@ -3,7 +3,8 @@
 import json
 import os
 import re
-import subprocess
+import ctypes
+from ctypes import wintypes
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -12,12 +13,11 @@ from urllib.parse import urlparse
 NATIVE_PATH = "/spoon2/native/ws"
 WINDOWS_DATA = Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Spoon2"
 PROFILE_PATH = WINDOWS_DATA / "connection.dpapi"
-DPAPI_COMMANDS = {
-    "protect": "$secret = ConvertTo-SecureString -String $inputText -AsPlainText -Force; "
-               "[Console]::Write((ConvertFrom-SecureString -SecureString $secret))",
-    "unprotect": "$secret = ConvertTo-SecureString -String $inputText; "
-                 "[Console]::Write(([Net.NetworkCredential]::new('', $secret)).Password)",
-}
+CRYPTPROTECT_UI_FORBIDDEN = 1
+
+
+class DataBlob(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("data", ctypes.c_void_p)]
 
 
 @dataclass(frozen=True)
@@ -53,24 +53,32 @@ def parse_connection_key(value):
 def dpapi(action, value):
     if os.name != "nt":
         raise RuntimeError("Saved Spoon2 connections require Windows.")
-    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    script = ("$ErrorActionPreference = 'Stop'; "
-              "$inputText = [Console]::In.ReadToEnd(); " + DPAPI_COMMANDS[action])
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    operation = crypt32.CryptProtectData if action == "protect" else crypt32.CryptUnprotectData
+    operation.argtypes = [ctypes.POINTER(DataBlob), ctypes.c_void_p, ctypes.c_void_p,
+                          ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(DataBlob)]
+    operation.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    buffer = ctypes.create_string_buffer(value)
+    source = DataBlob(len(value), ctypes.addressof(buffer))
+    output = DataBlob()
     try:
-        result = subprocess.run(
-            [str(powershell), "-NoProfile", "-NonInteractive", "-Command", script],
-            input=value, encoding="ascii", capture_output=True, check=True, timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError, UnicodeError) as error:
-        raise RuntimeError("Windows could not read or protect the Spoon2 connection.") from error
-    if not result.stdout:
-        raise RuntimeError("Windows returned an empty Spoon2 connection.")
-    return result.stdout
+        if not operation(ctypes.byref(source), None, None, None, None,
+                         CRYPTPROTECT_UI_FORBIDDEN, ctypes.byref(output)):
+            raise RuntimeError(f"Windows DPAPI could not {action} the connection (error {ctypes.get_last_error()}).")
+        return ctypes.string_at(output.data, output.size)
+    finally:
+        ctypes.memset(buffer, 0, ctypes.sizeof(buffer))
+        if output.data:
+            ctypes.memset(output.data, 0, output.size)
+            kernel32.LocalFree(output.data)
 
 
 def load_connection(path=PROFILE_PATH):
     try:
-        encrypted = path.read_text(encoding="ascii")
+        encrypted = path.read_bytes()
     except FileNotFoundError:
         return None
     try:
@@ -81,9 +89,9 @@ def load_connection(path=PROFILE_PATH):
 
 
 def save_connection(connection, path=PROFILE_PATH):
-    encrypted = dpapi("protect", json.dumps(asdict(connection)))
+    encrypted = dpapi("protect", json.dumps(asdict(connection)).encode("ascii"))
     path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(mode="w", encoding="ascii", dir=path.parent, delete=False) as handle:
+    with NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as handle:
         temporary = Path(handle.name)
         handle.write(encrypted)
     try:

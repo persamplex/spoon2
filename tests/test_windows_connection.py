@@ -32,7 +32,7 @@ class WindowsConnectionTest(unittest.TestCase):
             path = Path(directory) / "connection.dpapi"
             self.assertIsNone(load_connection(path))
             save_connection(self.connection, path)
-            self.assertNotIn(self.secret, path.read_text(encoding="ascii"))
+            self.assertNotIn(self.secret.encode(), path.read_bytes())
             self.assertEqual(load_connection(path), self.connection)
             updated = Connection(self.connection.server, self.device, "c" * 64)
             save_connection(updated, path)
