@@ -40,7 +40,7 @@ def panel_response(connection, path):
     del response.headers["Content-Type"]
     response.headers["Content-Type"] = content_type
     response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; "
         "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"

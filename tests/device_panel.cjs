@@ -37,6 +37,14 @@ const server = http.createServer((req,res)=>{
 });
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
+  const sites = [];
+  await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
+    const {action, url} = JSON.parse(raw);
+    if (action === "site-save") sites.push(url);
+    ws.send(JSON.stringify(action === "site-test" ? {opened:true} : {sites}));
+  }));
+  await page.route("https://example.org/favicon.ico", route =>
+    route.fulfill({path:path.join(root, "assets/spoon2.png"), contentType:"image/png"}));
   const errors = [];
   page.on("pageerror",error=>errors.push(error.message));
   await page.addInitScript(() => {
@@ -84,7 +92,10 @@ async function inspect(browser, width, reducedMotion) {
   }
   await page.getByRole("heading",{name:"laptop",exact:true}).waitFor();
   assert.equal(await page.locator("#devices").isVisible(),false);
-  assert.equal(await page.locator(".device-boxes li").count(),12);
+  const add = page.getByRole("button", {name:"Add site"});
+  await add.waitFor();
+  assert.equal(await page.locator(".device-boxes li").count(),1);
+  assert.ok(await add.evaluate(el => el.getBoundingClientRect().left > innerWidth / 2));
   for(const name of ["Back","Delete","Show connection key"]) {
     assert.equal(await page.getByRole("button",{name:new RegExp(name),exact:false}).first().isVisible(),true);
   }
@@ -96,11 +107,25 @@ async function inspect(browser, width, reducedMotion) {
     return detail.top - header.bottom;
   });
   if (width >= 500) assert.ok(gap >= 18, "The detail card has visible separation from its header.");
+  await add.click();
+  await page.locator("#site-url").fill("example.org");
+  await page.locator("#site-back").click();
+  await add.waitFor();
+  assert.deepEqual(sites, []);
+  await add.click();
+  await page.locator("#site-url").fill("example.org");
+  await page.locator("#site-test").click();
+  await page.waitForFunction(() => document.querySelector("#site-preview img")?.naturalWidth > 0);
+  await page.locator("#site-save").click();
+  await page.locator(".device-boxes img").waitFor();
+  assert.deepEqual(sites, ["https://example.org/"]);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   if (width < 500) {
     assert.equal(await page.evaluate(() => {
       const area = document.querySelector(".device-boxes");
       const heading = document.querySelector(".page-header");
       const fixed = heading.getBoundingClientRect().top;
+      for (let i=0;i<24;i++) area.append(document.createElement("li"));
       area.scrollTop = 80;
       return area.scrollTop > 0 && scrollY === 0 &&
         heading.getBoundingClientRect().top === fixed && getComputedStyle(area).scrollbarWidth === "none";

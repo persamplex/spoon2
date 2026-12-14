@@ -1,3 +1,4 @@
+import { mountSites } from "./sites.js";
 import { createDeviceList, deviceKind, deviceName, updatePresence } from "./device-list.js";
 
 export function mountDeviceDetails(root, lifetime, motion, setListActions) {
@@ -18,21 +19,32 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
   let selected;
   let navigation;
 
-  detail.querySelector(".device-boxes").append(
-    ...Array.from({ length: 12 }, () => {
-      const placeholder = document.createElement("li");
-      placeholder.setAttribute("aria-hidden", "true");
-      return placeholder;
-    }),
-  );
+  let editing = false;
+  const sites = mountSites(root, lifetime, openEditor);
+
+  function openEditor(open) {
+    if (!selected || open === editing) return;
+    motion.run(() => {
+      editing = open;
+      sites.reset();
+      paint();
+      (open ? sites.input : sites.add).focus({ preventScroll: true });
+    }, {
+      header, outgoing: open ? detail : sites.form,
+      incoming: () => open ? sites.form : detail,
+    });
+  }
 
   function paint(enabled = true) {
     const device = lookup(selected);
+    if (!device) editing = false;
+    void sites.select(device?.registered ? device.id : undefined);
+    sites.form.hidden = sites.tools.hidden = !editing;
     list.hidden = Boolean(device);
-    detail.hidden = tools.hidden = !device;
+    detail.hidden = tools.hidden = !device || editing;
     status.hidden = Boolean(device);
     setListActions(enabled && !device);
-    const title = device ? deviceName(device) : "Devices";
+    const title = editing ? "Add site" : device ? deviceName(device) : "Devices";
     if (heading.textContent !== title) {
       heading.textContent = title;
       document.title = title + " · Spoon2";
@@ -63,7 +75,7 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
         const focus = selected ? back : cardFor(previous)?.querySelector("button") ?? heading;
         focus.focus({ preventScroll: true });
       }, {
-        outgoing: previous ? detail : list,
+        outgoing: editing ? sites.form : previous ? detail : list,
         header,
         source: previous ? detail : sourceCard,
         destination: () => selected ? detail : cardFor(previous)?.querySelector(".device-open"),

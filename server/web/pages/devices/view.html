@@ -39,6 +39,7 @@
     </div>
     <span class="presence" data-presence></span>
   </div>
+  <p id="site-error" role="status" hidden></p>
   <ul class="device-boxes scroll-card" aria-label="Device workspace" tabindex="0"></ul>
 </section>
 
@@ -75,3 +76,16 @@
     <li><span>iOS</span><button type="button" disabled>Unavailable</button></li>
   </ul>
 </dialog>
+<div class="button-group" id="site-tools" data-page-action hidden>
+  <button class="button-primary" id="site-save" type="submit" form="site-editor" disabled>Save</button>
+  <button id="site-back" type="button">← Back</button>
+</div>
+<form id="site-editor" class="card scroll-card" tabindex="0" hidden>
+  <label for="site-url">Website URL</label>
+  <div class="button-group">
+    <input id="site-url" type="text" inputmode="url" autocomplete="url" placeholder="https://example.com" maxlength="2048" required>
+    <button id="site-test" type="button">Test</button>
+  </div>
+  <p role="status"></p>
+  <div class="site-tile" id="site-preview" hidden></div>
+</form>

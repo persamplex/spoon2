@@ -5,24 +5,31 @@ import json
 
 from websockets.exceptions import ConnectionClosed
 
+from sites import manage_sites
 from trace_log import trace, trace_id
 
 ADMIN_PATH = "/spoon2/devices/ws"
 
 
-async def manage_device(socket, registry, delete_device):
+async def manage_device(socket, registry, delete_device, browsers=()):
     identifier = trace_id()
     event = "device.admin"
     outcome = "invalid_request"
     try:
         async with asyncio.timeout(5):
             raw = await socket.recv()
-        if not isinstance(raw, str) or len(raw) > 1024:
+        if not isinstance(raw, str) or len(raw) > 2304:
             raise ValueError("invalid_request")
         data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
+        if action in ("site-list", "site-test", "site-save"):
+            event = action
+            response = await manage_sites(registry, browsers, data)
+            await socket.send(json.dumps(response))
+            outcome = "ok"
+            return
         if action not in ("add", "reveal", "delete"):
             raise ValueError("invalid_request")
         event = "device." + action

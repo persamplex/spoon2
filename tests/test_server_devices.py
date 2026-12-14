@@ -119,6 +119,30 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await self.manage("add", name="Denied")
         self.assertEqual(revoked.exception.response.status_code, 401)
 
+    async def test_device_sites(self):
+        await self.login()
+        device = await self.manage("add", name="Preview")
+        other = await self.manage("add", name="Other")
+        fields = dict(id=device["id"], url="https://example.org/")
+        self.assertEqual(await self.manage("site-test", **fields), {"error": "offline"})
+        self.assertEqual(await self.manage("site-save", id=device["id"], url="file:///tmp"),
+                         {"error": "invalid_url"})
+        async with connect(f"ws://{self.address}/native/ws") as socket:
+            await self.authenticate(socket, device["secret"], device_id=device["id"])
+            self.assertEqual(await self.manage("site-test", id=other["id"], url=fields["url"]),
+                             {"error": "offline"})
+            task = asyncio.create_task(self.manage("site-test", **fields))
+            command = json.loads(await asyncio.wait_for(socket.recv(), 2))
+            self.assertEqual(command["method"], "Target.createTarget")
+            self.assertEqual(command["params"], {"url": fields["url"]})
+            await socket.send(json.dumps({"id": command["id"], "result": {"targetId": "tab"}}))
+            self.assertEqual(await task, {"opened": True})
+        self.assertEqual(await self.manage("site-list", id=device["id"]), {"sites": []})
+        for _ in range(2):
+            self.assertEqual(await self.manage("site-save", **fields), {"sites": [fields["url"]]})
+        self.assertEqual(await self.manage("site-list", id=other["id"]), {"sites": []})
+        self.assertEqual(await self.manage("site-list", id=device["id"]), {"sites": [fields["url"]]})
+
     async def test_heartbeat_updates_presence_and_keeps_disconnected_device(self):
         await self.login()
         device = await self.manage("add", name="Office PC")

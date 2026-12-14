@@ -136,3 +136,22 @@
   .device-detail > .card-heading { padding-bottom: .65rem; }
   .device-boxes { margin-top: .75rem; }
 }
+
+.device-boxes { direction: rtl; }
+.device-boxes li { display: grid; min-width: 0; }
+.device-boxes .site-add { border: 0; font-size: 2rem; background: transparent; }
+.site-tile {
+  display: grid;
+  direction: ltr;
+  justify-items: center;
+  align-content: center;
+  gap: .45rem;
+  padding: .6rem;
+  min-width: 0;
+  color: var(--accent);
+}
+.site-tile small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#site-editor { display: grid; gap: .9rem; padding: clamp(1rem, 3vw, 1.65rem); }
+#site-url { flex: 1 1 12rem; min-width: 0; }
+#site-editor p { color: var(--muted); margin: 0; }
+#site-preview { width: min(100%, 12rem); border: 1px solid var(--rim); border-radius: 12px; }

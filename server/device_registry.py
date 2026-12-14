@@ -14,8 +14,13 @@ class DeviceRegistry:
         with closing(self.connect()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, last_seen TEXT)")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS sites (
+                device_id TEXT REFERENCES devices(id) ON DELETE CASCADE,
+                url TEXT NOT NULL, PRIMARY KEY (device_id, url))""")
+
     def connect(self):
         db = sqlite3.connect(self.path, timeout=1)
+        db.execute("PRAGMA foreign_keys = ON")
         db.row_factory = sqlite3.Row
         return db
 
