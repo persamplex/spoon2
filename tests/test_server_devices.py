@@ -220,6 +220,19 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await self.authenticate(socket, device["secret"], device_id=device["id"]),
                              {"type": "auth.error"})
 
+    async def test_site_action_source_is_scoped_to_site_and_slot(self):
+        await self.login()
+        device = await self.manage("add", name="Action fixture")
+        fields = {"id": device["id"], "url": "https://example.com/", "kind": "input-box"}
+        code = "return document.querySelector('textarea');" + " " * 3000
+        self.assertEqual(await self.manage("site-action-save", **fields, source=code), {"error": "unknown_site"})
+        await self.manage("site-save", id=fields["id"], url=fields["url"])
+        self.assertEqual(await self.manage("site-action-save", **fields, source=code), {"saved": True})
+        self.assertEqual(await self.manage("site-action-get", **fields), {"source": code})
+        self.assertEqual(await self.manage("site-action-get", **{**fields, "kind": "answer-box"}), {"source": ""})
+        self.assertEqual(await self.manage("site-action-get", **{**fields, "kind": "other"}), {"error": "invalid_action"})
+        self.assertEqual(await self.manage("site-action-save", **fields, source="a" * 16001), {"error": "invalid_source"})
+
     async def test_brand_asset_serves_png(self):
         def read():
             with urlopen(f"http://{self.address}/panel/assets/spoon2.png", timeout=2) as response:

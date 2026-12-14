@@ -164,7 +164,7 @@
 .site-settings-section h2 { margin: 0; font-size: .95rem; font-weight: 650; }
 .site-action-slots {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(.4rem, 1.25vw, .9rem);
 }
 .site-action-slots .card { min-height: clamp(2.6rem, 7vw, 5rem); }
@@ -179,3 +179,19 @@
 .site-rule-slots { display: grid; gap: .45rem; list-style: none; margin: 0; padding: 0; }
 .site-rule-slots li { display: flex; justify-content: end; padding: .2rem; }
 .site-settings-section button:disabled { cursor: default; min-height: 1.8rem; padding: .2rem .65rem; }
+
+.site-action-slots button { padding: .5rem; overflow-wrap: anywhere; }
+#site-action-editor { width: min(42rem, calc(100% - 2rem)); }
+#site-action-editor form { display: grid; gap: .75rem; }
+#site-action-editor textarea {
+  width: 100%;
+  resize: vertical;
+  padding: .75rem;
+  font: .9rem/1.5 monospace;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--rim);
+  border-radius: 12px;
+}
+#site-action-editor p { margin: 0; color: var(--muted); }
+#site-action-editor p:empty { display: none; }

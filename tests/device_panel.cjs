@@ -40,8 +40,15 @@ const server = http.createServer((req,res)=>{
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const sites = ["https://example.net/"];
+  const actions = new Map();
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
-    const {action, url} = JSON.parse(raw);
+    const {action, url, kind, source} = JSON.parse(raw);
+    const key = JSON.stringify([url, kind]);
+    if (action === "site-action-save") {
+      actions.set(key, source);
+      return ws.send(JSON.stringify({saved:true}));
+    }
+    if (action === "site-action-get") return ws.send(JSON.stringify({source:actions.get(key) ?? ""}));
     if (action === "site-save") sites.push(url);
     ws.send(JSON.stringify(action === "site-test" ? {opened:true} : {sites}));
   }));
@@ -137,12 +144,31 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
-  assert.equal(await page.locator(".site-action-slots .card").count(), 5);
+  assert.equal(await page.locator(".site-action-slots .card").count(), 3);
   assert.equal(await page.locator(".site-rule-slots li").count(), 3);
   assert.equal(await page.getByRole("button", {name:"Add site rule"}).isDisabled(), true);
   assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
     [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
   await page.waitForFunction(() => document.getAnimations().length === 0);
+  const dialog = page.locator("#site-action-editor");
+  const source = dialog.getByLabel("JavaScript");
+  const body = "return document.querySelector('textarea');";
+  await page.getByRole("button", {name:"Input box"}).click();
+  await source.fill("return (");
+  await dialog.getByRole("button", {name:"Check syntax"}).click();
+  await dialog.getByText("Syntax error near line 1.").waitFor();
+  await source.fill(body);
+  await dialog.getByRole("button", {name:"Save",exact:true}).click();
+  await dialog.getByText("Saved.", {exact:true}).waitFor();
+  await dialog.getByRole("button", {name:"Close"}).click();
+  await page.getByRole("button", {name:"Answer box"}).click();
+  await dialog.getByRole("heading", {name:"Answer box"}).waitFor();
+  await source.waitFor();
+  assert.equal(await source.inputValue(), "");
+  await dialog.getByRole("button", {name:"Close"}).click();
+  await page.getByRole("button", {name:"Input box"}).click();
+  await page.waitForFunction(body => document.querySelector("#site-action-source").value === body, body);
+  await dialog.getByRole("button", {name:"Close"}).click();
   await page.locator("#site-settings-back").click();
   await site.waitFor();
   await page.waitForFunction(() => document.getAnimations().length === 0);

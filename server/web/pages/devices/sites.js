@@ -1,3 +1,4 @@
+import { mountSiteActions } from "./site-actions.js";
 import { manageDevice } from "./device-api.js";
 import { createCardList } from "../../shared/components/cards.js";
 
@@ -66,7 +67,10 @@ export function mountSites(root, lifetime, navigate) {
   });
   let device, controller, tested;
 
+  const closeActions = mountSiteActions(root, lifetime, request, () => address.textContent);
+
   function reset() {
+    closeActions();
     controller?.abort();
     controller = new AbortController();
     tested = undefined;
@@ -77,9 +81,9 @@ export function mountSites(root, lifetime, navigate) {
     form.reset();
   }
 
-  async function request(action, url) {
+  async function request(action, url, fields = {}) {
     const signal = AbortSignal.any([lifetime, controller.signal]);
-    const result = await manageDevice({ action, id: device, url }, signal);
+    const result = await manageDevice({ action, id: device, url, ...fields }, signal);
     signal.throwIfAborted();
     if (result.error) throw new Error(result.error);
     return result;

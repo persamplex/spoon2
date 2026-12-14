@@ -18,6 +18,11 @@ class DeviceRegistry:
                 device_id TEXT REFERENCES devices(id) ON DELETE CASCADE,
                 url TEXT NOT NULL, PRIMARY KEY (device_id, url))""")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS site_actions (
+                device_id TEXT NOT NULL, url TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+                PRIMARY KEY (device_id, url, kind),
+                FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
+
     def connect(self):
         db = sqlite3.connect(self.path, timeout=1)
         db.execute("PRAGMA foreign_keys = ON")

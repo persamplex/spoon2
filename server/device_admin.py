@@ -18,13 +18,15 @@ async def manage_device(socket, registry, delete_device, browsers=()):
     try:
         async with asyncio.timeout(5):
             raw = await socket.recv()
-        if not isinstance(raw, str) or len(raw) > 2304:
+        if not isinstance(raw, str) or len(raw) > 200 * 1024:
             raise ValueError("invalid_request")
         data = json.loads(raw)
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if action in ("site-list", "site-test", "site-save"):
+        if len(raw) > 2304 and action != "site-action-save":
+            raise ValueError("invalid_request")
+        if action in ("site-list", "site-test", "site-save", "site-action-get", "site-action-save"):
             event = action
             response = await manage_sites(registry, browsers, data)
             await socket.send(json.dumps(response))

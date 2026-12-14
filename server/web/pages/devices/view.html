@@ -97,12 +97,10 @@
   <div class="card site-settings-url" aria-label="Website URL" data-settings-url dir="ltr"></div>
   <section class="site-settings-section" aria-labelledby="site-actions-title">
     <h2 id="site-actions-title">Actions</h2>
-    <div class="site-action-slots" aria-hidden="true">
-      <div class="card"></div>
-      <div class="card"></div>
-      <div class="card"></div>
-      <div class="card"></div>
-      <div class="card"></div>
+    <div class="site-action-slots">
+      <button type="button" class="card" data-site-action="input-box">Input box</button>
+      <button type="button" class="card" data-site-action="answer-box">Answer box</button>
+      <button type="button" class="card" data-site-action="send-button">Send button</button>
     </div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
@@ -117,3 +115,19 @@
     </ul>
   </section>
 </section>
+<dialog id="site-action-editor" class="panel-dialog" aria-labelledby="site-action-title">
+  <form>
+    <div class="card-heading">
+      <h2 id="site-action-title"></h2>
+      <button type="button" data-action-close>Close</button>
+    </div>
+    <label for="site-action-source">JavaScript</label>
+    <textarea id="site-action-source" name="source" rows="10" maxlength="16000"
+      spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div class="button-group">
+      <button type="button" data-action-check>Check syntax</button>
+      <button type="submit" class="button-primary">Save</button>
+    </div>
+    <p role="status"></p>
+  </form>
+</dialog>
