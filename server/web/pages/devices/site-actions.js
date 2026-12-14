@@ -1,3 +1,4 @@
+import { ruleMessage } from "./site-rules.js";
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 
 const ERRORS = {
@@ -222,7 +223,7 @@ export function mountSiteActions(root, lifetime, request) {
     } catch (error) {
       if (view !== current) return;
       if (error.message === "checks_required") clearProofs();
-      report(ERRORS[error.message] ?? "Final test failed.", "error");
+      report(error.rule ? ruleMessage(error.rule) : ERRORS[error.message] ?? "Final test failed.", "error");
     } finally {
       if (view === current) {
         current.busy = current.runningFinal = false;

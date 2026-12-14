@@ -101,16 +101,47 @@
       <button type="button" class="card" data-site-action>
         Chat action <span data-action-verification>Not verified</span>
       </button>
+      <button type="button" class="card" data-error-handler disabled>
+        Error handler <span>Loading…</span>
+      </button>
     </div>
     <div class="button-group"><button type="button" data-action-autostart data-icon="scan">Auto Detect</button></div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
     <div class="site-rules-header">
-      <h2 id="site-rules-title">Site rules</h2><small>Coming soon</small>
-      <button type="button" aria-label="Add site rule" disabled>+</button>
+      <h2 id="site-rules-title">Site rules</h2>
+      <button type="button" aria-label="Add site rule" data-rule-add disabled>+</button>
     </div>
+    <ul id="site-rules" aria-label="Site rules"></ul>
+    <template id="rule-template">
+      <li><button type="button" class="card"><strong></strong><code></code><small></small></button></li>
+    </template>
   </section>
 </section>
+<dialog id="rule-editor" class="panel-dialog" aria-labelledby="rule-title">
+  <header class="card-heading"><h2 id="rule-title">Error handler</h2>
+    <button type="button" data-rule-close>Close</button>
+  </header>
+  <form>
+    <label>Error code<input name="code" required maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="CHAT_ERROR" autocomplete="off"></label>
+    <label>CSS selector<input name="selector" required maxlength="500" placeholder=".error-banner" spellcheck="false"></label>
+    <label>When visible<select name="reaction">
+      <option value="report">Report only</option>
+      <option value="reload">Reload page</option>
+      <option value="clear_reload">Clear site cache &amp; reload</option>
+      <option value="sign_out">Clear cookies &amp; sign out</option>
+    </select></label>
+    <label class="rule-warning" hidden><input type="checkbox" name="confirmSignOut">
+      I understand this clears cookies, local storage and this tab’s session storage, then reloads. Other tabs on this site may sign out and lose saved preferences.
+    </label>
+    <small>Checked during final tests and API chat actions. First visible match stops the action. Test only checks visibility. Cache clearing affects this origin’s Cache Storage and keeps cookies.</small>
+    <div class="button-group">
+      <button type="button" data-rule-test>Test</button>
+      <button type="submit" class="button-primary">Save rule</button>
+      <button type="button" data-rule-delete class="button-danger" hidden>Delete</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="site-action-editor" class="panel-dialog" aria-labelledby="site-action-title">
   <form>
     <div class="card-heading">

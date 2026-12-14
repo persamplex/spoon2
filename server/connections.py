@@ -10,6 +10,7 @@ from uuid import UUID
 
 from browser_tabs import retire_idle_tab
 from sites import site_browser_action
+from site_rules import RuleHit
 
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
@@ -50,6 +51,7 @@ class NativeBrowser:
     device: Device = field(default_factory=lambda: Device("windows_bridge"))
     operator_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     action_tabs: dict[str, str] = field(default_factory=dict)
+    recovery_until: dict[str, float] = field(default_factory=dict)
     owned_tabs: dict[str, float] = field(default_factory=dict)
 
 
@@ -228,6 +230,8 @@ class Connections:
             try:
                 result = await site_browser_action(self.registry, self.native_browsers, request, check=False)
                 response = {"result": result}
+            except RuleHit as error:
+                response = {"error": error.details}
             except ValueError as error:
                 response = {"error": {"code": str(error)}}
             await socket.send(json.dumps(response))

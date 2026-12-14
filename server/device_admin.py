@@ -5,6 +5,7 @@ import json
 
 from websockets.exceptions import ConnectionClosed
 
+from site_rules import RuleHit
 from sites import learn_site_flow, manage_sites, site_browser_action, site_flow
 from trace_log import trace, trace_id
 
@@ -40,7 +41,7 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if len(raw) > 2304 and action not in ("site-action-save", "site-action-check", "site-flow-verify"):
+        if len(raw) > 2304 and action not in ("rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
             raise ValueError("invalid_request")
         if action == "site-action-check":
             event = action
@@ -64,7 +65,7 @@ async def manage_device(socket, registry, delete_device, browsers=()):
             await socket.send(json.dumps(await site_flow(registry, browsers, data)))
             outcome = "ok"
             return
-        if action in ("site-list", "site-test", "site-save", "site-action-get", "site-action-save"):
+        if action in ("rule-list", "rule-save", "rule-delete", "rule-test", "site-list", "site-test", "site-save", "site-action-get", "site-action-save"):
             event = action
             response = await manage_sites(registry, browsers, data)
             await socket.send(json.dumps(response))
@@ -86,6 +87,9 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         outcome = "ok"
     except (TimeoutError, ConnectionClosed):
         outcome = "disconnected"
+    except RuleHit as error:
+        outcome = "site_rule_" + error.details["outcome"]
+        await socket.send(json.dumps({"error": "site_rule", "rule": error.details}))
     except ValueError as error:
         outcome = error.args[0] if type(error) is ValueError else "invalid_request"
         await socket.send(json.dumps({"error": outcome}))

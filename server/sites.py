@@ -8,6 +8,7 @@ from time import time
 from urllib.parse import urlsplit
 
 from browser_tabs import selected_target
+from site_rules import read_rules, test_selector, update_rules
 from site_action_learning import learn_chat
 from site_browser_actions import KINDS, run_on_tab, validate_selector, verify_chat
 
@@ -87,6 +88,13 @@ async def manage_sites(registry, browsers, data):
     if not registry.secret(identifier):
         raise ValueError("unknown_device")
     action = data["action"]
+    if action.startswith("rule-"):
+        with closing(registry.connect()) as db, db:
+            site = action_context(db, {**data, "kind": KINDS[0]})[:2]
+            if action != "rule-test":
+                return {"rules": update_rules(db, site, data)}
+        return await test_selector(connected_browser(browsers, identifier), site[1],
+                                   validate_selector(data.get("selector")))
     if action == "site-test":
         browser = connected_browser(browsers, identifier)
         async with selected_target(browser, site_url(data.get("url")), True):
@@ -107,6 +115,7 @@ async def site_browser_action(registry, browsers, data, *, check):
         raise ValueError("enrollment_disabled")
     with closing(registry.connect()) as db:
         fields = action_context(db, data)
+        rules = [] if check else read_rules(db, fields[:2])
         selector = validate_selector(data.get("selector")) if check else configured_selector(db, fields)
     identifier, url, kind = fields
     message = data.get("message", "")
@@ -114,7 +123,7 @@ async def site_browser_action(registry, browsers, data, *, check):
         raise ValueError("invalid_message")
     browser = connected_browser(browsers, identifier)
     result = await run_on_tab(browser, {"url": url, "kind": kind, "selector": selector,
-                                      "message": message if kind == "input-box" and not check else "", "check": check})
+                                      "message": message if kind == "input-box" and not check else "", "check": check}, rules)
     if check:
         expires = int(time()) + 600
         result["proof"] = f"{expires}." + check_signature(registry, expires, fields, selector)
@@ -170,6 +179,7 @@ async def site_flow(registry, browsers, data):
         raise ValueError("enrollment_disabled")
     with closing(registry.connect()) as db:
         identifier, url, _ = action_context(db, {**data, "kind": KINDS[0]})
+        rules = read_rules(db, (identifier, url))
         if data["action"] == "site-flow-get":
             verified = db.execute("SELECT 1 FROM verified_site_actions WHERE device_id = ? AND url = ?",
                                   (identifier, url)).fetchone()
@@ -185,7 +195,7 @@ async def site_flow(registry, browsers, data):
     with closing(registry.connect()) as db, db:
         db.execute("DELETE FROM verified_site_actions WHERE device_id = ? AND url = ?", (identifier, url))
     async with asyncio.timeout(50):
-        await verify_chat(browser, url, selectors)
+        await verify_chat(browser, url, selectors, rules=rules)
     with closing(registry.connect()) as db, db:
         action_context(db, {**data, "kind": KINDS[0]})
         for kind, selector in selectors.items():

@@ -135,3 +135,22 @@ The first two actions return `{"result":{"ok":true}}`. The answer action adds
 `answer` to `result`, using the text currently available. Missing elements and
 other failures return an `error.code` such as `tab_missing`, `element_missing`,
 or `selector_required`.
+
+### Site error rules
+
+In site settings, open **Error handler** or **+**. Enter a CSS selector, an
+error code (1–48 letters, digits, underscores or hyphens) and a reaction.
+Test checks visibility in the configured tab without running a reaction.
+Save up to 20 rules per device and URL. Click a saved rule to edit or delete it.
+
+During final verification and each operator chat action, the first visible
+match in creation order stops the action and returns the code. No message is
+automatically resent. Report only leaves the tab alone. Reload affects this tab.
+Clear site cache & reload deletes Cache Storage for the origin, shared by its tabs,
+then reloads. Cookies, local storage and the global HTTP cache are untouched.
+Only one reload per tab is attempted per minute. Rules do not monitor idle tabs.
+
+**Clear cookies & sign out** requires explicit confirmation on save. It clears
+cookies and local storage for the configured origin and session storage in the
+selected tab, then reloads. It may affect related tabs. It does not revoke
+server sessions or delete IndexedDB, Cache Storage or unrelated browser profiles.

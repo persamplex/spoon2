@@ -38,6 +38,40 @@ const server = http.createServer((req,res)=>{
   const content = fs.readFileSync(asset);
   res.end(relative === "index.html" ? content.toString().replaceAll("__PANEL_ASSETS__", release) : content);
 });
+async function inspectRules(browser) {
+  const [detect, recover] = JSON.parse(execFileSync("python", ["-c",
+    "from site_rules import DETECT, RECOVER; import json; print(json.dumps([DETECT, RECOVER]))"],
+    {cwd:path.resolve(__dirname, "../server"), encoding:"utf8"}));
+  const page = await browser.newPage();
+  const url = "https://example.test/rules";
+  await page.route(url, route => route.fulfill({contentType:"text/html",
+    body:'<div hidden class="error">Hidden</div><div class="notice">Visible</div>'}));
+  await page.goto(url);
+  const match = selectors => page.evaluate(`(${detect})(location.href,${JSON.stringify(selectors)})`);
+  assert.equal(await match([".error"]), null);
+  assert.deepEqual(await match([".error",".notice","div"]), {hit:1});
+  assert.deepEqual(await match(["["]), {error:"invalid_selector"});
+  await page.evaluate(async () => { await caches.open("sample"); document.cookie = "test=yes"; });
+  assert.equal(await page.evaluate(`(${recover})("https://different.test/", "clear_reload")`), false);
+  assert.deepEqual(await page.evaluate(() => caches.keys()), ["sample"]);
+  const loaded = page.waitForEvent("load");
+  await page.evaluate(`(${recover})(location.href,"clear_reload")`);
+  await loaded;
+  assert.deepEqual(await page.evaluate(() => caches.keys()), []);
+  assert.equal(await page.evaluate(() => document.cookie), "test=yes");
+  await page.evaluate(() => {
+    sessionStorage.setItem("sample", "1");
+    localStorage.setItem("sample", "1");
+  });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Storage.clearDataForOrigin", {origin:new URL(url).origin, storageTypes:"cookies,local_storage"});
+  const signedOut = page.waitForEvent("load");
+  await page.evaluate(`(${recover})(location.href,"sign_out")`);
+  await signedOut;
+  assert.deepEqual(await page.evaluate(() => [document.cookie, localStorage.length, sessionStorage.length]), ["",0,0]);
+  await page.close();
+}
+
 async function inspectIdleGuard(browser) {
   const script = execFileSync("python", ["-c", "from browser_tabs import IDLE_CHECK; print(IDLE_CHECK)"], {
     cwd: path.resolve(__dirname, "../server"), encoding: "utf8",
@@ -227,8 +261,16 @@ async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const sites = ["https://example.net/"];
   const actions = new Map();
+  const rules = new Map();
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
+    if (action.startsWith("rule-")) {
+      const {code, reaction} = JSON.parse(raw);
+      if (action === "rule-test") return ws.send(JSON.stringify({visible:true}));
+      if (action === "rule-save") rules.set(code, {code, reaction, selector});
+      if (action === "rule-delete") rules.delete(code);
+      return ws.send(JSON.stringify({rules:[...rules.values()]}));
+    }
     if (action === "site-flow-get") return ws.send(JSON.stringify(actions.get(url) ?? {verified:false, selectors:{}}));
     if (action === "site-flow-learn") {
       const selectors = {"input-box":"#learned-input", "send-button":"#learned-send", "answer-box":"#learned-answer"};
@@ -351,9 +393,27 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
-  assert.equal(await page.locator(".site-action-slots .card").count(), 1);
-  assert.equal(await page.getByText("Coming soon").isVisible(), true);
-  assert.equal(await page.getByRole("button", {name:"Add site rule"}).isDisabled(), true);
+  assert.equal(await page.locator(".site-action-slots .card").count(), 2);
+  await page.getByRole("button", {name:/Error handler/}).click();
+  const editor = page.locator("#rule-editor");
+  await editor.getByLabel("Error code").fill("E_42");
+  await editor.getByLabel("CSS selector").fill(".warning");
+  await editor.getByRole("button", {name:"Test"}).click();
+  await editor.getByText("Visible match found.").waitFor();
+  await editor.getByLabel("When visible").selectOption("sign_out");
+  assert.equal(await editor.getByRole("checkbox").isVisible(), true);
+  assert.equal(await editor.locator("form").evaluate(form => form.checkValidity()), false);
+  await editor.getByRole("checkbox").check();
+  assert.equal(await editor.locator("form").evaluate(form => form.checkValidity()), true);
+  await editor.getByLabel("When visible").selectOption("reload");
+  await editor.getByRole("button", {name:"Save rule"}).click();
+  await page.locator("#site-rules button").click();
+  assert.equal(await editor.getByLabel("When visible").inputValue(), "reload");
+  await editor.getByRole("button", {name:"Delete", exact:true}).click();
+  await editor.getByRole("button", {name:"Confirm delete"}).click();
+  await editor.waitFor({state:"hidden"});
+  assert.equal(await page.locator("#site-rules li").count(), 0);
+  assert.equal(await page.getByRole("button", {name:"Add site rule"}).isEnabled(), true);
   assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
     [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
   await page.waitForFunction(() => document.getAnimations().length === 0);
@@ -478,6 +538,7 @@ async function inspectPanelTransition(browser, width) {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
+    await inspectRules(browser);
     await inspectIdleGuard(browser);
     await inspectBrowserActions(browser);
     await inspectChatLearning(browser);

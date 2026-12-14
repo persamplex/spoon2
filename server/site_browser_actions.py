@@ -4,6 +4,7 @@ import json
 import secrets
 
 from browser_tabs import command, configured_tab
+from site_rules import detection, handle_hit
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
@@ -80,9 +81,11 @@ def validate_selector(value):
     return value.strip()
 
 
-async def evaluate(tab, fields):
+async def evaluate(tab, fields, *, browser=None, rules=()):
     socket, session = tab
     expression = "(" + COMMAND + ")(" + json.dumps(fields) + ")"
+    if rules:
+        expression = detection(fields["url"], rules) + " || " + expression
     async with asyncio.timeout(3):
         reply = await command(socket, "Runtime.evaluate", {
             "expression": expression, "returnByValue": True, "timeout": 1000,
@@ -90,6 +93,11 @@ async def evaluate(tab, fields):
     result = reply.get("result", {}).get("value")
     if not isinstance(result, dict):
         raise ValueError("browser_command_failed")
+    if "hit" in result:
+        index = result["hit"]
+        if type(index) is not int or not 0 <= index < len(rules):
+            raise ValueError("browser_command_failed")
+        await handle_hit(tab, browser, fields["url"], rules[index])
     if "error" in result:
         code = result["error"]
         if code in ("wrong_tab", "invalid_selector", "ambiguous_selector",
@@ -103,15 +111,16 @@ async def evaluate(tab, fields):
             fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
 
 
-async def run_on_tab(browser, fields):
+async def run_on_tab(browser, fields, rules=()):
     async with configured_tab(browser, fields["url"]) as tab:
-        return await evaluate(tab, fields)
+        return await evaluate(tab, fields, browser=browser, rules=rules)
 
 
-async def verify_chat(browser, url, selectors):
+async def verify_chat(browser, url, selectors, *, rules=()):
     async with configured_tab(browser, url) as tab:
         async def run(kind, **fields):
-            return await evaluate(tab, {"url": url, "kind": kind, "selector": selectors[kind], **fields})
+            return await evaluate(tab, {"url": url, "kind": kind, "selector": selectors[kind], **fields},
+                                  browser=browser, rules=rules)
 
         for kind in KINDS[:2]:
             await run(kind, check=True)

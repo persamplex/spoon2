@@ -335,7 +335,7 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
         answers = iter(("Previous answer", "The number is 123456", "123456"))
 
-        async def run(_, fields):
+        async def run(_, fields, **options):
             called.append(fields)
             if fields["kind"] == "answer-box" and not fields.get("check"):
                 return {"ok": True, "answer": next(answers)}
@@ -419,6 +419,47 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             task = asyncio.create_task(self.manage("site-action-check", **fields, kind="input-box", selector="#input"))
             await reply("Target.getTargets", {"targetInfos": [original, moved]})
             self.assertEqual(await task, {"error": "wrong_tab"})
+
+    async def test_rule_admin(self):
+        await self.login()
+        device = await self.manage("add", name="Rules")
+        fields = {"id": device["id"], "url": "https://example.test/"}
+        rule = {"code": "E_42", "selector": ".error", "reaction": "report"}
+        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "unknown_site"})
+        await self.manage("site-save", **fields)
+        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"rules": [rule]})
+        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "duplicate_code"})
+        self.assertEqual(await self.manage("rule-list", **fields), {"rules": [rule]})
+        other = dict(fields, url=fields["url"] + "other")
+        await self.manage("site-save", **other)
+        self.assertEqual(await self.manage("rule-list", **other), {"rules": []})
+        for key, value in (("code", "a b"), ("selector", ""), ("reaction", "script")):
+            result = await self.manage("rule-save", **fields, **dict(rule, **{key: value}))
+            self.assertEqual(result["error"], "invalid_" + key)
+        rule["reaction"] = "sign_out"
+        self.assertEqual(await self.manage("rule-save", **fields, **rule, edit=True),
+                         {"error": "confirmation_required"})
+        self.assertEqual(await self.manage("rule-save", **fields, **rule, edit=True, confirmSignOut=True),
+                         {"rules": [rule]})
+        rule["reaction"] = "clear_reload"
+        self.assertEqual(await self.manage("rule-save", **fields, **rule, edit=True), {"rules": [rule]})
+        self.assertEqual(await self.manage("rule-delete", **fields, code="E_42"), {"rules": []})
+
+    async def test_rule_cooldown_and_no_send(self):
+        from connections import NativeBrowser
+        from site_browser_actions import evaluate
+        from site_rules import RuleHit
+        url = "https://example.test/"
+        browser = NativeBrowser(None)
+        browser.action_tabs[url] = "test"
+        rules = [{"code": "E_42", "selector": ".error", "reaction": "reload"}]
+        with patch("site_browser_actions.command", AsyncMock(return_value={"result": {"value": {"hit": 0}}})), \
+                patch("site_rules.command", AsyncMock(return_value={"result": {"value": True}})) as reload:
+            for outcome in ("reload", "cooldown"):
+                with self.assertRaises(RuleHit) as hit:
+                    await evaluate((None, "s"), {"url": url, "kind": "send-button"}, browser=browser, rules=rules)
+                self.assertEqual(hit.exception.details, {"code": "E_42", "outcome": outcome})
+            reload.assert_awaited_once()
 
     async def test_brand_asset_serves_png(self):
         def read():

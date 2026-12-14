@@ -1,3 +1,4 @@
+import { mountRules } from "./site-rules.js";
 import { mountSiteActions } from "./site-actions.js";
 import { manageDevice } from "./device-api.js";
 import { createCardList } from "../../shared/components/cards.js";
@@ -67,6 +68,7 @@ export function mountSites(root, lifetime, navigate) {
   });
   let device, controller, tested;
 
+  const showRules = mountRules(root, lifetime, request);
   const actions = mountSiteActions(root, lifetime, request);
 
   function reset() {
@@ -87,7 +89,7 @@ export function mountSites(root, lifetime, navigate) {
     const signal = AbortSignal.any(signals);
     const result = await manageDevice({ action, id: device, url, ...fields }, signal, timeoutMs, onProgress);
     signal.throwIfAborted();
-    if (result.error) throw new Error(result.error);
+    if (result.error) throw Object.assign(new Error(result.error), {rule: result.rule});
     return result;
   }
 
@@ -167,6 +169,7 @@ export function mountSites(root, lifetime, navigate) {
     settings.hidden = settingsTools.hidden = !configuring;
     address.textContent = view || "";
     actions.show(view || "");
+    void showRules(view || "");
   }
 
   const tools = root.querySelector("#site-tools");
