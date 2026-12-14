@@ -70,3 +70,5 @@ MIT License, Copyright (c) Cybercom682 */
 @media (prefers-reduced-motion: reduce) {
   .spoon-notifications .notice, .spoon-notifications .notice-progress { animation: none; transition: none !important; }
 }
+.spoon-notifications { pointer-events: none; }
+.spoon-notifications .notice-close { pointer-events: auto; }

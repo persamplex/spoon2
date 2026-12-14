@@ -1,7 +1,6 @@
 /* From Uiverse.io by xerith_8140 - https://uiverse.io/xerith_8140/stupid-panther-7
 MIT License, Copyright (c) xerith_8140 (Xerith) */
 export function createNotificationCenter(host = document.body) {
-  "use strict";
   const paths = {
     success: "M8.5 11.5 11 14l4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
     info: "M10 11h2v5m-2 0h4m-2.592-8.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
