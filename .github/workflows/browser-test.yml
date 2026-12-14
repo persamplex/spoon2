@@ -21,3 +21,5 @@ jobs:
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
       - name: Test real Chromium commands over WSS
         run: python tests/browser_integration.py --chrome "$RUNNER_TEMP/chrome-linux64/chrome"
+      - name: Check the same extension ID from a second folder and load all icons
+        run: python tests/browser_integration.py --chrome "$RUNNER_TEMP/chrome-linux64/chrome" --identity-only

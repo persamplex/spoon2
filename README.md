@@ -4,7 +4,7 @@ A standalone Chrome Manifest V3 extension that sends CDP diagnostics for tabs yo
 
 ## Install
 
-1. Extract the Spoon2 ZIP, or clone this repository.
+1. For a fresh install, extract the package named `Spoon2-VERSION-install.zip`, or clone this repository.
 2. In Chrome 120 or newer, open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted directory containing `manifest.json`, or the repository's `extension` directory.
 4. Open Spoon2, enter the WSS endpoint and shared secret, and select **Turn on**.
@@ -17,7 +17,7 @@ The [protocol](PROTOCOL.md) documents the diagnostics and grouped-tab actions.
 
 ## Update the existing Windows installation
 
-Download `Update-Spoon2.ps1` from the update endpoint on the Spoon2 server and run it against the directory already loaded in Chrome. The script downloads the latest ZIP, verifies its checksum, and updates the same directory. In `chrome://extensions`, click **Reload** on the existing Spoon2 card to load the new files. Chrome keeps the extension ID and its saved settings when reloading that directory.
+Download `Update-Spoon2.ps1` from the update endpoint on the Spoon2 server and run it against the directory already loaded in Chrome. The script downloads the latest ZIP, verifies its checksum, and updates the same directory. In `chrome://extensions`, click **Reload** on the existing Spoon2 card to load the new files. Chrome keeps the extension ID and its saved settings when reloading that directory. Fresh packages use a fixed manifest public key, and the updater preserves the existing identity for both older keyless and newer keyed installs. If Chrome already shows two entries, choose the directory belonging to the entry you want to keep. Use the update package without the `-install` suffix for manual updates of older keyless copies.
 
 ```powershell
 Unblock-File -LiteralPath .\Update-Spoon2.ps1

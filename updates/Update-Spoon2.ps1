@@ -50,10 +50,15 @@ try {
     }
 
     [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)
-    $updated = Get-Content -LiteralPath (Join-Path $stage 'manifest.json') -Raw | ConvertFrom-Json
+    $stagedManifest = Join-Path $stage 'manifest.json'
+    $updated = Get-Content -LiteralPath $stagedManifest -Raw | ConvertFrom-Json
     if ($updated.name -cne $installed.name -or $updated.manifest_version -ne $installed.manifest_version -or
-        $updated.version -cne $release.version -or $updated.key -cne $installed.key) {
+        $updated.version -cne $release.version -or $updated.PSObject.Properties['key']) {
         throw 'The downloaded manifest does not match the existing Spoon2 install.'
+    }
+    if ($installed.PSObject.Properties['key']) {
+        $updated | Add-Member -NotePropertyName key -NotePropertyValue $installed.key
+        [System.IO.File]::WriteAllText($stagedManifest, ($updated | ConvertTo-Json -Depth 20) + [Environment]::NewLine)
     }
     $names = @($names | Where-Object { $_ -ine 'manifest.json' }) + 'manifest.json'
     foreach ($name in $names) {

@@ -26,6 +26,6 @@ The operator WebSocket uses the same bearer token as the HTTP API. The operator 
 
 ## Publish a Windows in-place update
 
-Build the release with `python3 updates/package.py extension OUTPUT_DIRECTORY` from the repository root. Serve the resulting versioned ZIP, `latest.json`, and `updates/Update-Spoon2.ps1` from `/var/www/spoon2-updates`, using the included Nginx configuration. Publish the ZIP before atomically replacing `latest.json`. Bump the numeric manifest version for each new package.
+Build the release with `python3 updates/package.py extension OUTPUT_DIRECTORY` from the repository root. Serve the versioned update ZIP, the separate `-install.zip` for fresh installations, `latest.json`, and `updates/Update-Spoon2.ps1` from `/var/www/spoon2-updates`, using the included Nginx configuration. Publish both ZIPs before atomically replacing `latest.json`. Bump the numeric manifest version for each new package.
 
 The Windows script checks the package checksum and updates the folder the user already loaded. Chrome picks up the files when the user clicks Reload on that extension.

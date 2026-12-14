@@ -263,12 +263,14 @@ async def exercise(browser, peer, extension, fixture, endpoint):
     print("PASS 20-second heartbeat, automatic reconnect with fresh session IDs, and immediate disconnect", flush=True)
 
 
-async def main(chrome):
+async def main(chrome, identity_only):
     with tempfile.TemporaryDirectory(prefix="spoon2-") as temp:
         directory = Path(temp)
         extension = directory / "extension"
         shutil.copytree(ROOT / "extension", extension)
-        digest = hashlib.sha256(str(extension).encode()).hexdigest()[:32]
+        manifest = json.loads((extension / "manifest.json").read_text())
+        public_key = base64.b64decode(manifest["key"], validate=True)
+        digest = hashlib.sha256(public_key).hexdigest()[:32]
         extension_id = digest.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
         tls, pin = tls_fixture(directory)
         peer = Peer()
@@ -290,7 +292,15 @@ async def main(chrome):
                     browser = Browser(process, profile)
                     try:
                         await browser.open()
-                        await exercise(browser, peer, extension_id, fixture, endpoint)
+                        if identity_only:
+                            popup = await browser.tab(f"chrome-extension://{extension_id}/popup.html")
+                            await browser.until(popup, f"globalThis.chrome?.runtime?.id === '{extension_id}'")
+                            for size, name in manifest["icons"].items():
+                                icon = await browser.tab(f"chrome-extension://{extension_id}/{name}")
+                                await browser.until(icon, f"document.images[0]?.naturalWidth === {size}")
+                            print(f"PASS stable Chrome ID {extension_id} and all four icons", flush=True)
+                        else:
+                            await exercise(browser, peer, extension_id, fixture, endpoint)
                     except Exception:
                         log.seek(0)
                         print(log.read()[-4000:])
@@ -309,4 +319,6 @@ async def main(chrome):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome", required=True, help="Chromium or Chrome for Testing executable")
-    asyncio.run(main(parser.parse_args().chrome))
+    parser.add_argument("--identity-only", action="store_true", help="Check ID and logos from a fresh directory")
+    args = parser.parse_args()
+    asyncio.run(main(args.chrome, args.identity_only))
