@@ -20,7 +20,7 @@ function tile(node, href) {
   icon.src = source.href;
   const label = document.createElement("small");
   label.textContent = url.host;
-  node.className = "site-tile";
+  node.classList.add("site-tile");
   node.title = href;
   node.replaceChildren(icon, label);
 }
@@ -35,6 +35,11 @@ export function mountSites(root, lifetime, navigate) {
   const test = form.querySelector("#site-test");
   const save = root.querySelector("#site-save");
   const back = root.querySelector("#site-back");
+  const settings = root.querySelector("#site-settings");
+  const settingsTools = root.querySelector("#site-settings-tools");
+  const settingsBack = root.querySelector("#site-settings-back");
+  const address = settings.querySelector("[data-settings-url]");
+  const buttons = new Map();
   const options = { signal: lifetime };
   const add = document.createElement("button");
   add.type = "button";
@@ -46,8 +51,16 @@ export function mountSites(root, lifetime, navigate) {
     create: () => document.createElement("li"),
     update(node, url) {
       if (node.childElementCount) return;
-      if (url) tile(node, url);
-      else node.append(add);
+      if (!url) {
+        node.append(add);
+        return;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      tile(button, url);
+      button.addEventListener("click", () => navigate(url), options);
+      buttons.set(url, button);
+      node.append(button);
     },
   });
   let device, controller, tested;
@@ -76,12 +89,13 @@ export function mountSites(root, lifetime, navigate) {
     device = id;
     reset();
     error.hidden = true;
+    buttons.clear();
     render([]);
     if (!id) return;
     const signal = controller.signal;
     try {
       const result = await request("site-list");
-      if (!signal.aborted) render([...result.sites, null]);
+      if (!signal.aborted) render([null, ...result.sites]);
     } catch {
       if (!signal.aborted) {
         error.textContent = "Could not load sites. Reopen this device to retry.";
@@ -90,8 +104,9 @@ export function mountSites(root, lifetime, navigate) {
     }
   }
 
-  add.addEventListener("click", () => navigate(true), options);
-  back.addEventListener("click", () => navigate(false), options);
+  add.addEventListener("click", () => navigate(""), options);
+  back.addEventListener("click", () => navigate(null), options);
+  settingsBack.addEventListener("click", () => navigate(null), options);
   input.addEventListener("input", () => {
     save.disabled = preview.hidden = true;
     tested = undefined;
@@ -129,8 +144,7 @@ export function mountSites(root, lifetime, navigate) {
     try {
       const result = await request("site-save", tested);
       if (signal.aborted) return;
-      render([...result.sites, null]);
-      navigate(false);
+      navigate(null, () => render([null, ...result.sites]));
     } catch {
       if (signal.aborted) return;
       status.textContent = "Could not save. Try again.";
@@ -138,5 +152,14 @@ export function mountSites(root, lifetime, navigate) {
     }
   }, options);
 
-  return { select, reset, form, input, add, tools: root.querySelector("#site-tools") };
+  function show(view) {
+    const editing = view === "";
+    const configuring = Boolean(view);
+    form.hidden = tools.hidden = !editing;
+    settings.hidden = settingsTools.hidden = !configuring;
+    address.textContent = view || "";
+  }
+
+  const tools = root.querySelector("#site-tools");
+  return { select, reset, show, form, input, settings, buttonFor: url => buttons.get(url) ?? add };
 }

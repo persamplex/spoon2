@@ -19,32 +19,44 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
   let selected;
   let navigation;
 
-  let editing = false;
-  const sites = mountSites(root, lifetime, openEditor);
+  let siteView = null;
+  const sites = mountSites(root, lifetime, openSiteView);
+  const surface = () => siteView === "" ? sites.form : siteView ? sites.settings : detail;
 
-  function openEditor(open) {
-    if (!selected || open === editing) return;
-    motion.run(() => {
-      editing = open;
-      sites.reset();
-      paint();
-      (open ? sites.input : sites.add).focus({ preventScroll: true });
-    }, {
-      header, outgoing: open ? detail : sites.form,
-      incoming: () => open ? sites.form : detail,
-    });
+  async function openSiteView(view, after = () => {}) {
+    if (!selected || navigation || view === siteView) return;
+    const run = Symbol();
+    navigation = run;
+    const previous = siteView;
+    try {
+      await motion.run(() => {
+        if (!lookup(selected)) return;
+        siteView = view;
+        sites.reset();
+        paint();
+        after();
+        const focus = view === "" ? sites.input : view ? heading : sites.buttonFor(previous);
+        focus.focus({ preventScroll: true });
+        navigation = undefined;
+      }, {
+        header, outgoing: surface(), incoming: surface, direction: view === null ? -1 : 1,
+      });
+    } finally {
+      if (navigation === run) navigation = undefined;
+    }
   }
 
   function paint(enabled = true) {
     const device = lookup(selected);
-    if (!device) editing = false;
+    if (!device) siteView = null;
     void sites.select(device?.registered ? device.id : undefined);
-    sites.form.hidden = sites.tools.hidden = !editing;
+    sites.show(siteView);
     list.hidden = Boolean(device);
-    detail.hidden = tools.hidden = !device || editing;
+    detail.hidden = tools.hidden = !device || siteView !== null;
     status.hidden = Boolean(device);
     setListActions(enabled && !device);
-    const title = editing ? "Add site" : device ? deviceName(device) : "Devices";
+    const title = siteView === "" ? "Add site" : siteView ? new URL(siteView).host :
+      device ? deviceName(device) : "Devices";
     if (heading.textContent !== title) {
       heading.textContent = title;
       document.title = title + " · Spoon2";
@@ -74,8 +86,9 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
         paint();
         const focus = selected ? back : cardFor(previous)?.querySelector("button") ?? heading;
         focus.focus({ preventScroll: true });
+        navigation = undefined;
       }, {
-        outgoing: editing ? sites.form : previous ? detail : list,
+        outgoing: previous ? surface() : list,
         header,
         source: previous ? detail : sourceCard,
         destination: () => selected ? detail : cardFor(previous)?.querySelector(".device-open"),

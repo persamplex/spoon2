@@ -28,7 +28,7 @@
   </li>
 </template>
 
-<section id="device-detail" class="card device-detail" aria-label="Device details" hidden>
+<section id="device-detail" class="card page-content device-detail" aria-label="Device details" hidden>
   <div class="card-heading">
     <div class="device-summary">
       <span class="card-symbol" aria-hidden="true"></span>
@@ -80,7 +80,7 @@
   <button class="button-primary" id="site-save" type="submit" form="site-editor" disabled>Save</button>
   <button id="site-back" type="button">← Back</button>
 </div>
-<form id="site-editor" class="card scroll-card" tabindex="0" hidden>
+<form id="site-editor" class="card page-content scroll-card" tabindex="0" hidden>
   <label for="site-url">Website URL</label>
   <div class="button-group">
     <input id="site-url" type="text" inputmode="url" autocomplete="url" placeholder="https://example.com" maxlength="2048" required>
@@ -89,3 +89,13 @@
   <p role="status"></p>
   <div class="site-tile" id="site-preview" hidden></div>
 </form>
+
+<div class="button-group" id="site-settings-tools" data-page-action hidden>
+  <button id="site-settings-back" type="button">← Back</button>
+</div>
+<section id="site-settings" class="card page-content scroll-card" aria-label="Site settings" tabindex="0" hidden>
+  <dl>
+    <dt>Website URL</dt>
+    <dd data-settings-url></dd>
+  </dl>
+</section>

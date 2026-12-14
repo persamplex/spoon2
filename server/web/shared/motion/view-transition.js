@@ -27,7 +27,7 @@ export function createViewTransition(lifetime) {
     animations?.forEach(animation => animation.cancel());
   }
 
-  async function run(update, { outgoing, header, source, destination, incoming }) {
+  async function run(update, { outgoing, header, source, destination, incoming, direction = 0 }) {
     cancel();
     if (lifetime.aborted) return;
     if (reduceMotion.matches || document.hidden || !outgoing.animate) {
@@ -38,10 +38,12 @@ export function createViewTransition(lifetime) {
     const animations = [];
     active = animations;
     const from = box(source);
+    const moveOut = direction ? `translateX(${-direction * 20}px)` : "translateY(-8px)";
+    const moveIn = direction ? `translateX(${direction * 26}px)` : "translateY(12px)";
     try {
       await Promise.all([outgoing, header].map(element => play(element, [
-        { opacity: 1 }, { opacity: 0.12, transform: "translateY(-5px)" },
-      ], 165, animations)));
+        { opacity: 1 }, { opacity: 0.12, transform: moveOut },
+      ], 185, animations)));
       if (active !== animations) return;
 
       update();
@@ -50,8 +52,9 @@ export function createViewTransition(lifetime) {
       const to = box(target);
       const reveal = incoming();
       const entering = [
-        play(header, [{ opacity: 0, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }], 280, animations),
-        play(reveal, [{ opacity: 0.18 }, { opacity: 1 }], 310, animations),
+        play(header, [{ opacity: 0, transform: moveIn }, { opacity: 1, transform: "none" }], 280, animations),
+        play(reveal, [{ opacity: 0.18, transform: from && to ? "none" : moveIn },
+          { opacity: 1, transform: "none" }], 340, animations),
       ];
       if (from && to) entering.push(play(target, [
         { transformOrigin: "0 0", transform: fromBox(from, to) },

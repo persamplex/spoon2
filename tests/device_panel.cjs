@@ -51,7 +51,7 @@ async function inspect(browser, width, reducedMotion) {
     window.spoonFrames = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function(frames, options) {
-      if (this.matches("#devices, #device-detail, .device-open")) {
+      if (this.matches("#devices, #device-detail, #site-editor, #site-settings, .device-open")) {
         window.spoonFrames.push({ id: this.id || "device-open", frames, duration: options.duration });
       }
       return animate.call(this, frames, options);
@@ -110,6 +110,10 @@ async function inspect(browser, width, reducedMotion) {
   if (width >= 500) assert.ok(gap >= 18, "The detail card has visible separation from its header.");
   await add.click();
   await page.locator("#site-url").fill("example.org");
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  assert.ok(await page.locator("#site-editor").evaluate(el =>
+    el.offsetTop >= 0 && el.getBoundingClientRect().top -
+      document.querySelector(".page-header").getBoundingClientRect().bottom >= 15));
   await page.locator("#site-back").click();
   await add.waitFor();
   assert.deepEqual(sites, []);
@@ -121,6 +125,17 @@ async function inspect(browser, width, reducedMotion) {
   await page.locator(".device-boxes img").waitFor();
   assert.deepEqual(sites, ["https://example.org/"]);
   await page.waitForFunction(() => document.getAnimations().length === 0);
+  const site = page.getByRole("button", {name:"example.org"});
+  assert.ok(await site.evaluate(el => el.getBoundingClientRect().right <
+    document.querySelector(".site-add").getBoundingClientRect().left));
+  await site.press("Enter");
+  await page.getByRole("region", {name:"Site settings"}).waitFor();
+  assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  await page.locator("#site-settings-back").click();
+  await site.waitFor();
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  assert.ok(await site.evaluate(el => el === document.activeElement));
   if (width < 500) {
     assert.equal(await page.evaluate(() => {
       const area = document.querySelector(".device-boxes");
@@ -144,6 +159,10 @@ async function inspect(browser, width, reducedMotion) {
   if (reducedMotion === "reduce") {
     assert.equal(frames.length, 0);
   } else {
+    for (const id of ["site-editor", "site-settings"]) {
+      assert.ok(frames.some(a => a.id === id && a.frames[0].transform === "translateX(26px)"));
+      assert.ok(frames.some(a => a.id === id && a.frames[1].transform === "translateX(20px)"));
+    }
     assert.ok(frames.some(a => a.id === "devices" && a.frames[1].opacity < 0.2));
     assert.ok(frames.some(a => a.id === "device-detail" && a.duration >= 300
       && a.frames[0].transform?.includes("scale(")));
