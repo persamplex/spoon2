@@ -62,7 +62,7 @@ def validate_selector(value):
 
 
 async def command(socket, method, params=None, session=None):
-    request = {"id": secrets.randbits(51), "method": method, "params": params or {}}
+    request = {"id": secrets.randbelow(2**30) + 1, "method": method, "params": params or {}}
     if session:
         request["sessionId"] = session
     await socket.send(json.dumps(request))

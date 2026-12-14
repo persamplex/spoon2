@@ -260,6 +260,7 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             async def reply(method, result):
                 message = json.loads(await asyncio.wait_for(browser.recv(), 2))
                 self.assertEqual(message["method"], method)
+                self.assertTrue(0 < message["id"] < 2**31)
                 await browser.send(json.dumps({"id": message["id"], "result": result}))
                 return message
 
