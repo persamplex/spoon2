@@ -95,6 +95,7 @@ async function inspect(browser, width, reducedMotion) {
   const add = page.getByRole("button", {name:"Add site"});
   await add.waitFor();
   assert.equal(await page.locator(".device-boxes li").count(),1);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   assert.ok(await add.evaluate(el => el.getBoundingClientRect().left > innerWidth / 2));
   for(const name of ["Back","Delete","Show connection key"]) {
     assert.equal(await page.getByRole("button",{name:new RegExp(name),exact:false}).first().isVisible(),true);
