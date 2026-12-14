@@ -1,266 +1,255 @@
-.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) {
-  min-block-size: min(25rem, 100%);
-}
-.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) > .page-header {
-  flex-wrap: wrap;
-  gap: .75rem 1.25rem;
-}
-.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) #page-title {
-  font-size: clamp(1.9rem, 4vw, 2.7rem);
-}
-.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) .page-actions button {
-  min-height: 2.75rem;
-  padding: .5rem .85rem;
-  font-size: .94rem;
-}
-.devices-panel:has(#unlock:not([hidden])) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem clamp(1.25rem, 5vw, 3rem);
-  align-items: center;
-}
-.devices-panel:has(#unlock[hidden]) :is(.page-description, .page-symbol) { display: none; }
-#unlock {
-  display: grid;
-  gap: .65rem;
-  background: #071820a8;
-  border: 1px solid var(--rim);
-  border-radius: 18px;
-  padding: clamp(1rem, 3vw, 1.45rem);
-}
-#unlock label { font-size: .9rem; font-weight: 650; }
-#key { width: 100%; background: #081820; }
-#unlock .button-primary { margin-top: .2rem; }
-#status {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: .9rem;
-  overflow-wrap: anywhere;
-  margin: .8rem 0 1.25rem;
-}
-.devices-panel:has(#unlock:not([hidden])) #status { margin: 0; }
-#status:empty { display: none; }
-.device strong, .device time { display: block; }
-.device strong { font-size: 1.1rem; letter-spacing: -.02em; }
-.device time, .device-detail time { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
-.device time, .device-detail time { display: block; margin-top: .15rem; }
-.presence {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  color: var(--muted);
-  background: var(--card);
-  border: 1px solid var(--rim);
-  padding: .2rem .55rem;
-  border-radius: 100px;
-  font-size: .76rem;
-  white-space: nowrap;
-}
-.presence::before { content: ""; width: .38rem; height: .38rem; background: currentColor; border-radius: 50%; }
-@media (max-width: 36rem) {
-  .devices-panel:has(#unlock:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 1rem;
+import { ruleMessage } from "./site-rules.js";
+import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
+
+const ERRORS = {
+  no_reply: "No new reply arrived within 28 seconds.",
+  site_unavailable: "The browser could not load the website.",
+  offline: "Connect this device and try again.",
+  browser_busy: "The browser is busy. Try again shortly.",
+  site_not_ready: "The website did not load at the saved URL. Check for a sign-in or redirect.",
+  tab_missing: "Open the saved website URL on this device.",
+  multiple_tabs: "Close duplicate tabs for the configured URL and retry.",
+  wrong_tab: "The selected tab moved to a different website. Run Auto Detect again.",
+  invalid_selector: "Enter a valid CSS selector.",
+  ambiguous_selector: "The selector matches more than one element.",
+  element_missing: "No element matches this selector.",
+  element_unavailable: "The matching element is hidden or unsuitable for this action.",
+  input_failed: "The editor did not accept the test message. Nothing was sent.",
+  input_not_empty: "Clear the website’s input box before the final test.",
+  checks_required: "Run each element test again before the final test.",
+  answer_not_verified: "The answer did not match the test number in time.",
+};
+
+export function mountSiteActions(root, lifetime, request) {
+  const tile = root.querySelector("[data-site-action]");
+  const verification = tile.querySelector("[data-action-verification]");
+  const dialog = root.querySelector("#site-action-editor");
+  const form = dialog.querySelector("form");
+  const close = form.querySelector("[data-action-close]");
+  const help = form.querySelector("[data-action-help]");
+  const guide = form.querySelector("#site-action-help");
+  const learn = form.querySelector("[data-action-learn]");
+  const instructions = form.querySelector("[data-action-instructions]");
+  const final = form.querySelector("[type=submit]");
+  const fields = [...form.querySelectorAll("[data-action-field]")].map(row => ({
+    row, kind: row.dataset.actionField, input: row.querySelector("input"),
+    button: row.querySelector("button"), status: row.querySelector("small"),
+  }));
+  const notify = createNotificationCenter(dialog);
+  const options = { signal: lifetime };
+  let view;
+  let dismiss;
+
+  function report(text, type, duration) {
+    dismiss?.();
+    dismiss = notify(text, type, duration);
   }
-  #unlock { align-self: stretch; }
-  .page-description { max-width: none; }
+
+  function paint() {
+    const ready = view?.loaded && !view.busy;
+    const verified = view?.verified && fields.every(field => field.input.value.trim() === field.saved);
+    tile.toggleAttribute("data-verified", Boolean(verified));
+    const readyForTest = fields.every(field => field.proof);
+    const saved = fields.every(field => field.saved && field.saved === field.input.value.trim());
+    verification.textContent = verified ? "Verified" : readyForTest ? "Ready for final test" :
+      saved ? "Selectors saved" : "Not verified";
+    for (const field of fields) {
+      field.input.disabled = !ready;
+      field.button.disabled = !ready || !field.input.value.trim();
+      field.row.toggleAttribute("data-passed", Boolean(field.proof));
+    }
+    final.disabled = !ready || fields.some(field => !field.proof);
+    close.disabled = Boolean(view?.runningFinal);
+    learn.disabled = !view?.learning && !ready;
+    learn.querySelector("span").textContent = view?.learning ? "Stop detection" : "Auto Detect";
+  }
+
+  function clearProofs() {
+    for (const field of fields) {
+      field.proof = undefined;
+      field.status.textContent = "";
+    }
+  }
+
+  async function load(current) {
+    if (current.loading) return;
+    current.loading = true;
+    try {
+      const result = await request("site-flow-get", current.url);
+      if (view !== current) return;
+      current.loaded = true;
+      current.verified = result.verified;
+      for (const field of fields) {
+        field.input.value = field.saved = result.selectors[field.kind] ?? "";
+      }
+    } catch {
+      if (view === current && dialog.open) report("Could not load the selectors. Reopen to retry.", "error");
+    } finally {
+      current.loading = false;
+      if (view === current) paint();
+    }
+  }
+
+  function openEditor() {
+    if (!view || dialog.open) return;
+    guide.hidden = true;
+    help.setAttribute("aria-expanded", "false");
+    dialog.showModal();
+    if (!view.loaded) void load(view);
+  }
+
+  tile.addEventListener("click", openEditor, options);
+  close.addEventListener("click", () => dialog.close(), options);
+  dialog.addEventListener("cancel", event => { if (view?.runningFinal) event.preventDefault(); }, options);
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    view?.learning?.abort();
+    dismiss?.();
+  }, options);
+  help.addEventListener("click", () => {
+    guide.hidden = !guide.hidden;
+    help.setAttribute("aria-expanded", String(!guide.hidden));
+  }, options);
+
+  async function startDetection() {
+    if (view?.learning) {
+      view.learning.abort();
+      dismiss?.();
+      return;
+    }
+    if (learn.disabled || !view) return;
+    const current = view;
+    const operation = new AbortController();
+    current.learning = operation;
+    current.busy = true;
+    paint();
+    instructions.hidden = false;
+    instructions.textContent = "Opening the website on the connected device…";
+    function onProgress(progress) {
+      if (progress === "auto_detect_ready" && view === current && !operation.signal.aborted) {
+        instructions.textContent = "Switch to the website on the connected device. Type a message, click Send, and wait for the reply. Auto Detect listens for up to 45 seconds.";
+      }
+    }
+    try {
+      const result = await request("site-flow-learn", current.url, {}, 67000, operation.signal, onProgress);
+      if (view !== current || operation.signal.aborted) return;
+      clearProofs();
+      const missing = [];
+      for (const field of fields) {
+        const selector = result.selectors[field.kind];
+        const proof = result.proofs[field.kind];
+        if (!selector || !proof) {
+          field.status.textContent = "Not detected";
+          missing.push(field.kind.replace("-", " "));
+          continue;
+        }
+        field.input.value = selector;
+        if (result.saved) field.saved = selector;
+        field.proof = proof;
+        field.status.textContent = "Detected · Passed";
+      }
+      if (result.saved) {
+        current.verified = result.verified;
+        report("Selectors detected and saved. Ready for the final test.", "success");
+      }
+      else if (missing.length < fields.length) report(`Not detected: ${missing.join(", ")}. Retry or test these fields manually.`, "warning");
+      else report("No elements detected. Try again and click the send button when replying.", "warning");
+    } catch (error) {
+      if (view === current && !operation.signal.aborted) report(ERRORS[error.message] ?? "Could not learn from this tab.", "error");
+    } finally {
+      if (view === current) {
+        current.learning = undefined;
+        instructions.hidden = true;
+        current.busy = false;
+        paint();
+      }
+    }
+  }
+
+  learn.addEventListener("click", () => void startDetection(), options);
+
+  for (const field of fields) {
+    field.input.addEventListener("input", () => {
+      field.proof = undefined;
+      field.status.textContent = "";
+      paint();
+    }, options);
+    field.button.addEventListener("click", async () => {
+      if (field.button.disabled) return;
+      const current = view;
+      current.busy = true;
+      field.proof = undefined;
+      field.status.textContent = "Checking…";
+      paint();
+      try {
+        const result = await request("site-action-check", current.url, {
+          kind: field.kind, selector: field.input.value.trim(),
+        });
+        if (view !== current) return;
+        field.proof = result.proof;
+        field.status.textContent = "Passed";
+      } catch (error) {
+        if (view === current) field.status.textContent = ERRORS[error.message] ?? "Browser check failed.";
+      } finally {
+        if (view === current) {
+          current.busy = false;
+          paint();
+        }
+      }
+    }, options);
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (final.disabled) return;
+    const current = view;
+    const selectors = Object.fromEntries(fields.map(field => [field.kind, field.input.value.trim()]));
+    const proofs = Object.fromEntries(fields.map(field => [field.kind, field.proof]));
+    current.busy = current.runningFinal = true;
+    current.verified = false;
+    paint();
+    report("Sending the test message and waiting for its answer…", "info", 0);
+    try {
+      const result = await request("site-flow-verify", current.url, {selectors, proofs}, 55000);
+      if (view !== current) return;
+      current.verified = result.verified;
+      for (const field of fields) field.saved = selectors[field.kind];
+      report("Final test passed. Chat action verified and saved.", "success");
+    } catch (error) {
+      if (view !== current) return;
+      if (error.message === "checks_required") clearProofs();
+      report(error.rule ? ruleMessage(error.rule) : ERRORS[error.message] ?? "Final test failed.", "error");
+    } finally {
+      if (view === current) {
+        current.busy = current.runningFinal = false;
+        paint();
+      }
+    }
+  }, options);
+
+  return {
+    show(url) {
+      if (url === (view?.url ?? "")) return;
+      view?.learning?.abort();
+      if (dialog.open) dialog.close();
+      form.reset();
+      instructions.hidden = true;
+      clearProofs();
+      view = url ? {url} : undefined;
+      paint();
+      if (view) void load(view);
+    },
+  };
 }
 
-.presence.online { color: #aaf1cc; background: #63d39a15; border-color: #63d39a33; }
-#device-dialog form { display: grid; gap: .6rem; margin-top: 1rem; }
-#device-dialog dd { overflow-wrap: anywhere; margin: 0 0 .7rem; font-family: monospace; }
-
-
-.download-platforms { display: grid; gap: .55rem; margin: 1rem 0 0; padding: 0; list-style: none; }
-.download-platforms li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
-.download-platforms button:disabled { cursor: default; }
-
-.device-open {
-  display: grid;
-  gap: .45rem;
-  width: 100%;
-  height: 100%;
-  min-height: 6.4rem;
-  padding: 1.05rem;
-  color: var(--ink);
-  text-align: start;
-}
-.device-open .card-symbol { width: 2.4rem; height: 2.4rem; }
-.device-open strong, #page-title { overflow-wrap: anywhere; }
-.devices-panel .card-grid { align-content: start; padding: 3px; margin-inline: -3px; }
-.device-detail {
-  display: flex;
-  flex-direction: column;
-  min-block-size: 0;
-  overflow: clip;
-}
-.device-detail > .card-heading {
-  flex-shrink: 0;
-  gap: .8rem 1.3rem;
-  padding-bottom: 1.15rem;
-  border-bottom: 1px solid var(--rim);
-  flex-wrap: wrap;
-}
-.device-summary { display: flex; align-items: center; gap: .85rem; }
-.device-boxes {
-  direction: rtl;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(.65rem, 2.2vw, 1.15rem);
-  margin: 1.2rem 0 0;
-  padding: 5px;
-  margin-inline: -5px;
-  list-style: none;
-  align-content: start;
-}
-.device-boxes li { display: grid; min-width: 0; }
-.device-boxes li > button { min-height: clamp(3.75rem, 11vw, 6.25rem); }
-@media (max-width: 36rem) {
-  #device-tools { gap: .55rem; }
-  .device-boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-@media (max-height: 34rem) {
-  .device-detail > .card-heading { padding-bottom: .65rem; }
-  .device-boxes { margin-top: .75rem; }
-}
-
-.device-boxes .site-add { font-size: 2rem; }
-.site-tile {
-  display: grid;
-  direction: ltr;
-  justify-items: center;
-  align-content: center;
-  gap: .45rem;
-  padding: .6rem;
-  min-width: 0;
-  color: var(--accent);
-}
-.site-tile small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-#site-editor { display: grid; gap: .9rem; }
-#site-editor > .button-group { gap: .75rem; }
-#site-url { flex: 1 1 12rem; min-width: 0; }
-#site-editor p:empty { display: none; }
-#site-editor p { color: var(--muted); margin: 0; }
-#site-preview { width: min(100%, 12rem); border: 1px solid var(--rim); border-radius: 12px; }
-
-#site-settings {
-  display: grid;
-  align-content: start;
-  gap: clamp(.85rem, 2vw, 1.25rem);
-  padding: 3px;
-  margin-inline: -3px;
-}
-
-.site-settings-url {
-  justify-content: start; gap: .7rem; min-width: 0;
-  font: .85rem/1.5 ui-monospace, monospace;
-  color: var(--muted); background: #07192180;
-  padding: .65rem .9rem; border-radius: 12px; overflow-wrap: anywhere;
-}
-.site-settings-url svg { color: var(--accent); }
-.site-settings-section { display: grid; min-width: 0; gap: .8rem; }
-.site-settings-section h2 { margin: 0; font-size: 1rem; font-weight: 650; }
-.site-action-slots {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 9rem));
-  gap: clamp(.6rem, 1.5vw, .95rem);
-}
-.site-action-slots .card {
-  --tone: var(--accent);
-  position: relative; display: grid; grid-template-rows: 1fr auto auto;
-  align-items: start; justify-content: stretch; justify-items: start; gap: .23rem;
-  width: 100%; aspect-ratio: 1; padding: clamp(.7rem, 1.6vw, 1rem);
-  background: linear-gradient(140deg, #97cedb10, #97cedb04); color: var(--ink);
-  text-align: left; line-height: 1.25; font-size: .94rem;
-}
-.site-action-slots [data-error-handler] { --tone: #ffd298; }
-.site-action-slots .card::after {
-  content: ""; position: absolute; top: 1.3rem; right: 1.15rem; width: .4rem; height: .4rem;
-  border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
-}
-.site-action-slots .card svg {
-  color: var(--tone); width: 2.4rem; height: 2.4rem; padding: .5rem;
-  border-radius: 12px; background: color-mix(in srgb, currentColor 11%, transparent);
-}
-.site-action-slots .card span { color: var(--muted); font-size: .78rem; }
-.site-action-slots .card[data-verified] {
-  --tone: #91efbd; border-color: #69d7a47a;
-  background: linear-gradient(145deg, #43c79024, #32937e0d);
-}
-.site-action-slots [data-verified] span { color: var(--tone); }
-.site-action-slots [data-verified] span::before { content: "✓"; margin-right: .35rem; }
-.site-action-slots .card:hover:not(:disabled) { border-color: var(--tone); }
-.site-rules-header {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--rim);
-}
-[data-rule-add] { min-height: 2.65rem; padding: .45rem .8rem; font-size: .88rem; }
-[data-rule-add]:disabled { cursor: default; }
+#system-rules { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+#system-rules button { grid-template-columns: 1fr; gap: .35rem; padding: .8rem; height: 100%; }
+#system-rules strong { font-size: .9rem; }
+#system-rules small { color: var(--muted); }
+#system-rules small::before { content: "Built-in · "; }
 @media (max-width: 40rem) {
-  .site-action-slots { grid-template-columns: repeat(2, minmax(0, 9rem)); }
+  #system-rules { grid-template-columns: 1fr; }
+  #system-rules button { grid-template-columns: 1fr auto; align-items: center; }
+  #system-rules small::before { content: none; }
+  #system-rules small { max-width: 9rem; }
 }
-@media (max-width: 23rem) {
-  .site-action-slots .card { padding: .55rem; font-size: .83rem; }
-  .site-action-slots .card svg { width: 2rem; height: 2rem; padding: .35rem; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .site-action-slots .card { animation: appear .26s ease-out backwards; }
-  .site-action-slots .card:nth-child(2) { animation-delay: 45ms; }
-  .site-action-slots .card:hover:not(:disabled) { translate: 0 -2px; }
-}
-
-#site-action-editor { width: min(42rem, calc(100% - 2rem)); }
-#site-action-editor form { display: grid; gap: .75rem; }
-
-.action-selectors { display: grid; gap: .8rem; }
-.action-selectors label { display: block; margin-bottom: .25rem; }
-.action-selector { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
-.action-selector input { width: 100%; font-family: ui-monospace, monospace; }
-.action-selectors small { color: var(--muted); }
-.action-selectors [data-passed] small { color: #a7ebc7; }
-#site-action-editor [type=submit] { justify-self: start; }
-#site-action-help { padding: .65rem .85rem; }
-#site-action-help p { margin: .25rem 0; }
-
-.presence.online::before { box-shadow: 0 0 0 3px #79e7ad15, 0 0 10px #79e7ad55; }
-.device-boxes .site-add { border-style: dashed; background-color: #83ebce06; }
-.site-tile img { border-radius: .55rem; }
-.site-tile small { color: var(--ink); }
-:is(.device-open, .site-tile, .site-add, .site-action-slots .card):hover:not(:disabled) {
-  border-color: #86dbd5aa; background-color: #81ebd512; box-shadow: inset 0 1px #ffffff18;
-}
-@media (max-width: 36rem) {
-  .site-tile { padding-inline: .35rem; }
-  .site-tile small { min-width: 0; }
-}
-
-.rule-list { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
-.rule-list li { min-width: 0; }
-.rule-list button {
-  display: grid; width: 100%; text-align: left; gap: .3rem .85rem;
-  grid-template-columns: minmax(0, 1fr) auto; overflow-wrap: anywhere;
-}
-.rule-list code { grid-row: 2; grid-column: 1 / -1; color: var(--muted); }
-.rule-list small { color: var(--ink); }
-.rule-dialog form, .rule-dialog label { display: grid; gap: .5rem; min-width: 0; }
-.rule-dialog form { margin-top: 1rem; gap: 1rem; }
-.rule-dialog select { min-width: 0; width: 100%; font: inherit; background: var(--surface); padding: .7rem; border: 1px solid var(--rim); border-radius: 12px; }
-.rule-dialog small { color: var(--muted); font-weight: 400; font-size: .82rem; }
-.rule-dialog [name=selector] { font-family: ui-monospace, monospace; }
-[data-rule-delete] { margin-left: auto; }
-@media (max-width: 36rem) {
-  .rule-list button { grid-template-columns: minmax(0, 1fr); }
-}
-.rule-dialog .rule-warning { grid-template-columns: auto 1fr; align-items: start; color: #ffce9e; font-size: .85rem; }
-.rule-warning input { min-height: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
-[data-error-library] { display: grid; gap: .85rem; margin-top: 1.2rem; }
-[data-rules-empty] { color: var(--muted); }
-.rule-list code:empty, .rule-list:empty { display: none; }
-.rule-list button:hover:not(:disabled) { border-color: var(--accent); }
-.rule-dialog [data-delete-warning] { color: #ffce9e; }
-#site-rules button { align-items: center; padding: .8rem 1rem; gap: .65rem; }
-#site-rules small { padding: .25rem .65rem; border-radius: 99px; background: var(--card); color: var(--muted); }
-#site-rules strong { overflow-wrap: anywhere; }

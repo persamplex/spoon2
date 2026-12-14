@@ -160,3 +160,21 @@ Only one reload per tab is attempted per minute. Rules do not monitor idle tabs.
 cookies and local storage for the configured origin and session storage in the
 selected tab, then reloads. It may affect related tabs. It does not revoke
 server sessions or delete IndexedDB, Cache Storage or unrelated browser profiles.
+
+### Built-in site rules
+
+Every saved site starts with three independent report-only conditions. Each can
+be turned off per site. Off preserves the underlying error. Built-ins do not
+consume slots in the CSS detector library.
+
+- No reply checks for a new nonempty answer within 28 seconds of sending.
+  A different answer that fails the number challenge remains a mismatch.
+  Operator clients must poll answer-box after send-button to observe timeouts.
+  An identical repeated answer cannot be distinguished by text alone.
+- Site unavailable checks Chrome navigation failures, offline status and main
+  document HTTP 5xx responses during chat actions. Missing tabs, wrong origins,
+  missing selectors and application-specific error banners are separate.
+- Device offline reports a missing or disconnected bridge on chat requests.
+  A disconnected device cannot run recovery commands.
+
+Reload options share the existing cooldown. No retries resend a message.

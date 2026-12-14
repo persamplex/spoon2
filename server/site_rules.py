@@ -5,7 +5,7 @@ import sqlite3
 from time import monotonic
 from urllib.parse import urlsplit
 
-from browser_tabs import command, configured_tab
+from browser_tabs import command, configured_tab, web_origin
 
 ACTIONS = ("report", "reload", "clear_reload", "sign_out")
 COOLDOWN = 60
@@ -25,6 +25,10 @@ def install_rules(db):
         PRIMARY KEY (device_id, url, code),
         FOREIGN KEY (device_id, url, code) REFERENCES site_errors(device_id, url, code)
         ON UPDATE CASCADE ON DELETE CASCADE)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS system_rules (
+        device_id TEXT NOT NULL, url TEXT NOT NULL, code TEXT NOT NULL, reaction TEXT NOT NULL,
+        PRIMARY KEY (device_id, url, code),
+        FOREIGN KEY (device_id,url) REFERENCES sites(device_id,url) ON DELETE CASCADE)""")
     if legacy:
         db.execute("INSERT INTO site_errors SELECT device_id,url,code,selector FROM original_rules ORDER BY rowid")
         db.execute("INSERT INTO site_rules SELECT device_id,url,code,reaction FROM original_rules ORDER BY rowid")
@@ -162,6 +166,12 @@ async def handle_hit(tab, browser, url, rule):
     expr = f"({RECOVER})({json.dumps(url)}, {json.dumps(reaction)})"
     try:
         async with asyncio.timeout(5):
+            if rule.get("failed_load"):
+                frame = (await command(socket, "Page.getFrameTree", {}, session))["frameTree"]["frame"]
+                if not frame.get("unreachableUrl") or web_origin(frame["unreachableUrl"]) != web_origin(url):
+                    raise ValueError("wrong_tab")
+                await command(socket, "Page.reload", {"loaderId": frame["loaderId"]}, session)
+                raise RuleHit(rule, "reload")
             if reaction == "sign_out":
                 # Never read cookies or use a browser-wide clear operation.
                 parts = urlsplit(url)
@@ -172,6 +182,8 @@ async def handle_hit(tab, browser, url, rule):
                 "expression": expr, "awaitPromise": True, "returnByValue": True,
             }, session)
             ok = reply["result"].get("value") is True
+    except RuleHit:
+        raise
     except (TimeoutError, KeyError, ValueError):
         ok = False
     raise RuleHit(rule, rule["reaction"] if ok else "recovery_failed")

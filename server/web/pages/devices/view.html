@@ -111,6 +111,7 @@
       <h2 id="site-rules-title">Site rules</h2>
       <button type="button" aria-label="Add site rule" data-icon="add" data-rule-add disabled>Add rule</button>
     </div>
+    <ul class="rule-list" id="system-rules" aria-label="Built-in rules"></ul>
     <small data-rules-empty></small>
     <ul id="site-rules" class="rule-list" aria-label="Site rules"></ul>
     <template id="rule-template">
@@ -148,7 +149,9 @@
   </header>
   <form>
     <label>Detected error<select name="code" required></select></label>
-    <label>When visible<select name="reaction">
+    <small data-system-hint hidden></small>
+    <label><span data-reaction-label>When visible</span><select name="reaction">
+      <option value="off" hidden disabled>Off</option>
       <option value="report">Report only</option>
       <option value="reload">Reload page</option>
       <option value="clear_reload">Clear site cache &amp; reload</option>
@@ -157,7 +160,7 @@
     <label class="rule-warning" hidden><input type="checkbox" name="confirmSignOut">
       I understand this clears cookies, local storage and this tab’s session storage, then reloads. Other tabs on this site may sign out and lose saved preferences.
     </label>
-    <small>Checked during final tests and API chat actions. First visible match stops the action. Cache clearing affects this origin’s Cache Storage and keeps cookies.</small>
+    <small data-custom-hint>Checked during final tests and API chat actions. First visible match stops the action. Cache clearing affects this origin’s Cache Storage and keeps cookies.</small>
     <div class="button-group">
       <button type="submit" class="button-primary">Save rule</button>
       <button type="button" data-rule-delete class="button-danger" hidden>Delete</button>

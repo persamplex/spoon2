@@ -2,6 +2,8 @@ import { ruleMessage } from "./site-rules.js";
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 
 const ERRORS = {
+  no_reply: "No new reply arrived within 28 seconds.",
+  site_unavailable: "The browser could not load the website.",
   offline: "Connect this device and try again.",
   browser_busy: "The browser is busy. Try again shortly.",
   site_not_ready: "The website did not load at the saved URL. Check for a sign-in or redirect.",
@@ -187,7 +189,7 @@ export function mountSiteActions(root, lifetime, request) {
         field.proof = result.proof;
         field.status.textContent = "Passed";
       } catch (error) {
-        if (view === current) field.status.textContent = ERRORS[error.message] ?? "Browser check failed.";
+        if (view === current) field.status.textContent = error.rule ? ruleMessage(error.rule) : ERRORS[error.message] ?? "Browser check failed.";
       } finally {
         if (view === current) {
           current.busy = false;

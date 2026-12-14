@@ -3,6 +3,7 @@ import { createCardList } from "../../shared/components/cards.js";
 
 const reactions = {
   report: "Report only",
+  off: "Off",
   sign_out: "Clear cookies & sign out",
   reload: "Reload page",
   clear_reload: "Clear site cache & reload",
@@ -17,7 +18,8 @@ const outcomes = {
 };
 
 export function ruleMessage({code, outcome}) {
-  return code + " · " + outcomes[outcome];
+  const labels = {no_reply:"No reply", device_offline:"Device offline", site_unavailable:"Site unavailable"};
+  return (Object.hasOwn(labels, code) ? labels[code] : code) + " · " + outcomes[outcome];
 }
 
 function editor(root, id) {
@@ -39,7 +41,7 @@ export function mountRules(root, lifetime, request) {
   const {code:choice, reaction, confirmSignOut} = rules.form.elements;
   const tile = root.querySelector("[data-error-handler]");
   const add = root.querySelector("[data-rule-add]");
-  let current, previous, editing, unassigned, linked;
+  let current, previous, editing, unassigned, linked, system;
   const hasRule = code => current.rules.some(rule => rule.code === code);
 
   function cards(list, open) {
@@ -47,7 +49,7 @@ export function mountRules(root, lifetime, request) {
       key: item => item.code,
       create: () => root.querySelector("#rule-template").content.firstElementChild.cloneNode(true),
       update(node, item) {
-        node.querySelector("strong").textContent = item.code;
+        node.querySelector("strong").textContent = item.label || item.code;
         node.querySelector("code").textContent = item.selector || "";
         node.querySelector("small").textContent = item.reaction ? reactions[item.reaction] :
           hasRule(item.code) ? "Linked" : "No rule";
@@ -56,10 +58,12 @@ export function mountRules(root, lifetime, request) {
     });
   }
   const renderErrors = cards(library.querySelector("ul"), openError);
+  const renderSystem = cards(root.querySelector("#system-rules"), openRule);
   const renderRules = cards(root.querySelector("#site-rules"), openRule);
 
   function paint(config) {
     current.rules = config.rules;
+    if (config.system) renderSystem(config.system);
     unassigned = config.errors.filter(error => !hasRule(error.code));
     renderErrors(config.errors);
     renderRules(config.rules);
@@ -107,13 +111,22 @@ export function mountRules(root, lifetime, request) {
 
   function openRule(item) {
     editing = Boolean(item);
+    system = Boolean(item?.allowed);
     const items = editing ? [item] : unassigned;
-    choice.replaceChildren(...items.map(error => new Option(error.code, error.code)));
+    const hint = rules.form.querySelector("[data-system-hint]");
+    hint.hidden = !system;
+    hint.textContent = item?.description || "";
+    rules.form.querySelector("[data-custom-hint]").hidden = system;
+    rules.form.querySelector("[data-reaction-label]").textContent = system ? "When detected" : "When visible";
+    for (const option of reaction.options) {
+      option.hidden = option.disabled = system ? !item.allowed.includes(option.value) : option.value === "off";
+    }
+    choice.replaceChildren(...items.map(error => new Option(error.label || error.code, error.code)));
     choice.disabled = editing;
     reaction.value = item?.reaction || "report";
     showWarning();
-    rules.title.textContent = editing ? "Edit rule" : "Add rule";
-    rules.remove.hidden = !editing;
+    rules.title.textContent = system ? "Built-in rule" : editing ? "Edit rule" : "Add rule";
+    rules.remove.hidden = system || !editing;
     rules.remove.textContent = "Delete";
     rules.dialog.showModal();
   }
@@ -163,7 +176,7 @@ export function mountRules(root, lifetime, request) {
   };
   rules.form.onsubmit = event => {
     event.preventDefault();
-    void submit(rules, "rule-save", {code:choice.value, reaction:reaction.value, edit:editing, confirmSignOut:confirmSignOut.checked});
+    void submit(rules, system ? "rule-system-save" : "rule-save", {code:choice.value, reaction:reaction.value, edit:editing, confirmSignOut:confirmSignOut.checked});
   };
   for (const ui of [errors, rules]) {
     ui.dialog.oncancel = event => { if (current?.busy) event.preventDefault(); };
@@ -182,6 +195,7 @@ export function mountRules(root, lifetime, request) {
     for (const ui of [errors, rules]) ui.dialog.close();
     const view = current = url ? {url} : null;
     renderRules([]);
+    renderSystem([]);
     renderErrors([]);
     if (!view) return;
     add.disabled = tile.disabled = true;

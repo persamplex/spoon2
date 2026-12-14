@@ -420,6 +420,56 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await reply("Target.getTargets", {"targetInfos": [original, moved]})
             self.assertEqual(await task, {"error": "wrong_tab"})
 
+    async def test_system_rules_and_offline(self):
+        await self.login()
+        device = await self.manage("add", name="Built-ins")
+        fields = {"id":device["id"], "url":"https://example.test/"}
+        await self.manage("site-save", **fields)
+        state = await self.manage("rule-list", **fields)
+        self.assertEqual([x["code"] for x in state["system"]], ["no_reply","site_unavailable","device_offline"])
+        self.assertTrue(all(x["reaction"] == "report" for x in state["system"]))
+        self.assertFalse(state["errors"])
+        self.assertEqual(await self.manage("rule-system-save", **fields, code="device_offline", reaction="reload"),
+                         {"error":"invalid_reaction"})
+        await self.manage("rule-system-save", **fields, code="no_reply", reaction="reload")
+        self.assertEqual((await self.manage("rule-list", **fields))["system"][0]["reaction"], "reload")
+        result = await self.manage("site-action-check", **fields, kind="input-box", selector="#chat")
+        self.assertEqual(result["rule"], {"code":"device_offline","outcome":"reported"})
+        await self.manage("rule-system-save", **fields, code="device_offline", reaction="off")
+        self.assertEqual(await self.manage("site-action-check", **fields, kind="input-box", selector="#chat"),
+                         {"error":"offline"})
+
+    async def test_no_reply_and_site_failures(self):
+        from connections import NativeBrowser
+        from site_browser_actions import evaluate, run_on_tab
+        from site_rules import RuleHit
+        url = "https://example.test/"
+        browser = NativeBrowser(None)
+        browser.action_tabs[url] = "target"
+        settings = {"no_reply":"report", "site_unavailable":"report"}
+        with patch("site_browser_actions.command", AsyncMock(return_value={"result":{"value":{"unavailable":True}}})):
+            with self.assertRaises(RuleHit) as hit:
+                await evaluate((None,"s"), {"url":url}, browser=browser, system=settings)
+            self.assertEqual(hit.exception.details["code"], "site_unavailable")
+
+        @asynccontextmanager
+        async def tab(*args):
+            yield None, "s"
+
+        async def response(_, fields, **kwargs):
+            return {"ok": True, "answer": "old"}
+
+        with patch("site_browser_actions.configured_tab", tab), patch("site_browser_actions.evaluate", response), \
+                patch("site_browser_actions.REPLY_TIMEOUT", 0):
+            await run_on_tab(browser, {"url":url,"kind":"send-button","check":False}, system=settings, answer_selector=".reply")
+            with self.assertRaises(RuleHit) as hit:
+                await run_on_tab(browser, {"url":url,"kind":"answer-box","check":False}, system=settings)
+            self.assertEqual(hit.exception.details["code"], "no_reply")
+            self.assertFalse(browser.pending_replies)
+            with self.assertRaises(RuleHit) as hit:
+                await verify_chat(browser, url, {"input-box":"a","send-button":"b","answer-box":"c"}, system=settings)
+            self.assertEqual(hit.exception.details["code"], "no_reply")
+
     async def test_rule_admin(self):
         await self.login()
         device = await self.manage("add", name="Rules")
@@ -435,7 +485,8 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "duplicate_rule"})
         other = dict(fields, url=fields["url"] + "other")
         await self.manage("site-save", **other)
-        self.assertEqual(await self.manage("rule-list", **other), {"errors": [], "rules": []})
+        state = await self.manage("rule-list", **other)
+        self.assertFalse(state["errors"] or state["rules"])
         for key, value in (("code", " "), ("selector", "")):
             result = await self.manage("error-save", **fields, **dict(error, **{key: value}))
             self.assertEqual(result["error"], "invalid_" + key)

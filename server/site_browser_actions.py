@@ -5,6 +5,7 @@ import secrets
 
 from browser_tabs import command, configured_tab
 from site_rules import detection, handle_hit
+from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
@@ -81,11 +82,22 @@ def validate_selector(value):
     return value.strip()
 
 
-async def evaluate(tab, fields, *, browser=None, rules=()):
+AVAILABILITY = """url => {
+  if (document.documentURI.startsWith("chrome-error://")) return {failedLoad:true};
+  if (location.origin !== new URL(url).origin) return {error:"wrong_tab"};
+  if (!navigator.onLine || performance.getEntriesByType("navigation")[0]?.responseStatus >= 500)
+    return {unavailable:true};
+  return null;
+}"""
+
+
+async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
     socket, session = tab
     expression = "(" + COMMAND + ")(" + json.dumps(fields) + ")"
     if rules:
         expression = detection(fields["url"], rules) + " || " + expression
+    if system:
+        expression = f"({AVAILABILITY})({json.dumps(fields['url'])}) || " + expression
     async with asyncio.timeout(3):
         reply = await command(socket, "Runtime.evaluate", {
             "expression": expression, "returnByValue": True, "timeout": 1000,
@@ -93,6 +105,9 @@ async def evaluate(tab, fields, *, browser=None, rules=()):
     result = reply.get("result", {}).get("value")
     if not isinstance(result, dict):
         raise ValueError("browser_command_failed")
+    if system and (result.get("failedLoad") or result.get("unavailable")):
+        await trigger("site_unavailable", system, tab, browser, fields["url"],
+                      failed_load=bool(result.get("failedLoad")))
     if "hit" in result:
         index = result["hit"]
         if type(index) is not int or not 0 <= index < len(rules):
@@ -111,16 +126,49 @@ async def evaluate(tab, fields, *, browser=None, rules=()):
             fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
 
 
-async def run_on_tab(browser, fields, rules=()):
-    async with configured_tab(browser, fields["url"]) as tab:
-        return await evaluate(tab, fields, browser=browser, rules=rules)
+async def run_on_tab(browser, fields, rules=(), *, system=None, answer_selector=""):
+    url, kind = fields["url"], fields["kind"]
+    async with configured_tab(browser, url) as tab:
+        if fields["check"] or not system:
+            readonly = {"site_unavailable": "report"} if system and system["site_unavailable"] != "off" else None
+            return await evaluate(tab, fields, browser=browser, rules=rules, system=readonly)
+        target = browser.action_tabs[url.split("#", 1)[0]]
+        pending = browser.pending_replies
+        baseline = ""
+        if kind == "send-button" and answer_selector:
+            try:
+                before = await evaluate(tab, {"url": url, "kind": "answer-box", "selector": answer_selector})
+                baseline = before.get("answer", "").strip()
+            except ValueError as exc:
+                if str(exc) not in ("element_missing", "element_unavailable", "wrong_tab"):
+                    raise
+        try:
+            result = await evaluate(tab, fields, browser=browser, rules=rules, system=system)
+        except ValueError as exc:
+            if kind != "answer-box" or target not in pending or str(exc) not in ("element_missing", "element_unavailable"):
+                raise
+            result = None
+        now = asyncio.get_running_loop().time()
+        if kind == "send-button":
+            pending[target] = (now + REPLY_TIMEOUT, hash(baseline))
+        if kind == "answer-box" and target in pending:
+            deadline, previous = pending[target]
+            answer = (result or {}).get("answer", "").strip()
+            if answer and hash(answer) != previous:
+                pending.pop(target)
+            elif now >= deadline:
+                pending.pop(target)
+                await trigger("no_reply", system, tab, browser, url)
+            else:
+                return {"ok": True, "answer": ""}
+        return result
 
 
-async def verify_chat(browser, url, selectors, *, rules=()):
+async def verify_chat(browser, url, selectors, *, rules=(), system=None):
     async with configured_tab(browser, url) as tab:
         async def run(kind, **fields):
             return await evaluate(tab, {"url": url, "kind": kind, "selector": selectors[kind], **fields},
-                                  browser=browser, rules=rules)
+                                  browser=browser, rules=rules, system=system)
 
         for kind in KINDS[:2]:
             await run(kind, check=True)
@@ -139,11 +187,14 @@ async def verify_chat(browser, url, selectors, *, rules=()):
                 if str(error) not in ("element_unavailable", "element_missing") or loop.time() >= ready_until:
                     raise
                 await asyncio.sleep(.25)
-        ends = loop.time() + 28
+        ends = loop.time() + REPLY_TIMEOUT
+        received = False
         matched_at = None
         while loop.time() < ends:
             try:
                 answer = (await run("answer-box", final=True)).get("answer", "").strip()
+                if answer and answer != baseline:
+                    received = True
                 if answer == number:
                     matched_at = loop.time() if matched_at is None else matched_at
                     if loop.time() - matched_at >= ANSWER_STABLE_SECONDS:
@@ -155,4 +206,6 @@ async def verify_chat(browser, url, selectors, *, rules=()):
                     raise
                 matched_at = None
             await asyncio.sleep(.15 if matched_at is not None else .25)
+        if not received:
+            await trigger("no_reply", system or {}, tab, browser, url)
         raise ValueError("answer_not_verified")

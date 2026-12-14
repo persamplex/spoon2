@@ -43,6 +43,7 @@ async def pages(browser):
 def forget(browser, target):
     browser.owned_tabs.pop(target, None)
     browser.recovery_until.pop(target, None)
+    browser.pending_replies.pop(target, None)
     browser.action_tabs = {url: tab for url, tab in browser.action_tabs.items() if tab != target}
 
 

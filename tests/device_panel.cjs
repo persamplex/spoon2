@@ -47,6 +47,15 @@ async function inspectRules(browser) {
   await page.route(url, route => route.fulfill({contentType:"text/html",
     body:'<div hidden class="error">Hidden</div><div class="notice">Visible</div>'}));
   await page.goto(url);
+  const availability = execFileSync("python", ["-c", "from site_browser_actions import AVAILABILITY; print(AVAILABILITY)"],
+    {cwd:path.resolve(__dirname, "../server"), encoding:"utf8"});
+  const checkSite = () => page.evaluate(`(${availability})(location.href)`);
+  assert.equal(await checkSite(), null);
+  await page.context().setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  assert.deepEqual(await checkSite(), {unavailable:true});
+  await page.context().setOffline(false);
+  await page.waitForFunction(() => navigator.onLine);
   const match = selectors => page.evaluate(`(${detect})(location.href,${JSON.stringify(selectors)})`);
   assert.equal(await match([".error"]), null);
   assert.deepEqual(await match([".error",".notice","div"]), {hit:1});
@@ -262,6 +271,11 @@ async function inspect(browser, width, reducedMotion) {
   const sites = ["https://example.net/"];
   const actions = new Map();
   const rules = new Map(), detectors = new Map();
+  const system = [
+    {code:"no_reply",label:"No reply",allowed:["report","reload","off"]},
+    {code:"site_unavailable",label:"Site unavailable",allowed:["report","reload","off"]},
+    {code:"device_offline",label:"Device offline",allowed:["report","off"]},
+  ].map(item => ({...item, reaction:"report"}));
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("rule-") || action.startsWith("error-")) {
@@ -272,9 +286,10 @@ async function inspect(browser, width, reducedMotion) {
       }
       if (action === "error-delete") detectors.delete(code);
       if (action === "rule-test") return ws.send(JSON.stringify({visible:true}));
+      if (action === "rule-system-save") system.find(item => item.code === code).reaction = reaction;
       if (action === "rule-save") rules.set(code, {code, reaction, selector});
       if (action === "rule-delete") rules.delete(code);
-      return ws.send(JSON.stringify({rules:[...rules.values()], errors:[...detectors.values()]}));
+      return ws.send(JSON.stringify({system, rules:[...rules.values()], errors:[...detectors.values()]}));
     }
     if (action === "site-flow-get") return ws.send(JSON.stringify(actions.get(url) ?? {verified:false, selectors:{}}));
     if (action === "site-flow-learn") {
@@ -423,6 +438,15 @@ async function inspect(browser, width, reducedMotion) {
     }
     await page.setViewportSize(original);
   }
+  const defaults = page.locator("#system-rules");
+  await defaults.getByText("Device offline").click();
+  assert.equal(await page.locator('#rule-editor [value="reload"]').isDisabled(), true);
+  await page.locator("#rule-editor [data-close-editor]").click();
+  await defaults.getByText("No reply").click();
+  await page.locator("#rule-editor select[name=reaction]").selectOption("reload");
+  await page.getByRole("button", {name:"Save rule"}).click();
+  await defaults.getByText("Reload page").waitFor();
+  assert.equal(await defaults.locator("button").count(), 3);
   await page.getByRole("button", {name:/Error handler/}).click();
   const handler = page.locator("#error-editor");
   const editor = page.locator("#rule-editor");
