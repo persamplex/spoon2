@@ -63,9 +63,9 @@ def browser_ws(cdp_url):
 def server_url(value):
     url = urlparse(value)
     if url.scheme != "wss" or not url.hostname or url.username or url.password \
-            or url.query or url.fragment or not url.path.rstrip("/").endswith("/spoon2/native/ws"):
+            or url.query or url.fragment or url.path.rstrip("/") != "/spoon2/native/ws":
         raise ValueError("Use wss://HOST/spoon2/native/ws.")
-    return url.geturl()
+    return url._replace(path="/spoon2/native/ws").geturl()
 
 
 def secret():
