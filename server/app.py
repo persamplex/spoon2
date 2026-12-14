@@ -120,6 +120,7 @@ class Bridge:
     @staticmethod
     def reply(connection, status, **body):
         response = connection.respond(status, json.dumps(body) + "\n")
+        del response.headers["Content-Type"]
         response.headers["Content-Type"] = "application/json"
         response.headers["Cache-Control"] = "no-store"
         return response

@@ -28,6 +28,7 @@ def panel_response(connection, path):
     if not asset.is_file():
         return connection.respond(HTTPStatus.NOT_FOUND, "Not found")
     response = connection.respond(HTTPStatus.OK, asset.read_text(encoding="utf-8"))
+    del response.headers["Content-Type"]
     response.headers["Content-Type"] = MIME[asset.suffix[1:]] + "; charset=utf-8"
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; script-src 'self'; style-src 'self'; "
