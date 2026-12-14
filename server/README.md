@@ -1,6 +1,6 @@
 # Spoon2 server
 
-Run the backend with Docker Compose and include `nginx.conf` in the TLS virtual host. Compose publishes the container only at `127.0.0.1:19512`.
+Run the backend with Docker Compose and include `nginx.conf` in the TLS virtual host. Install `nginx-rate-limits.conf` in the Nginx `http` context, such as `/etc/nginx/conf.d/`, before loading the virtual host configuration. Compose publishes the container only at `127.0.0.1:19512`.
 
 Create a root-readable `.env` next to `compose.yaml` before starting. Generate distinct values with `openssl rand -hex 32` for `SPOON2_SECRET` and `SPOON2_OPERATOR_KEY`. Optionally set `SPOON2_EXTENSION_ORIGIN=chrome-extension://EXTENSION_ID` to restrict the legacy extension diagnostics route to one installed extension.
 
@@ -34,7 +34,7 @@ Build the extension package with `python3 updates/package.py extension OUTPUT_DI
 ## Devices panel
 
 Set `SPOON2_PANEL_PASSWORD` in the server's `.env` file to a password you choose.
-Use at least 12 printable ASCII characters without leading or trailing spaces.
+Use printable ASCII characters without leading or trailing spaces. Nginx limits requests to the panel session endpoint per client IP.
 Set `SPOON2_PANEL_ORIGIN=https://YOUR_DOMAIN` for device management.
 Recreate the container to apply changes and open `https://YOUR_DOMAIN/spoon2/panel/`.
 Remove the previous `SPOON2_PANEL_KEY` and `SPOON2_DEVICE_ADMIN_KEY` entries

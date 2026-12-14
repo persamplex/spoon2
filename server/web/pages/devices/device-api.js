@@ -23,6 +23,7 @@ export async function updateSession(action, signal, password) {
   const response = await fetch(endpoint, { headers, cache: "no-store",
     signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)]) });
   if (response.status === 401) throw new Error("Incorrect panel password.");
+  if (response.status === 429) throw new Error("Too many attempts. Wait a moment and try again.");
   if (!response.ok) throw new Error("Could not update the panel session.");
 }
 

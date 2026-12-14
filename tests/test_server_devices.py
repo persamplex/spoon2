@@ -21,7 +21,7 @@ from app import build_router
 from config import Settings
 
 ORIGIN = "https://panel.example.test"
-PASSWORD = "Spoon2 fixture passphrase"
+PASSWORD = "test-42"
 SHARED = "shared-" + "s" * 32
 
 

@@ -28,7 +28,7 @@ class Settings:
         keys = (
             credential("SPOON2_SECRET"),
             credential("SPOON2_OPERATOR_KEY"),
-            credential("SPOON2_PANEL_PASSWORD", minimum=12, required=False),
+            credential("SPOON2_PANEL_PASSWORD", minimum=1, required=False),
         )
         configured_keys = [key for key in keys if key]
         if len(configured_keys) != len(set(configured_keys)):
