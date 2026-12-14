@@ -1,10 +1,7 @@
 *
-!app.py
-!device_presence.py
-!device_registry.py
-!device_admin.py
-!panel.py
-!trace_log.py
+!*.py
+smoke_test.py
+open_tab.py
 !Dockerfile
 !web/
 !web/**

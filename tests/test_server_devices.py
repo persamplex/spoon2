@@ -1,0 +1,145 @@
+"""Exercise the server's device API and WebSocket lifecycle on loopback."""
+
+import asyncio
+import hmac
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib.request import Request, urlopen
+
+from websockets.asyncio.client import connect
+from websockets.asyncio.server import serve
+from websockets.exceptions import InvalidStatus
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+from app import build_router
+from config import Settings
+
+ORIGIN = "https://panel.example.test"
+READER = "reader-" + "r" * 32
+ADMIN = "admin-" + "a" * 32
+SHARED = "shared-" + "s" * 32
+
+
+class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch("connections.HEARTBEAT_INTERVAL", 0.1))
+        with patch.dict(os.environ, {
+            "SPOON2_SECRET": SHARED,
+            "SPOON2_OPERATOR_KEY": "operator-" + "o" * 32,
+            "SPOON2_PANEL_KEY": READER,
+            "SPOON2_DEVICE_ADMIN_KEY": ADMIN,
+            "SPOON2_PANEL_ORIGIN": ORIGIN,
+            "SPOON2_EXTENSION_ORIGIN": "",
+            "SPOON2_DEVICE_DB": str(Path(directory) / "devices.sqlite"),
+        }):
+            self.settings = Settings.from_env()
+        router = build_router(self.settings)
+        server = await self.enterAsyncContext(
+            serve(router.websocket, "127.0.0.1", 0, process_request=router.request)
+        )
+        self.address = f"127.0.0.1:{server.sockets[0].getsockname()[1]}/spoon2"
+
+    async def list_devices(self, key):
+        def read():
+            request = Request(f"http://{self.address}/api/devices",
+                              headers={"Authorization": f"Bearer {key}"})
+            with urlopen(request, timeout=2) as response:
+                self.assertEqual(response.headers.get_all("Content-Type"), ["application/json"])
+                self.assertTrue(response.headers["X-Trace-Id"])
+                return json.load(response)
+        return await asyncio.to_thread(read)
+
+    async def manage(self, action, key=ADMIN, origin=ORIGIN, **fields):
+        async with connect(f"ws://{self.address}/devices/ws", origin=origin, open_timeout=2) as socket:
+            await socket.send(json.dumps(dict(fields, action=action, key=key)))
+            return json.loads(await asyncio.wait_for(socket.recv(), 2))
+
+    async def authenticate(self, socket, key, **fields):
+        challenge = json.loads(await asyncio.wait_for(socket.recv(), 2))
+        self.assertEqual((challenge["type"], challenge["version"]), ("auth.challenge", 1))
+        proof = hmac.digest(key.encode(), ("spoon2.v1:" + challenge["nonce"]).encode(), "sha256").hex()
+        await socket.send(json.dumps(dict(fields, type="auth.response", proof=proof)))
+        return json.loads(await asyncio.wait_for(socket.recv(), 2))
+
+    async def test_admin_can_enroll_and_reveal_without_exposing_key_in_list(self):
+        device = await self.manage("add", name="  Office PC  ")
+        self.assertRegex(device["id"], r"^[a-f0-9]{32}$")
+        self.assertRegex(device["secret"], r"^[a-f0-9]{64}$")
+        self.assertEqual(await self.manage("reveal", id=device["id"]), device)
+        reader = await self.list_devices(READER)
+        self.assertFalse(reader["can_manage"])
+        self.assertTrue((await self.list_devices(ADMIN))["can_manage"])
+        row, = reader["devices"]
+        self.assertEqual((row["id"], row["name"]), (device["id"], "Office PC"))
+        self.assertFalse(row["online"])
+        self.assertNotIn("secret", row)
+
+    async def test_read_only_key_and_foreign_origin_cannot_manage_devices(self):
+        device = await self.manage("add", name="Office PC")
+        for action, fields in (("add", {"name": "Denied"}), ("reveal", {"id": device["id"]})):
+            self.assertEqual(await self.manage(action, key=READER, **fields), {"error": "unauthorized"})
+        with self.assertRaises(InvalidStatus) as rejected:
+            await self.manage("reveal", origin="https://elsewhere.test", id=device["id"])
+        self.assertEqual(rejected.exception.response.status_code, 403)
+        self.assertEqual(len((await self.list_devices(READER))["devices"]), 1)
+
+    async def test_heartbeat_updates_presence_and_keeps_disconnected_device(self):
+        device = await self.manage("add", name="Office PC")
+        endpoint = f"ws://{self.address}/native/ws"
+        async with connect(endpoint) as unauthenticated:
+            self.assertEqual(await self.authenticate(unauthenticated, SHARED, device_id=device["id"]),
+                             {"type": "auth.error"})
+        async with connect(endpoint) as socket:
+            self.assertEqual(await self.authenticate(socket, device["secret"], device_id=device["id"]),
+                             {"type": "auth.ok"})
+            first, = (await self.list_devices(READER))["devices"]
+            self.assertTrue(first["online"])
+            async with asyncio.timeout(3):
+                while True:
+                    row, = (await self.list_devices(READER))["devices"]
+                    if row["last_seen"] != first["last_seen"]:
+                        break
+                    await asyncio.sleep(0.02)
+
+        async with asyncio.timeout(3):
+            while True:
+                offline, = (await self.list_devices(READER))["devices"]
+                if not offline["online"]:
+                    break
+                await asyncio.sleep(0.02)
+        self.assertEqual(offline["id"], device["id"])
+        self.assertIsNotNone(offline["last_seen"])
+        stored, = build_router(self.settings).connections.connected_devices()
+        self.assertEqual(stored, offline)
+
+    async def test_legacy_extension_metrics_route_uses_authenticated_session(self):
+        session = "110f51aa-5f28-45ca-939f-de9a70bf7300"
+        operator = "operator-" + "o" * 32
+
+        def read_metrics():
+            request = Request(f"http://{self.address}/api/metrics/{session}",
+                              headers={"Authorization": f"Bearer {operator}"})
+            with urlopen(request, timeout=2) as response:
+                return json.load(response)
+
+        async with connect(f"ws://{self.address}/ws", origin="chrome-extension://" + "a" * 32) as socket:
+            self.assertEqual(await self.authenticate(socket, SHARED), {"type": "auth.ok"})
+            await socket.send(json.dumps(dict(type="session.opened", sessionId=session)))
+            await socket.send(json.dumps(dict(type="ping")))
+            self.assertEqual(json.loads(await socket.recv()), {"type": "pong"})
+            response = asyncio.create_task(asyncio.to_thread(read_metrics))
+            try:
+                for method in ("Performance.enable", "Performance.getMetrics", "Performance.disable"):
+                    command = json.loads(await asyncio.wait_for(socket.recv(), 2))
+                    self.assertEqual((command["method"], command["sessionId"]), (method, session))
+                    result = {"metrics": [{"name": "Nodes", "value": 2}]} if method.endswith("getMetrics") else {}
+                    await socket.send(json.dumps(dict(type="response", id=command["id"], result=result)))
+                self.assertEqual(await response, {"sessionId": session, "metrics": [{"name": "Nodes", "value": 2}]})
+            finally:
+                await asyncio.gather(response, return_exceptions=True)
