@@ -19,8 +19,8 @@ body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background:
-    radial-gradient(ellipse at 75% -12%, #214853 0%, transparent 58%),
-    radial-gradient(ellipse at 0% 40%, #0c2731 0%, transparent 54%),
+    radial-gradient(ellipse at 75% -12%, #1c464c 0%, transparent 58%),
+    radial-gradient(ellipse at 0% 40%, #102735 0%, transparent 54%),
     #07141c;
 }
 .shell { width: min(64rem, calc(100% - 2rem)); margin-inline: auto; }
@@ -82,10 +82,10 @@ body {
   border: 1px solid var(--rim);
 }
 .panel {
-  background: linear-gradient(135deg, #142d38, var(--surface) 52%);
+  background: linear-gradient(135deg, #142d38, #0d212b 54%, #0b1c26);
   border: 1px solid var(--rim);
   border-radius: var(--radius);
-  padding: clamp(1.25rem, 5vw, 2.75rem);
+  padding: clamp(1.15rem, 4vw, 2.25rem);
   margin-block: clamp(2rem, 8vh, 5rem) 2rem;
   box-shadow: inset 0 1px #ffffff12, 0 22px 70px #0005;
 }
@@ -99,7 +99,7 @@ input, button, .button-link {
   padding: .65rem 1rem;
   min-width: 0;
 }
-button, .button-link { cursor: pointer; color: var(--accent); transition: background-color .18s ease; }
+button, .button-link { cursor: pointer; color: var(--accent); transition: background-color .18s, border-color .18s, box-shadow .2s, translate .18s; }
 .button-link:hover, button:hover:not(:disabled) { background: var(--rim); }
 .button-link { text-decoration: none; }
 button:disabled { opacity: .6; cursor: wait; }
@@ -115,7 +115,7 @@ button:disabled { opacity: .6; cursor: wait; }
   justify-content: space-between;
   gap: .75rem;
 }
-.page-header h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; letter-spacing: -.06em; }
+.page-header h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; letter-spacing: -.045em; }
 .page-description { margin: .65rem 0 0; color: var(--muted); max-width: 23ch; }
 .page-description:empty, .page-actions:empty { display: none; }
 .page-actions, .button-group { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -190,4 +190,39 @@ button:disabled { opacity: .6; cursor: wait; }
 @media (max-height: 34rem) {
   .masthead { min-height: 3.25rem; }
   .page-panel { padding: .9rem; }
+}
+
+.masthead { gap: clamp(.6rem, 3vw, 2rem); }
+.crumbs { display: flex; align-items: center; gap: .45rem; min-width: 0; font-size: .87rem; }
+.crumbs::before { content: ""; height: 1.25rem; border-left: 1px solid var(--rim); margin-right: .4rem; }
+.crumbs > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumbs button { background: none; border: 0; min-height: 2.6rem; padding: 0 .45rem; color: var(--muted); }
+.crumbs button::after { content: "›"; margin-left: .85rem; color: #76949e; }
+.crumbs button:hover:not(:disabled) { background: var(--card); color: var(--accent); }
+.crumbs span { font-weight: 600; }
+[data-icon] { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+[data-icon] svg {
+  flex: none; width: 1.1rem; height: 1.1rem; stroke: currentColor;
+  fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+input:focus { background: #081b25; border-color: var(--accent); }
+.panel-dialog { box-shadow: 0 30px 90px #0008; }
+.panel-dialog::backdrop { backdrop-filter: blur(5px); }
+.page-header > div:first-child, .page-actions { min-width: 0; }
+#page-title:focus { outline: none; }
+@media (max-width: 40rem) {
+  .masthead { min-height: 3.8rem; }
+  .masthead .brand > span { display: none; }
+  .crumbs { gap: .1rem; font-size: .8rem; }
+  .crumbs button:first-child { flex-shrink: 0; }
+  .crumbs button::after { margin-left: .45rem; }
+  .page-actions { justify-content: start; }
+  .page-actions button { padding: .5rem .65rem; font-size: .87rem; min-height: 2.75rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.brand-mark, [data-icon] svg, .card-symbol, .site-tile img) { transition: transform .24s ease; }
+  :is(button, .brand):hover:not(:disabled) :is(svg, img, .card-symbol) { transform: translateY(-2px) scale(1.07); }
+  button:active:not(:disabled) { translate: 0 1px; }
+  .panel-dialog[open], .crumbs span { animation: appear .22s ease-out; }
+  @keyframes appear { from { opacity: 0; transform: translateY(7px) scale(.99); } }
 }

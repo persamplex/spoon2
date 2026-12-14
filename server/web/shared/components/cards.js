@@ -3,11 +3,12 @@ const timing = { duration: 230, easing: "cubic-bezier(.22,.7,.25,1)" };
 
 function animateCards(cards, previous, animations) {
   if (motion.matches) return;
+  let index = 0;
   for (const card of cards) {
     const before = previous.get(card);
     if (!before) {
-      const frames = [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }];
-      animations.set(card, card.animate(frames, timing));
+      const frames = [{ opacity: 0, transform: "translateY(10px) scale(.98)" }, { opacity: 1, transform: "none" }];
+      animations.set(card, card.animate(frames, { ...timing, fill: "backwards", delay: Math.min(index++, 6) * 24 }));
       continue;
     }
     const after = card.getBoundingClientRect();

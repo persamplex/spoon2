@@ -134,9 +134,10 @@ export function mountSites(root, lifetime, navigate) {
       tested = input.value = url;
       tile(preview, url);
       save.disabled = preview.hidden = false;
-      status.textContent = "Tab opened. Save to add this site.";
+      status.textContent = "Site ready. Save to add it to this device.";
     } catch (e) {
       if (!signal.aborted) status.textContent = e.message === "offline" ? "Device offline. Connect it and try again." :
+        e.message === "multiple_tabs" ? "Several tabs match this URL. Keep one open and retry." :
         e.message === "browser_busy" ? "Browser busy. Try again shortly." : "Could not confirm the tab opened.";
     } finally {
       if (!signal.aborted) input.disabled = test.disabled = false;

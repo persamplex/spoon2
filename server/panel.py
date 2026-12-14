@@ -61,7 +61,8 @@ def panel_response(connection, path):
         "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-store"
+    versioned = relative and path.startswith(f"{PANEL_PATH}v-{REVISION}/")
+    response.headers["Cache-Control"] = "private, max-age=31536000, immutable" if versioned else "no-store"
     return response
 
 

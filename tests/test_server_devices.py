@@ -136,9 +136,15 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                              {"error": "offline"})
             task = asyncio.create_task(self.manage("site-test", **fields))
             command = json.loads(await asyncio.wait_for(socket.recv(), 2))
+            self.assertEqual(command["method"], "Target.getTargets")
+            await socket.send(json.dumps({"id": command["id"], "result": {"targetInfos": []}}))
+            command = json.loads(await asyncio.wait_for(socket.recv(), 2))
             self.assertEqual(command["method"], "Target.createTarget")
             self.assertEqual(command["params"], {"url": fields["url"]})
             await socket.send(json.dumps({"id": command["id"], "result": {"targetId": "tab"}}))
+            command = json.loads(await asyncio.wait_for(socket.recv(), 2))
+            self.assertEqual(command["method"], "Target.activateTarget")
+            await socket.send(json.dumps({"id": command["id"], "result": {}}))
             self.assertEqual(await task, {"opened": True})
         self.assertEqual(await self.manage("site-list", id=device["id"]), {"sites": []})
         for _ in range(2):
@@ -342,8 +348,8 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["kind"] for row in called[:3]], list(selectors))
         sent = [row for row in called if row["kind"] == "send-button" and not row.get("check")]
         self.assertEqual(len(sent), 1)
-        self.assertTrue(called[4]["message"].endswith("123456"))
-        self.assertEqual(len(called), 8)
+        self.assertTrue(called[3]["message"].endswith("123456"))
+        self.assertEqual(len(called), 7)
 
     async def test_learning_returns_checked_selectors_without_saving_them(self):
         await self.login()

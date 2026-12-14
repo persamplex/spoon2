@@ -87,6 +87,16 @@ The server checks Windows bridge presence with a WebSocket Ping every 15 seconds
 and waits up to 8 seconds for a Pong. Chrome extensions retain their existing
 heartbeat. The operator CDP endpoint still requires exactly one connected bridge.
 
+### Browser tabs
+
+Preview and Auto Detect reuse the remembered tab on the same origin or one
+exact URL match. Multiple exact matches require a choice in the browser.
+Only tabs opened by Spoon2 during this connection qualify for cleanup. A
+heartbeat checks one candidate at a time after 15 minutes without a command
+and 15 continuous minutes hidden. Visible tabs, other origins, drafts, dialogs,
+frames, active media, busy pages and the last tab are skipped. Missing visibility
+history prevents closure. Reconnecting drops ownership of existing tabs.
+
 ### Run a site action through the operator API
 
 Open **Chat action**, enter the CSS selectors for Input box, Send button and

@@ -4,12 +4,10 @@ from contextlib import closing
 import hashlib
 import hmac
 import json
-import secrets
 from time import time
 from urllib.parse import urlsplit
 
-from websockets.exceptions import ConnectionClosed
-
+from browser_tabs import selected_target
 from site_action_learning import learn_chat
 from site_browser_actions import KINDS, run_on_tab, validate_selector, verify_chat
 
@@ -27,30 +25,6 @@ def site_url(value):
     except ValueError:
         pass
     raise ValueError("invalid_url")
-
-
-async def open_site(browsers, identifier, url):
-    browser = next((b for b in browsers if b.device.id == identifier), None)
-    if not browser:
-        raise ValueError("offline")
-    if browser.operator_lock.locked():
-        raise ValueError("browser_busy")
-    request_id = secrets.randbelow(2**30) + 1
-    async with browser.operator_lock:
-        try:
-            async with asyncio.timeout(5):
-                await browser.socket.send(json.dumps({
-                    "id": request_id, "method": "Target.createTarget", "params": {"url": url}
-                }))
-                while True:
-                    message = json.loads(await browser.socket.recv())
-                    if isinstance(message, dict) and message.get("id") == request_id:
-                        if (message.get("result") or {}).get("targetId"):
-                            return
-                        break
-        except (ConnectionClosed, TimeoutError, ValueError, AttributeError):
-            pass
-    raise ValueError("preview_failed")
 
 
 def action_context(db, data):
@@ -114,8 +88,9 @@ async def manage_sites(registry, browsers, data):
         raise ValueError("unknown_device")
     action = data["action"]
     if action == "site-test":
-        await open_site(browsers, identifier, site_url(data.get("url")))
-        return {"opened": True}
+        browser = connected_browser(browsers, identifier)
+        async with selected_target(browser, site_url(data.get("url")), True):
+            return {"opened": True}
     with closing(registry.connect()) as db, db:
         if action in ("site-action-get", "site-action-save"):
             return site_action(db, data)

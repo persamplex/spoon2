@@ -2,10 +2,8 @@
 import asyncio
 import json
 import secrets
-from contextlib import asynccontextmanager
-from urllib.parse import urlsplit
 
-from websockets.exceptions import ConnectionClosed
+from browser_tabs import command, configured_tab
 
 ANSWER_STABLE_SECONDS = 1.8
 KINDS = ("input-box", "send-button", "answer-box")
@@ -76,81 +74,6 @@ def validate_selector(value):
     return value.strip()
 
 
-async def command(socket, method, params=None, session=None):
-    request = {"id": secrets.randbelow(2**30) + 1, "method": method, "params": params or {}}
-    if session:
-        request["sessionId"] = session
-    await socket.send(json.dumps(request))
-    while True:
-        response = json.loads(await socket.recv())
-        if isinstance(response, dict) and response.get("id") == request["id"]:
-            if "error" in response:
-                raise ValueError("browser_command_failed")
-            return response["result"]
-
-
-def web_origin(url):
-    try:
-        parts = urlsplit(url)
-        default_port = {"http": 80, "https": 443}.get(parts.scheme)
-        if default_port and parts.hostname:
-            return parts.scheme, parts.hostname, parts.port or default_port
-    except ValueError:
-        pass
-    return None
-
-
-async def find_target(browser, url, open_missing):
-    socket = browser.socket
-    targets = (await command(socket, "Target.getTargets"))["targetInfos"]
-    remembered = browser.action_tabs.get(url)
-    previous = next((target for target in targets if target["targetId"] == remembered
-                     and target["type"] == "page"), None)
-    if previous:
-        if web_origin(previous["url"]) == web_origin(url):
-            return remembered
-        if not open_missing:
-            raise ValueError("wrong_tab")
-    browser.action_tabs.pop(url, None)
-    matches = [t for t in targets if t["type"] == "page" and t["url"].split("#", 1)[0] == url]
-    if len(matches) > 1:
-        raise ValueError("multiple_tabs")
-    if matches:
-        return matches[0]["targetId"]
-    if not open_missing:
-        raise ValueError("tab_missing")
-    return (await command(socket, "Target.createTarget", {"url": url}))["targetId"]
-
-
-@asynccontextmanager
-async def configured_tab(browser, url, *, open_missing=False):
-    socket = browser.socket
-    url = url.split("#", 1)[0]
-    session = None
-    if browser.operator_lock.locked():
-        raise ValueError("browser_busy")
-    async with browser.operator_lock:
-        try:
-            async with asyncio.timeout(5):
-                target = await find_target(browser, url, open_missing)
-                if open_missing:
-                    await command(socket, "Target.activateTarget", {"targetId": target})
-                session = (await command(socket, "Target.attachToTarget", {
-                    "targetId": target, "flatten": True,
-                }))["sessionId"]
-                browser.action_tabs[url] = target
-            yield socket, session
-        except (ConnectionClosed, TimeoutError, KeyError, TypeError, json.JSONDecodeError):
-            raise ValueError("browser_unavailable") from None
-        finally:
-            if session:
-                try:
-                    async with asyncio.timeout(1):
-                        await command(socket, "Target.detachFromTarget", {"sessionId": session})
-                except (ConnectionClosed, TimeoutError, ValueError, KeyError):
-                    pass
-
-
 async def evaluate(tab, fields):
     socket, session = tab
     expression = "(" + COMMAND + ")(" + json.dumps(fields) + ")"
@@ -184,7 +107,7 @@ async def verify_chat(browser, url, selectors):
         async def run(kind, **fields):
             return await evaluate(tab, {"url": url, "kind": kind, "selector": selectors[kind], **fields})
 
-        for kind in KINDS:
+        for kind in KINDS[:2]:
             await run(kind, check=True)
         baseline = (await run("answer-box")).get("answer", "").strip()
         number = str(100000 + secrets.randbelow(900000))

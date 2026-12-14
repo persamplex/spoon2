@@ -43,7 +43,7 @@ export function createViewTransition(lifetime) {
     try {
       await Promise.all([outgoing, header].map(element => play(element, [
         { opacity: 1 }, { opacity: 0.12, transform: moveOut },
-      ], 185, animations)));
+      ], 125, animations)));
       if (active !== animations) return;
 
       update();
@@ -52,14 +52,14 @@ export function createViewTransition(lifetime) {
       const to = box(target);
       const reveal = incoming();
       const entering = [
-        play(header, [{ opacity: 0, transform: moveIn }, { opacity: 1, transform: "none" }], 280, animations),
+        play(header, [{ opacity: 0, transform: moveIn }, { opacity: 1, transform: "none" }], 220, animations),
         play(reveal, [{ opacity: 0.18, transform: from && to ? "none" : moveIn },
-          { opacity: 1, transform: "none" }], 340, animations),
+          { opacity: 1, transform: "none" }], 270, animations),
       ];
       if (from && to) entering.push(play(target, [
         { transformOrigin: "0 0", transform: fromBox(from, to) },
         { transformOrigin: "0 0", transform: "none" },
-      ], 360, animations));
+      ], 310, animations));
       await Promise.all(entering);
     } finally {
       if (active === animations) cancel();

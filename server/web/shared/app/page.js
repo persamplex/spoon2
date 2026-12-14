@@ -1,3 +1,5 @@
+import { decorateButtons } from "../components/icons.js";
+
 export function createPage({ title, description = "", view, mount }) {
   return async function renderPage(root, signal) {
     const response = await fetch(view, { signal });
@@ -27,6 +29,7 @@ export function createPage({ title, description = "", view, mount }) {
     for (const action of content.content.querySelectorAll("[data-page-action]")) actions.append(action);
     for (const dialog of content.content.querySelectorAll(".panel-dialog")) dialog.classList.add("scroll-card");
     panel.append(content.content);
+    decorateButtons(panel);
     root.replaceChildren(panel);
     document.title = title + " · Spoon2";
     mount?.(panel, signal);

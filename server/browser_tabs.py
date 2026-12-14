@@ -1,0 +1,150 @@
+"""Resolve browser targets, serialize access and retire only Spoon2-created tabs."""
+import asyncio
+import json
+import secrets
+from contextlib import asynccontextmanager, suppress
+from time import monotonic
+from urllib.parse import urlsplit
+
+from websockets.exceptions import ConnectionClosed
+
+IDLE_SECONDS = 15 * 60
+
+
+async def command(socket, method, params=None, session=None):
+    request = {"id": secrets.randbelow(2**30) + 1, "method": method, "params": params or {}}
+    if session:
+        request["sessionId"] = session
+    await socket.send(json.dumps(request))
+    while True:
+        response = json.loads(await socket.recv())
+        if isinstance(response, dict) and response.get("id") == request["id"]:
+            if "error" in response:
+                raise ValueError("browser_command_failed")
+            return response["result"]
+
+
+def web_origin(url):
+    try:
+        parts = urlsplit(url)
+        default_port = {"http": 80, "https": 443}.get(parts.scheme)
+        if default_port and parts.hostname:
+            return parts.scheme, parts.hostname, parts.port or default_port
+    except ValueError:
+        pass
+    return None
+
+
+async def pages(browser):
+    result = await command(browser.socket, "Target.getTargets")
+    return {t["targetId"]: t for t in result["targetInfos"] if t["type"] == "page"}
+
+
+def forget(browser, target):
+    browser.owned_tabs.pop(target, None)
+    browser.action_tabs = {url: tab for url, tab in browser.action_tabs.items() if tab != target}
+
+
+async def find_target(browser, url, open_missing):
+    tabs = await pages(browser)
+    target = browser.action_tabs.get(url)
+    if target in tabs:
+        if web_origin(tabs[target]["url"]) == web_origin(url):
+            return target
+        forget(browser, target)
+        if not open_missing:
+            raise ValueError("wrong_tab")
+    elif target:
+        forget(browser, target)
+    matches = [key for key, tab in tabs.items() if tab["url"].split("#", 1)[0] == url]
+    if len(matches) > 1:
+        raise ValueError("multiple_tabs")
+    if matches:
+        return matches[0]
+    if not open_missing:
+        raise ValueError("tab_missing")
+    target = (await command(browser.socket, "Target.createTarget", {"url": url}))["targetId"]
+    browser.owned_tabs[target] = monotonic() + IDLE_SECONDS
+    return target
+
+
+@asynccontextmanager
+async def selected_target(browser, url, open_missing):
+    if browser.operator_lock.locked():
+        raise ValueError("browser_busy")
+    url = url.split("#", 1)[0]
+    async with browser.operator_lock:
+        try:
+            async with asyncio.timeout(5):
+                target = await find_target(browser, url, open_missing)
+                browser.action_tabs[url] = target
+                if open_missing:
+                    await command(browser.socket, "Target.activateTarget", {"targetId": target})
+            try:
+                yield target
+            finally:
+                if target in browser.owned_tabs:
+                    browser.owned_tabs[target] = monotonic() + IDLE_SECONDS
+        except (ConnectionClosed, TimeoutError, KeyError, TypeError, json.JSONDecodeError):
+            raise ValueError("browser_unavailable") from None
+
+
+@asynccontextmanager
+async def attached(socket, target):
+    async with asyncio.timeout(3):
+        session = (await command(socket, "Target.attachToTarget", {
+            "targetId": target, "flatten": True,
+        }))["sessionId"]
+    try:
+        yield socket, session
+    finally:
+        with suppress(ConnectionClosed, TimeoutError, ValueError, KeyError):
+            async with asyncio.timeout(1):
+                await command(socket, "Target.detachFromTarget", {"sessionId": session})
+
+
+@asynccontextmanager
+async def configured_tab(browser, url, *, open_missing=False):
+    async with selected_target(browser, url, open_missing) as target, attached(browser.socket, target) as tab:
+        yield tab
+
+
+# Missing visibility history is not proof of inactivity. Return only a boolean.
+IDLE_CHECK = """({url, ms}) => {
+  const last = performance.getEntriesByType('visibility-state').at(-1);
+  if (location.href !== url || !document.hidden || document.hasFocus() ||
+      last?.name !== 'hidden' || performance.now() - last.startTime < ms ||
+      document.readyState !== 'complete' || document.pictureInPictureElement ||
+      document.querySelector('dialog[open],[aria-modal=true],[aria-busy=true],iframe,[data-streaming=true]')) return false;
+  const busy = el => el.matches('audio,video') ? !el.paused :
+    el.isContentEditable ? el.textContent.trim() || el.querySelector('img,video') : el.value;
+  return ![...document.querySelectorAll('audio,video,textarea,[contenteditable]:not([contenteditable=false]),' +
+    'input:not([type=hidden],[type=button],[type=submit],[type=checkbox],[type=radio],[type=range],[type=color])')].some(busy);
+}"""
+
+
+async def retire_idle_tab(browser):
+    # Limit work to one due target per heartbeat and yield to foreground actions.
+    due = next((tab for tab, at in browser.owned_tabs.items() if at <= monotonic()), None)
+    if not due or browser.operator_lock.locked():
+        return
+    browser.owned_tabs.pop(due)
+    browser.owned_tabs[due] = monotonic() + 60
+    with suppress(ConnectionClosed, TimeoutError, ValueError, KeyError, TypeError):
+        async with browser.operator_lock, asyncio.timeout(3):
+            tabs = await pages(browser)
+            tab = tabs.get(due)
+            saved = next((url for url, key in browser.action_tabs.items() if key == due), None)
+            if not tab or not saved or web_origin(tab["url"]) != web_origin(saved):
+                forget(browser, due)
+                return
+            if len(tabs) < 2 or tab.get("attached"):
+                return
+            args = json.dumps({"url": tab["url"], "ms": IDLE_SECONDS * 1000})
+            async with attached(browser.socket, due) as (socket, session):
+                reply = await command(socket, "Runtime.evaluate", {
+                    "expression": f"({IDLE_CHECK})({args})", "returnByValue": True, "timeout": 500,
+                }, session)
+                if reply["result"].get("value") is True:
+                    if (await command(socket, "Target.closeTarget", {"targetId": due})).get("success"):
+                        forget(browser, due)

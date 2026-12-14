@@ -21,7 +21,7 @@ function mountDevices(root, lifetime) {
   const status = root.querySelector("#status");
   let session;
   let timer;
-  let pending;
+  let pending, snapshot;
   const setDownloads = mountDownloads(root, lifetime);
   const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
   const details = mountDeviceDetails(root, lifetime, motion, visible => {
@@ -43,7 +43,7 @@ function mountDevices(root, lifetime) {
   function showLocked() {
     stopRefresh();
     session?.controller.abort();
-    session = undefined;
+    session = snapshot = undefined;
     enrollment.close();
     details.reset();
     form.hidden = false;
@@ -75,7 +75,9 @@ function mountDevices(root, lifetime) {
       const showDevices = () => {
         session ??= { controller: new AbortController() };
         form.hidden = true;
-        details.render(result.devices);
+        const next = JSON.stringify(result.devices);
+        if (snapshot !== next) details.render(result.devices);
+        snapshot = next;
         const count = result.devices.filter(device => device.online).length;
         showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
         if (animateEntry) heading.focus({ preventScroll: true });
@@ -88,7 +90,7 @@ function mountDevices(root, lifetime) {
     } catch {
       if (!signal.aborted) showStatus("Connection interrupted. Retrying…");
     } finally {
-      if (!signal.aborted) timer = setTimeout(refresh, REFRESH_MS);
+      if (!signal.aborted) timer = setTimeout(refresh, document.hidden ? 15000 : REFRESH_MS);
     }
   }
 
@@ -126,6 +128,9 @@ function mountDevices(root, lifetime) {
     void changeSession("open", password, submit);
   }, listeners);
   lock.addEventListener("click", () => void changeSession("close", undefined, lock), listeners);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && session && !list.inert) void refresh();
+  }, listeners);
   window.addEventListener("pagehide", enrollment.close, listeners);
   lifetime.addEventListener("abort", reset, { once: true });
   void refresh();

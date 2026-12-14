@@ -38,6 +38,31 @@ const server = http.createServer((req,res)=>{
   const content = fs.readFileSync(asset);
   res.end(relative === "index.html" ? content.toString().replaceAll("__PANEL_ASSETS__", release) : content);
 });
+async function inspectIdleGuard(browser) {
+  const script = execFileSync("python", ["-c", "from browser_tabs import IDLE_CHECK; print(IDLE_CHECK)"], {
+    cwd: path.resolve(__dirname, "../server"), encoding: "utf8",
+  });
+  const page = await browser.newPage();
+  const idle = () => page.evaluate(`(${script})({url:location.href, ms:900000})`);
+  assert.equal(await idle(), false);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {value:true});
+    document.hasFocus = () => false;
+    performance.getEntriesByType = () => [{name:"hidden", startTime:-910000}];
+  });
+  assert.equal(await idle(), true);
+  for (const html of ['<textarea>draft</textarea>', '<div contenteditable="true">draft</div>',
+                      '<dialog open></dialog>', '<section aria-busy="true"></section>', '<input value="draft">']) {
+    await page.setContent(html);
+    assert.equal(await idle(), false, html);
+  }
+  await page.setContent('<div contenteditable="true"><p><br></p></div>');
+  assert.equal(await idle(), true);
+  await page.evaluate(() => { performance.getEntriesByType = () => []; });
+  assert.equal(await idle(), false);
+  await page.close();
+}
+
 async function inspectBrowserActions(browser) {
   const script = execFileSync("python", ["-c", "from site_browser_actions import COMMAND; print(COMMAND)"], {
     cwd: path.resolve(__dirname, "../server"), encoding: "utf8",
@@ -266,6 +291,16 @@ async function inspect(browser, width, reducedMotion) {
   await add.waitFor();
   await page.getByRole("button", {name:"Settings for example.net"}).click();
   await page.getByRole("region", {name:"Site settings"}).waitFor();
+  const trail = page.getByRole("navigation", {name:"Breadcrumb"});
+  assert.equal(await trail.locator("[aria-current=page]").textContent(), "example.net");
+  await trail.getByRole("button", {name:"laptop"}).click();
+  await add.waitFor();
+  await page.getByRole("button", {name:"Settings for example.net"}).click();
+  await trail.getByRole("button", {name:"Devices"}).click();
+  await first.waitFor();
+  await first.click();
+  await add.waitFor();
+  await page.getByRole("button", {name:"Settings for example.net"}).click();
   await page.locator("#site-settings-back").click();
   await add.waitFor();
   assert.equal(await page.locator(".device-boxes li").count(),2);
@@ -306,7 +341,7 @@ async function inspect(browser, width, reducedMotion) {
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
   assert.equal(await page.locator(".site-action-slots .card").count(), 1);
-  assert.equal(await page.locator(".site-rule-slots li").count(), 3);
+  assert.equal(await page.getByText("Coming soon").isVisible(), true);
   assert.equal(await page.getByRole("button", {name:"Add site rule"}).isDisabled(), true);
   assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
     [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
@@ -432,6 +467,7 @@ async function inspectPanelTransition(browser, width) {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
+    await inspectIdleGuard(browser);
     await inspectBrowserActions(browser);
     await inspectChatLearning(browser);
     await inspectChatVariants(browser);

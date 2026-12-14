@@ -8,6 +8,7 @@ import re
 import secrets
 from uuid import UUID
 
+from browser_tabs import retire_idle_tab
 from sites import site_browser_action
 
 from websockets.asyncio.server import ServerConnection
@@ -49,6 +50,7 @@ class NativeBrowser:
     device: Device = field(default_factory=lambda: Device("windows_bridge"))
     operator_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     action_tabs: dict[str, str] = field(default_factory=dict)
+    owned_tabs: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(eq=False)
@@ -189,6 +191,7 @@ class Connections:
             browser.device.last_seen = timestamp()
             if identifier:
                 self.registry.seen(identifier, browser.device.last_seen)
+            await retire_idle_tab(browser)
 
     @staticmethod
     async def relay(source, destination):

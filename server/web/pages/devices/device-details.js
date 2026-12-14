@@ -1,7 +1,9 @@
+import { breadcrumbs } from "../../shared/components/breadcrumbs.js";
 import { mountSites } from "./sites.js";
 import { createDeviceList, deviceKind, deviceName, updatePresence } from "./device-list.js";
 
 export function mountDeviceDetails(root, lifetime, motion, setListActions) {
+  const trail = breadcrumbs(document.querySelector(".crumbs"));
   const list = root.querySelector("#devices");
   const detail = root.querySelector("#device-detail");
   const tools = root.querySelector("#device-tools");
@@ -57,6 +59,10 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
     setListActions(enabled && !device);
     const title = siteView === "" ? "Add site" : siteView ? new URL(siteView).host :
       device ? deviceName(device) : "Devices";
+    const path = [["Devices", () => navigate()]];
+    if (device) path.push([deviceName(device), () => openSiteView(null)]);
+    if (siteView !== null) path.push([title]);
+    trail(enabled ? path : []);
     if (heading.textContent !== title) {
       heading.textContent = title;
       document.title = title + " · Spoon2";
@@ -79,18 +85,21 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
     const run = Symbol();
     navigation = run;
     const previous = selected;
+    const outgoing = previous ? surface() : list;
     const sourceCard = cardFor(id)?.querySelector(".device-open");
     try {
       await motion.run(() => {
+        if (siteView !== null) sites.reset();
+        siteView = null;
         selected = id && lookup(id) ? id : undefined;
         paint();
         const focus = selected ? back : cardFor(previous)?.querySelector("button") ?? heading;
         focus.focus({ preventScroll: true });
         navigation = undefined;
       }, {
-        outgoing: previous ? surface() : list,
+        outgoing,
         header,
-        source: previous ? detail : sourceCard,
+        source: previous ? outgoing : sourceCard,
         destination: () => selected ? detail : cardFor(previous)?.querySelector(".device-open"),
         incoming: () => selected ? detail : list,
       });

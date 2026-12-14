@@ -6,7 +6,8 @@ from pathlib import Path
 
 from websockets.exceptions import ConnectionClosed
 
-from site_browser_actions import KINDS, command, configured_tab, evaluate, validate_selector
+from browser_tabs import command, configured_tab
+from site_browser_actions import KINDS, evaluate, validate_selector
 
 LEARN = Path(__file__).with_name("chat_learning.js").read_text(encoding="utf-8").strip()
 

@@ -1,0 +1,82 @@
+"""Check tab reuse and ownership without contacting a user browser."""
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+from browser_tabs import retire_idle_tab, selected_target
+from connections import NativeBrowser
+
+URL = "https://example.test/"
+PERSONAL = {"type": "page", "url": URL, "targetId": "personal"}
+
+
+class BrowserTabsTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.browser = NativeBrowser(None)
+        self.tabs = []
+        self.idle = False
+        self.closed = []
+
+        async def command(socket, method, params=None, session=None):
+            if method == "Target.getTargets":
+                return {"targetInfos": self.tabs}
+            if method == "Target.createTarget":
+                self.tabs.append(dict(PERSONAL, targetId="owned"))
+                return {"targetId": "owned"}
+            if method == "Target.attachToTarget":
+                return {"sessionId": "s"}
+            if method == "Runtime.evaluate":
+                return {"result": {"value": self.idle}}
+            if method == "Target.closeTarget":
+                self.closed.append(params["targetId"])
+                return {"success": True}
+            self.assertIn(method, ("Target.activateTarget", "Target.detachFromTarget"))
+            return {}
+
+        self.command = self.enterContext(patch("browser_tabs.command", side_effect=command))
+
+    async def open(self):
+        async with selected_target(self.browser, URL, True) as target:
+            return target
+
+    async def test_personal_tab_reused_but_never_owned(self):
+        self.tabs.append(PERSONAL)
+        self.assertEqual(await self.open(), "personal")
+        self.assertFalse(self.browser.owned_tabs)
+        self.tabs.append(dict(PERSONAL, targetId="other"))
+        self.browser.action_tabs.clear()
+        with self.assertRaisesRegex(ValueError, "multiple_tabs"):
+            await self.open()
+
+    async def test_idle_only_after_timeout_and_without_active_operation(self):
+        self.assertEqual(await self.open(), "owned")
+        self.tabs[0]["url"] += "chat/42"
+        self.tabs.append(PERSONAL)
+        self.assertEqual(await self.open(), "owned")
+        self.idle = True
+        await retire_idle_tab(self.browser)
+        self.browser.owned_tabs["owned"] = 0
+        async with self.browser.operator_lock:
+            await retire_idle_tab(self.browser)
+        self.idle = False
+        await retire_idle_tab(self.browser)
+        self.assertFalse(self.closed)
+        self.browser.owned_tabs["owned"] = 0
+        self.idle = True
+        await retire_idle_tab(self.browser)
+        self.assertEqual(self.closed, ["owned"])
+        self.assertFalse(self.browser.action_tabs)
+
+    async def test_last_tab_and_changed_origin_are_protected(self):
+        await self.open()
+        self.idle = True
+        self.browser.owned_tabs["owned"] = 0
+        await retire_idle_tab(self.browser)
+        self.tabs.append(PERSONAL)
+        self.tabs[0]["url"] = "https://other.example/"
+        self.browser.owned_tabs["owned"] = 0
+        await retire_idle_tab(self.browser)
+        self.assertFalse(self.closed)
+        self.assertFalse(self.browser.owned_tabs)
