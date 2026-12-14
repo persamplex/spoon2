@@ -39,24 +39,20 @@ def panel_response(connection, path):
     return response
 
 
-def validate_panel_key(key, shared_secret, operator_key):
-    if key and (not key.isascii() or len(key) < 32 or key in (shared_secret, operator_key)):
-        raise SystemExit("SPOON2_PANEL_KEY must be a distinct key of at least 32 ASCII characters.")
-    return key
+def bearer_matches(headers, key):
+    entries = headers.get_all("Authorization")
+    return bool(key) and len(entries) == 1 and hmac.compare_digest(entries[0].encode(), ("Bearer " + key).encode())
 
 
 def devices_response(connection, headers, key, admin_key, devices, reply):
     identifier = trace_id()
     started = perf_counter()
-    entries = headers.get_all("Authorization")
     count = None
-    bearer = entries[0].encode() if len(entries) == 1 else b""
-    is_admin = bool(admin_key) and hmac.compare_digest(bearer, ("Bearer " + admin_key).encode())
-    is_reader = bool(key) and hmac.compare_digest(bearer, ("Bearer " + key).encode())
+    is_admin = bearer_matches(headers, admin_key)
     if not (key or admin_key):
         status = HTTPStatus.SERVICE_UNAVAILABLE
         body = {"error": "panel_disabled"}
-    elif not (is_reader or is_admin):
+    elif not is_admin and not bearer_matches(headers, key):
         status = HTTPStatus.UNAUTHORIZED
         body = {"error": "unauthorized"}
     else:

@@ -2,7 +2,6 @@
 
 import hmac
 from contextlib import closing
-from pathlib import Path
 import sqlite3
 
 from trace_log import trace_id
@@ -10,7 +9,7 @@ from trace_log import trace_id
 
 class DeviceRegistry:
     def __init__(self, path, master_key):
-        self.path = Path(path)
+        self.path = path
         self.master_key = master_key.encode()
         with closing(self.connect()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, last_seen TEXT)")
@@ -21,13 +20,14 @@ class DeviceRegistry:
         return db
 
     def add(self, name):
-        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 64 or not name.strip().isprintable():
+        name = name.strip() if isinstance(name, str) else ""
+        if not 1 <= len(name) <= 64 or not name.isprintable():
             raise ValueError("invalid_name")
         identifier = trace_id()
         with closing(self.connect()) as db, db:
             if db.execute("SELECT COUNT(*) FROM devices").fetchone()[0] >= 128:
                 raise ValueError("device_limit")
-            db.execute("INSERT INTO devices (id, name) VALUES (?, ?)", (identifier, name.strip()))
+            db.execute("INSERT INTO devices (id, name) VALUES (?, ?)", (identifier, name))
         return identifier
 
     def secret(self, identifier):
@@ -36,8 +36,8 @@ class DeviceRegistry:
         with closing(self.connect()) as db:
             row = db.execute("SELECT id FROM devices WHERE id = ?", (identifier,)).fetchone()
         if row:
-            return hmac.digest(self.master_key, ("spoon2.device.v1:" + identifier).encode(), "sha256").hex()
-        return None
+            context = ("spoon2.device.v1:" + identifier).encode()
+            return hmac.digest(self.master_key, context, "sha256").hex()
 
     def seen(self, identifier, timestamp):
         with closing(self.connect()) as db, db:

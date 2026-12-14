@@ -23,7 +23,7 @@ function animateCards(cards, previous, animations) {
 export function createCardList(list, { key, create, update }) {
   let records = new Map();
   const animations = new WeakMap();
-  return function render(items) {
+  return function render(items, context) {
     const previous = new Map(Array.from(list.children, card => [card, card.getBoundingClientRect()]));
     for (const card of list.children) {
       animations.get(card)?.cancel();
@@ -35,7 +35,7 @@ export function createCardList(list, { key, create, update }) {
       const id = key(item);
       if (next.has(id)) continue;
       const card = records.get(id) ?? create();
-      update(card, item);
+      update(card, item, context);
       next.set(id, card);
     }
     for (const [id, card] of records) if (!next.has(id)) card.remove();

@@ -3,11 +3,10 @@ import { createCardList } from "../../shared/components/cards.js";
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export function createDeviceList(list, template) {
-  let canManage;
-  const render = createCardList(list, {
+  return createCardList(list, {
     key: device => device.id,
     create: () => template.content.firstElementChild.cloneNode(true),
-    update(card, device) {
+    update(card, device, canManage = false) {
       card.querySelector("strong").textContent = device.name ??
         (device.kind === "windows_bridge" ? "Windows bridge" : "Chrome extension");
       const badge = card.querySelector("[data-presence]");
@@ -23,8 +22,4 @@ export function createDeviceList(list, template) {
       reveal.hidden = !(canManage && device.registered);
     },
   });
-  return (devices, admin = false) => {
-    canManage = admin;
-    render(devices);
-  };
 }

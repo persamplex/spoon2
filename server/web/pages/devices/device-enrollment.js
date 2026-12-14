@@ -6,6 +6,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
   const form = dialog.querySelector("form");
   const output = dialog.querySelector("dl");
   const status = dialog.querySelector("[role=status]");
+  const listeners = { signal: lifetime };
   let pending;
 
   function clear() {
@@ -54,19 +55,19 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
     }
   }
 
-  add.addEventListener("click", () => show(true), { signal: lifetime });
+  add.addEventListener("click", () => show(true), listeners);
   root.querySelector("#devices").addEventListener("click", event => {
     const button = event.target.closest("[data-reveal]");
     if (!button || !getSession()?.canManage) return;
     show(false);
     void send({ action: "reveal", id: button.dataset.reveal });
-  }, { signal: lifetime });
+  }, listeners);
   form.addEventListener("submit", event => {
     event.preventDefault();
     void send({ action: "add", name: form.elements.deviceName.value });
   }, { signal: lifetime });
   const close = () => { if (dialog.open) dialog.close(); clear(); };
-  dialog.querySelector("[data-close]").addEventListener("click", close, { signal: lifetime });
+  dialog.querySelector("[data-close]").addEventListener("click", close, listeners);
   dialog.addEventListener("close", () => { if (!dialog.open) clear(); }, { signal: lifetime });
   lifetime.addEventListener("abort", close, { once: true });
   return { close, setAllowed: value => { add.hidden = !value; } };

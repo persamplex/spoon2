@@ -19,7 +19,7 @@ from device_admin import ADMIN_PATH, manage_device
 from device_registry import DeviceRegistry
 from device_presence import Device, record_presence
 from trace_log import timestamp
-from panel import DEVICES_PATH, PANEL_PATH, devices_response, panel_response, validate_panel_key
+from panel import DEVICES_PATH, PANEL_PATH, bearer_matches, devices_response, panel_response
 
 PREFIX = "/spoon2"
 PROOF = re.compile(r"[0-9a-f]{64}")
@@ -27,9 +27,9 @@ EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}")
 MAX_SESSIONS = 128
 
 
-def credential(name):
+def credential(name, required=True):
     value = os.environ.get(name, "")
-    if len(value.encode()) < 32 or not value.isascii():
+    if (required or value) and (len(value) < 32 or not value.isascii()):
         raise SystemExit(f"{name} must contain at least 32 ASCII characters")
     return value
 
@@ -48,6 +48,11 @@ def message(raw):
     if not isinstance(data, dict):
         raise ValueError("Object required")
     return data
+
+
+async def receive_message(socket, timeout):
+    async with asyncio.timeout(timeout):
+        return message(await socket.recv())
 
 
 @dataclass(eq=False)
@@ -107,26 +112,27 @@ class Bridge:
     def __init__(self):
         self.shared_secret = credential("SPOON2_SECRET")
         self.operator_key = credential("SPOON2_OPERATOR_KEY")
-        if self.shared_secret == self.operator_key:
-            raise SystemExit("Use distinct extension and operator keys")
-        self.panel_key = validate_panel_key(
-            os.environ.get("SPOON2_PANEL_KEY", ""), self.shared_secret, self.operator_key)
-        self.admin_key = validate_panel_key(
-            os.environ.get("SPOON2_DEVICE_ADMIN_KEY", ""), self.shared_secret, self.operator_key)
-        if self.admin_key and self.admin_key == self.panel_key:
-            raise SystemExit("Use distinct panel and device admin keys")
+        self.panel_key = credential("SPOON2_PANEL_KEY", required=False)
+        self.admin_key = credential("SPOON2_DEVICE_ADMIN_KEY", required=False)
+        keys = [key for key in (self.shared_secret, self.operator_key, self.panel_key, self.admin_key) if key]
+        if len(keys) != len(set(keys)):
+            raise SystemExit("Use distinct Spoon2 keys")
         self.panel_origin = os.environ.get("SPOON2_PANEL_ORIGIN", "")
         self.registry = DeviceRegistry(os.environ.get("SPOON2_DEVICE_DB", "/data/devices.sqlite"),
                                        self.shared_secret) if self.admin_key else None
-        self.admin_slots = asyncio.Semaphore(8)
         origin = os.environ.get("SPOON2_EXTENSION_ORIGIN")
         if origin and not EXTENSION_ORIGIN.fullmatch(origin):
             raise SystemExit("SPOON2_EXTENSION_ORIGIN must be a Chrome extension origin")
         self.allowed_origin = re.compile(re.escape(origin)) if origin else EXTENSION_ORIGIN
         self.peers = set()
         self.native_browsers = set()
-        self.socket_slots = asyncio.Semaphore(16)
-        self.native_slots = asyncio.Semaphore(8)
+        self.routes = {
+            ADMIN_PATH: (self.enrollment, asyncio.Semaphore(8)),
+            PREFIX + "/native/ws": (self.native_browser, asyncio.Semaphore(8)),
+            PREFIX + "/ws": (self.extension, asyncio.Semaphore(16)),
+            PREFIX + "/cdp/ws": (self.cdp, None),
+            PREFIX + "/manage": (self.manage, None),
+        }
 
     @staticmethod
     def reply(connection, status, **body):
@@ -135,11 +141,6 @@ class Bridge:
         response.headers["Content-Type"] = "application/json"
         response.headers["Cache-Control"] = "no-store"
         return response
-
-    def authorized(self, headers):
-        entries = headers.get_all("Authorization")
-        return len(entries) == 1 and hmac.compare_digest(
-            entries[0].encode(), ("Bearer " + self.operator_key).encode())
 
     def connected_devices(self):
         devices = [peer.device for peer in (*self.native_browsers, *self.peers)]
@@ -163,28 +164,23 @@ class Bridge:
             if request.headers.get_all("Origin"):
                 return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
             return None
-        if path == PREFIX + "/cdp/ws":
-            if request.headers.get_all("Origin") or not self.authorized(request.headers):
+        if path in (PREFIX + "/cdp/ws", PREFIX + "/manage"):
+            if request.headers.get_all("Origin") or not bearer_matches(request.headers, self.operator_key):
                 return self.reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
-            if len(self.native_browsers) != 1:
-                return self.reply(connection, HTTPStatus.SERVICE_UNAVAILABLE,
-                                  error="browser_unavailable")
+            if path.endswith("/cdp/ws") and len(self.native_browsers) != 1:
+                return self.reply(connection, HTTPStatus.SERVICE_UNAVAILABLE, error="browser_unavailable")
             return None
         if path == PREFIX + "/ws":
             origins = request.headers.get_all("Origin")
             if len(origins) != 1 or not self.allowed_origin.fullmatch(origins[0]):
                 return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
             return None
-        if path == PREFIX + "/manage":
-            if request.headers.get_all("Origin") or not self.authorized(request.headers):
-                return self.reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
-            return None
         if path == PREFIX + "/healthz":
             return self.reply(connection, HTTPStatus.OK, ok=True)
         metrics_prefix = PREFIX + "/api/metrics/"
         if path != PREFIX + "/api/sessions" and not path.startswith(metrics_prefix):
             return self.reply(connection, HTTPStatus.NOT_FOUND, error="not_found")
-        if not self.authorized(request.headers):
+        if not bearer_matches(request.headers, self.operator_key):
             return self.reply(connection, HTTPStatus.UNAUTHORIZED, error="unauthorized")
 
         if path == PREFIX + "/api/sessions":
@@ -214,69 +210,60 @@ class Bridge:
         return self.reply(connection, HTTPStatus.OK, sessionId=session, metrics=result.get("metrics", []))
 
     async def websocket(self, socket):
-        if socket.request.path == ADMIN_PATH:
-            if self.admin_slots.locked():
+        handler, slots = self.routes[socket.request.path]
+        try:
+            if slots is None:
+                await handler(socket)
+            elif slots.locked():
                 await socket.close(1013, "Server busy")
-                return
-            async with self.admin_slots:
-                await manage_device(socket, self.admin_key, self.registry)
-            return
-        if socket.request.path == PREFIX + "/native/ws":
-            await self.native_browser(socket)
-            return
-        if socket.request.path == PREFIX + "/cdp/ws":
-            await self.cdp(socket)
-            return
-        if socket.request.path == PREFIX + "/manage":
-            await self.manage(socket)
-            return
-        await self.extension(socket)
+            else:
+                async with slots:
+                    await handler(socket)
+        except ConnectionClosed:
+            pass
+        except (TimeoutError, ValueError):
+            await socket.close(1008, "Protocol error")
+
+    async def enrollment(self, socket):
+        await manage_device(socket, self.admin_key, self.registry)
+
+    async def authenticate(self, socket, enrolled=False):
+        nonce = secrets.token_hex(32)
+        await socket.send(json.dumps(dict(type="auth.challenge", version=1, nonce=nonce)))
+        response = await receive_message(socket, 7)
+        key = self.shared_secret
+        if enrolled and "device_id" in response:
+            key = self.registry.secret(response["device_id"]) if self.registry else None
+        proof = response.get("proof")
+        expected = hmac.digest((key or self.shared_secret).encode(),
+                               ("spoon2.v1:" + nonce).encode(), "sha256").hex()
+        if (key and response.get("type") == "auth.response" and isinstance(proof, str)
+                and PROOF.fullmatch(proof) and hmac.compare_digest(proof, expected)):
+            return response
+        await socket.send(json.dumps({"type": "auth.error"}))
+        await socket.close(1008, "Authentication failed")
+        return None
 
     async def native_browser(self, socket):
-        if self.native_slots.locked():
-            await socket.close(1013, "Server busy")
+        response = await self.authenticate(socket, enrolled=True)
+        if response is None:
             return
-        async with self.native_slots:
-            nonce = secrets.token_hex(32)
-            try:
-                await socket.send(json.dumps({
-                    "type": "auth.challenge", "version": 1, "nonce": nonce,
-                }))
-                async with asyncio.timeout(7):
-                    response = message(await socket.recv())
-                proof = response.get("proof")
-                identifier = response.get("device_id")
-                key = self.shared_secret if "device_id" not in response else (
-                    self.registry.secret(identifier) if self.registry else None)
-                expected = hmac.digest(
-                    (key or self.shared_secret).encode(),
-                    ("spoon2.v1:" + nonce).encode(),
-                    "sha256",
-                ).hex()
-                if not key or response.get("type") != "auth.response" or not isinstance(proof, str) \
-                        or not PROOF.fullmatch(proof) or not hmac.compare_digest(proof, expected):
-                    await socket.send(json.dumps({"type": "auth.error"}))
-                    await socket.close(1008, "Authentication failed")
-                    return
-                browser = NativeBrowser(socket)
-                if identifier:
-                    if any(peer.device.id == identifier for peer in self.native_browsers):
-                        await socket.close(1008, "Device already connected")
-                        return
-                    browser.device.id = identifier
-                    self.registry.seen(identifier, browser.device.last_seen)
-                self.native_browsers.add(browser)
-                await socket.send(json.dumps({"type": "auth.ok"}))
-                record_presence(browser.device, "device.connected")
-                await self.native_heartbeat(browser, identifier)
-            except ConnectionClosed:
-                pass
-            except (TimeoutError, ValueError):
-                await socket.close(1008, "Protocol error")
-            finally:
-                if "browser" in locals():
-                    self.native_browsers.discard(browser)
-                    record_presence(browser.device, "device.disconnected")
+        identifier = response.get("device_id")
+        browser = NativeBrowser(socket)
+        if identifier:
+            if any(peer.device.id == identifier for peer in self.native_browsers):
+                await socket.close(1008, "Device already connected")
+                return
+            browser.device.id = identifier
+            self.registry.seen(identifier, browser.device.last_seen)
+        self.native_browsers.add(browser)
+        record_presence(browser.device, "device.connected")
+        try:
+            await socket.send(json.dumps({"type": "auth.ok"}))
+            await self.native_heartbeat(browser, identifier)
+        finally:
+            self.native_browsers.remove(browser)
+            record_presence(browser.device, "device.disconnected")
 
     async def native_heartbeat(self, browser, identifier):
         socket = browser.socket
@@ -327,71 +314,42 @@ class Bridge:
                 await socket.close(1000, "CDP tunnel closed")
 
     async def manage(self, socket):
+        request = await receive_message(socket, 6)
+        group = request.get("group")
+        if request.get("type") != "tab.open" or set(request) != {"type", "group"} or \
+                not isinstance(group, str) or not group.strip() or len(group) > 40:
+            await socket.send(json.dumps({"error": {"code": "INVALID_GROUP"}}))
+            return
+        peers = [peer for peer in self.peers if peer.can_open_tabs]
+        if len(peers) != 1:
+            code = "TAB_ACTIONS_DISABLED" if not peers else "MULTIPLE_BROWSERS_ENABLED"
+            await socket.send(json.dumps({"error": {"code": code}}))
+            return
         try:
-            async with asyncio.timeout(6):
-                request = message(await socket.recv())
-            group = request.get("group")
-            if request.get("type") != "tab.open" or set(request) != {"type", "group"} or \
-                    not isinstance(group, str) or not group.strip() or len(group) > 40:
-                await socket.send(json.dumps({"error": {"code": "INVALID_GROUP"}}))
-                return
-            peers = [peer for peer in self.peers if peer.can_open_tabs]
-            if len(peers) != 1:
-                code = "TAB_ACTIONS_DISABLED" if not peers else "MULTIPLE_BROWSERS_ENABLED"
-                await socket.send(json.dumps({"error": {"code": code}}))
-                return
-            try:
-                reply = await peers[0].exchange(type="tab.open", group=group)
-            except (TimeoutError, ConnectionClosed):
-                reply = {"error": {"code": "BROWSER_UNAVAILABLE"}}
-            payload = {key: reply[key] for key in ("result", "error") if key in reply}
-            await socket.send(json.dumps(payload))
-        except ConnectionClosed:
-            pass
-        except (TimeoutError, ValueError):
-            await socket.close(1008, "Protocol error")
+            reply = await peers[0].exchange(type="tab.open", group=group)
+        except (TimeoutError, ConnectionClosed):
+            reply = {"error": {"code": "BROWSER_UNAVAILABLE"}}
+        payload = {key: reply[key] for key in ("result", "error") if key in reply}
+        await socket.send(json.dumps(payload))
 
     async def extension(self, socket):
-        if self.socket_slots.locked():
-            await socket.close(1013, "Server busy")
+        if await self.authenticate(socket) is None:
             return
-        async with self.socket_slots:
-            await self.handle_extension(socket)
-
-    async def handle_extension(self, socket):
         peer = Peer(socket)
-        nonce = secrets.token_hex(32)
+        self.peers.add(peer)
+        record_presence(peer.device, "device.connected")
         try:
-            await peer.send(type="auth.challenge", version=1, nonce=nonce)
-            async with asyncio.timeout(7):
-                response = message(await socket.recv())
-            proof = response.get("proof")
-            expected = hmac.digest(self.shared_secret.encode(), ("spoon2.v1:" + nonce).encode(), "sha256").hex()
-            if response.get("type") != "auth.response" or not isinstance(proof, str) \
-                    or not PROOF.fullmatch(proof) or not hmac.compare_digest(proof, expected):
-                await peer.send(type="auth.error")
-                await socket.close(1008, "Authentication failed")
-                return
-
-            self.peers.add(peer)
-            record_presence(peer.device, "device.connected")
             await peer.send(type="auth.ok")
             while True:
-                async with asyncio.timeout(55):
-                    data = message(await socket.recv())
+                data = await receive_message(socket, 55)
                 if data.get("type") == "ping":
                     peer.device.last_seen = timestamp()
                     await peer.send(type="pong")
                 else:
                     peer.receive(data)
-        except ConnectionClosed:
-            pass
-        except (TimeoutError, ValueError):
-            await socket.close(1008, "Protocol error")
         finally:
-            if peer in self.peers:
-                self.peers.remove(peer)
-                record_presence(peer.device, "device.disconnected")
+            self.peers.remove(peer)
+            record_presence(peer.device, "device.disconnected")
             peer.sessions.clear()
             for future in peer.pending.values():
                 if not future.done():

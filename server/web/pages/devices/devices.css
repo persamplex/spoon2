@@ -20,8 +20,6 @@
 #unlock .button-primary { margin-top: .2rem; }
 #status {
   grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: .9rem;
   overflow-wrap: anywhere;
   margin: .8rem 0 1.25rem;
 }
@@ -64,11 +62,9 @@
 #device-dialog h2 { margin: 0; font-size: 1.25rem; }
 #device-dialog form { display: grid; gap: .6rem; margin-top: 1rem; }
 #device-dialog dd { overflow-wrap: anywhere; margin: 0 0 .7rem; font-family: monospace; }
-.page-actions:has(button) { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
 
+:is(#status, .access-note) { color: var(--muted); font-size: .9rem; }
 .access-note {
-  color: var(--muted);
-  font-size: .9rem;
   background: var(--card);
   border: 1px solid var(--rim);
   border-radius: 12px;

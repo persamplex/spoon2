@@ -92,6 +92,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .page-header h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.08; letter-spacing: -.06em; }
 .page-description { margin: .65rem 0 0; color: var(--muted); max-width: 23ch; }
 .page-description:empty, .page-actions:empty { display: none; }
+.page-actions:has(button) { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
 .page-symbol { margin-bottom: .95rem; }
 .card-grid {
   display: grid;
@@ -107,7 +108,6 @@ button:disabled { opacity: .6; cursor: wait; }
   border-radius: 16px;
   background: linear-gradient(155deg, #ffffff0b, #ffffff03);
 }
-.device-heading { margin-bottom: .8rem; }
 .card-symbol {
   position: relative;
   display: inline-block;

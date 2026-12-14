@@ -3,20 +3,20 @@
 import argparse
 import asyncio
 import getpass
-import hashlib
 import hmac
 import ipaddress
 import json
 import os
+from functools import partial
 from pathlib import Path
 import shutil
 import subprocess
 import time
 from urllib.parse import urlparse
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import ProxyHandler, build_opener
 from websockets.asyncio.client import connect
 
-MAX_FRAME = 64 * 1024 * 1024
+connect_socket = partial(connect, proxy=None, max_size=64 * 1024 * 1024, max_queue=4, compression=None)
 HTTP = build_opener(ProxyHandler({}))
 
 
@@ -51,10 +51,9 @@ def browser_ws(cdp_url):
     if url.query or url.fragment:
         raise ValueError("CDP URL cannot have a query or fragment.")
     version_url = url._replace(path="/json/version", params="", query="", fragment="").geturl()
-    with HTTP.open(Request(version_url), timeout=5) as response:
+    with HTTP.open(version_url, timeout=5) as response:
         endpoint = json.load(response)["webSocketDebuggerUrl"]
-    ws = urlparse(endpoint)
-    local_url(endpoint, ("ws", "wss"))
+    ws = local_url(endpoint, ("ws", "wss"))
     if not ws.path.startswith("/devtools/browser/"):
         raise ValueError("Chrome did not return a browser-level CDP endpoint.")
     return endpoint
@@ -78,9 +77,7 @@ def secret(device_id):
 
 async def ensure_chrome(cdp_url, executable, profile, process):
     try:
-        await asyncio.to_thread(browser_ws, cdp_url)
-        print("Using Chrome already on the CDP port.", flush=True)
-        return process
+        return process, await asyncio.to_thread(browser_ws, cdp_url)
     except Exception:
         if process and process.poll() is None:
             raise RuntimeError("Chrome is running but its CDP endpoint is unavailable.")
@@ -97,8 +94,7 @@ async def ensure_chrome(cdp_url, executable, profile, process):
         if process.poll() is not None:
             raise RuntimeError(f"Chrome exited with code {process.returncode}.")
         try:
-            await asyncio.to_thread(browser_ws, cdp_url)
-            return process
+            return process, await asyncio.to_thread(browser_ws, cdp_url)
         except Exception:
             await asyncio.sleep(.25)
     process.terminate()
@@ -111,8 +107,7 @@ async def authenticate(socket, key, device_id):
     if challenge.get("type") != "auth.challenge" or challenge.get("version") != 1 \
             or not isinstance(nonce, str) or len(nonce) != 64:
         raise RuntimeError("Invalid Spoon2 authentication challenge.")
-    proof = hmac.new(key.encode("ascii"), ("spoon2.v1:" + nonce).encode(),
-                     hashlib.sha256).hexdigest()
+    proof = hmac.digest(key.encode("ascii"), ("spoon2.v1:" + nonce).encode(), "sha256").hex()
     response = {"type": "auth.response", "proof": proof}
     if device_id:
         response["device_id"] = device_id
@@ -127,21 +122,18 @@ async def relay(source, target):
         await target.send(message)
 
 
-async def tunnel(remote_url, cdp_url, key, device_id):
-    async with connect(browser_ws(cdp_url), proxy=None, max_size=MAX_FRAME,
-                       max_queue=4, compression=None) as browser:
-        async with connect(remote_url, proxy=None, max_size=MAX_FRAME,
-                           max_queue=4, compression=None) as server:
-            await authenticate(server, key, device_id)
-            print("Full CDP tunnel is ready.", flush=True)
-            print("Operator endpoint: " + remote_url.removesuffix("/native/ws") + "/cdp/ws",
-                  flush=True)
-            tasks = [asyncio.create_task(relay(browser, server)),
-                     asyncio.create_task(relay(server, browser))]
-            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in pending:
+async def tunnel(remote_url, browser_url, key, device_id):
+    async with connect_socket(browser_url) as browser, connect_socket(remote_url) as server:
+        await authenticate(server, key, device_id)
+        print("Full CDP tunnel is ready.", flush=True)
+        print("Operator endpoint: " + remote_url.removesuffix("/native/ws") + "/cdp/ws", flush=True)
+        tasks = [asyncio.create_task(relay(browser, server)), asyncio.create_task(relay(server, browser))]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
                 task.cancel()
-            await asyncio.gather(*done, *pending, return_exceptions=True)
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def main():
@@ -160,10 +152,8 @@ async def main():
     process, delay = None, 1
     while True:
         try:
-            process = await ensure_chrome(args.cdp_url, args.chrome, profile, process)
-            await tunnel(remote, args.cdp_url, key, args.device_id)
-        except asyncio.CancelledError:
-            raise
+            process, browser = await ensure_chrome(args.cdp_url, args.chrome, profile, process)
+            await tunnel(remote, browser, key, args.device_id)
         except Exception as error:
             print(f"Connection failed: {error}", flush=True)
         await asyncio.sleep(delay)

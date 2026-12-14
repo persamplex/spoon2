@@ -24,10 +24,14 @@ function mountDevices(root, lifetime) {
     status.textContent = trace ? message + " Trace " + trace : message;
   }
 
-  function reset(message = "", trace) {
+  function stopSession() {
     session?.controller.abort();
     session = undefined;
     clearTimeout(timer);
+  }
+
+  function reset(message = "", trace) {
+    stopSession();
     enrollment.close();
     enrollment.setAllowed(false);
     renderDevices([]);
@@ -39,6 +43,12 @@ function mountDevices(root, lifetime) {
     input.focus();
   }
 
+  function unavailable(message, trace, unlocking) {
+    if (unlocking) return reset(message, trace);
+    renderDevices([]);
+    showStatus(message, trace);
+  }
+
   async function refresh(current, unlocking = false) {
     clearTimeout(timer);
     const request = Symbol();
@@ -48,15 +58,9 @@ function mountDevices(root, lifetime) {
       const result = await fetchDevices(current.key, current.controller.signal);
       if (!active()) return;
       if (result.locked) {
-        reset(unlocking ? "The panel key was rejected." : "Panel access expired.", result.trace);
-        return;
+        return reset(unlocking ? "The panel key was rejected." : "Panel access expired.", result.trace);
       }
-      if (result.error) {
-        if (unlocking) return reset(result.error, result.trace);
-        showStatus(result.error, result.trace);
-        renderDevices([]);
-        return;
-      }
+      if (result.error) return unavailable(result.error, result.trace, unlocking);
       current.canManage = result.can_manage;
       enrollment.setAllowed(current.canManage);
       renderDevices(result.devices, current.canManage);
@@ -68,10 +72,10 @@ function mountDevices(root, lifetime) {
       showStatus(count ? count + (count === 1 ? " device online" : " devices online") :
         "No devices connected.");
     } catch {
-      if (!active()) return;
-      if (unlocking) return reset("Could not reach Spoon2.");
-      renderDevices([]);
-      showStatus("Connection interrupted. Retrying…");
+      if (active()) {
+        const message = unlocking ? "Could not reach Spoon2." : "Connection interrupted. Retrying…";
+        unavailable(message, null, unlocking);
+      }
     } finally {
       if (active()) timer = setTimeout(() => refresh(current), REFRESH_MS);
     }
@@ -88,11 +92,7 @@ function mountDevices(root, lifetime) {
   }, { signal: lifetime });
   lock.addEventListener("click", () => reset(), { signal: lifetime });
   window.addEventListener("pagehide", () => reset(), { signal: lifetime });
-  lifetime.addEventListener("abort", () => {
-    session?.controller.abort();
-    session = undefined;
-    clearTimeout(timer);
-  }, { once: true });
+  lifetime.addEventListener("abort", stopSession, { once: true });
 }
 
 export const devicesPage = createPage({
