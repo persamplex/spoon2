@@ -1,22 +1,28 @@
-<section class="panel" aria-labelledby="devices-heading">
+<section class="panel devices-panel" aria-labelledby="devices-heading">
   <header class="page-header">
-    <h1 id="devices-heading">Devices</h1>
-    <button id="lock" type="button" hidden>Lock</button>
+    <div>
+      <span class="device-symbol panel-symbol" aria-hidden="true"></span>
+      <h1 id="devices-heading">Devices</h1>
+      <p class="unlock-intro">Enter your panel key to view connected devices.</p>
+    </div>
+    <button id="lock" type="button" hidden>Lock panel</button>
   </header>
   <form id="unlock">
     <label for="key">Panel key</label>
-    <div class="form-controls">
-      <input id="key" type="password" required autocomplete="off" spellcheck="false">
-      <button type="submit">Unlock</button>
-    </div>
+    <input id="key" type="password" required autocomplete="off" spellcheck="false">
+    <button type="submit">Unlock <span aria-hidden="true">→</span></button>
   </form>
   <p id="status" role="status"></p>
   <ul id="devices" class="device-grid" aria-label="Connected devices"></ul>
 </section>
 <template id="device-template">
   <li class="device">
-    <div class="device-heading"><strong></strong><span class="online">Online</span></div>
-    <p class="device-id"></p>
+    <div class="device-heading">
+      <span class="device-symbol" aria-hidden="true"></span>
+      <span class="online">Online</span>
+    </div>
+    <strong></strong>
     <time></time>
+    <p class="device-id"></p>
   </li>
 </template>
