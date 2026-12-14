@@ -157,8 +157,16 @@ class Connections:
             await socket.send(json.dumps({"type": "auth.ok"}))
             await self.native_heartbeat(browser, identifier)
         finally:
-            self.native_browsers.remove(browser)
+            self.native_browsers.discard(browser)
             record_presence(browser.device, "device.disconnected")
+
+    async def delete_device(self, identifier):
+        if not self.registry.delete(identifier):
+            raise ValueError("unknown_device")
+        browser = next((peer for peer in self.native_browsers if peer.device.id == identifier), None)
+        if browser:
+            self.native_browsers.discard(browser)
+            await browser.socket.close(1008, "Device registration deleted")
 
     async def native_heartbeat(self, browser, identifier):
         socket = browser.socket

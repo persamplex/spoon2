@@ -12,14 +12,13 @@ export function createDeviceList(list, template) {
       const badge = card.querySelector("[data-presence]");
       badge.textContent = device.online ? "Online" : "Offline";
       badge.classList.toggle("online", device.online);
-      card.querySelector(".device-id").textContent = device.id;
       const time = card.querySelector("time");
       time.dateTime = device.last_seen ?? "";
       time.textContent = device.last_seen
         ? "Last heartbeat · " + dateFormat.format(new Date(device.last_seen)) : "No heartbeat yet";
-      const reveal = card.querySelector("[data-reveal]");
-      reveal.dataset.reveal = device.id;
-      reveal.hidden = !device.registered;
+      const actions = card.querySelector(".device-actions");
+      actions.dataset.deviceId = device.id;
+      actions.hidden = !device.registered;
     },
   });
 }

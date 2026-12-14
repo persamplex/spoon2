@@ -15,8 +15,10 @@
     </div>
     <strong></strong>
     <time></time>
-    <p class="device-id"></p>
-    <button type="button" data-reveal hidden>Show connection key</button>
+    <div class="button-group device-actions" hidden>
+      <button type="button" data-device-action="reveal">Show connection key</button>
+      <button type="button" class="button-danger" data-device-action="delete">Delete</button>
+    </div>
   </li>
 </template>
 
@@ -30,6 +32,10 @@
     <input id="device-name" name="deviceName" maxlength="64" required>
     <button type="submit" class="button-primary">Add device</button>
   </form>
+  <section data-delete-confirmation hidden>
+    <p>Delete <strong data-delete-name></strong>? Its connection key will stop working.</p>
+    <button type="button" class="button-danger" data-confirm-delete>Delete device</button>
+  </section>
   <p role="status"></p>
   <dl hidden>
     <dt>Connection key</dt><dd data-connection-key></dd>

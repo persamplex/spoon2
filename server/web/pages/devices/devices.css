@@ -27,9 +27,8 @@
 #status:empty { display: none; }
 .device strong, .device time { display: block; }
 .device strong { font-size: 1rem; }
-.device-id, .device time { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
+.device time { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
 .device time { margin-top: .15rem; }
-.device-id { border-top: 1px solid var(--rim); margin: .8rem 0 0; padding-top: .6rem; font-family: ui-monospace, monospace; }
 .presence {
   display: inline-flex;
   align-items: center;
@@ -49,7 +48,7 @@
 }
 
 .presence.online { color: #aaf1cc; background: #63d39a15; border-color: #63d39a33; }
-[data-reveal] { margin-top: .75rem; }
+.device-actions { margin-top: .9rem; }
 #device-dialog {
   width: min(29rem, calc(100% - 2rem));
   background: var(--surface);

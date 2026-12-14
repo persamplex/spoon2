@@ -37,7 +37,7 @@ class Router:
         }
 
     async def enrollment(self, socket):
-        await manage_device(socket, self.connections.registry)
+        await manage_device(socket, self.connections.registry, self.connections.delete_device)
 
     def panel_session(self, connection, headers):
         action = headers.get_all("X-Spoon2-Session")

@@ -39,6 +39,12 @@ class DeviceRegistry:
             context = ("spoon2.device.v1:" + identifier).encode()
             return hmac.digest(self.master_key, context, "sha256").hex()
 
+    def delete(self, identifier):
+        if not isinstance(identifier, str) or len(identifier) != 32:
+            return False
+        with closing(self.connect()) as db, db:
+            return db.execute("DELETE FROM devices WHERE id = ?", (identifier,)).rowcount == 1
+
     def seen(self, identifier, timestamp):
         with closing(self.connect()) as db, db:
             db.execute("UPDATE devices SET last_seen = ? WHERE id = ?", (timestamp, identifier))

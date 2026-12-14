@@ -1,4 +1,4 @@
-"""One authenticated enrollment or key reveal per WebSocket."""
+"""One authenticated device management action per WebSocket."""
 
 import asyncio
 import json
@@ -10,7 +10,7 @@ from trace_log import trace, trace_id
 ADMIN_PATH = "/spoon2/devices/ws"
 
 
-async def manage_device(socket, registry):
+async def manage_device(socket, registry, delete_device):
     identifier = trace_id()
     event = "device.admin"
     outcome = "invalid_request"
@@ -23,17 +23,19 @@ async def manage_device(socket, registry):
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if action == "add":
-            device_id = registry.add(data.get("name"))
-        elif action == "reveal":
-            device_id = data.get("id")
-        else:
+        if action not in ("add", "reveal", "delete"):
             raise ValueError("invalid_request")
         event = "device." + action
-        secret = registry.secret(device_id)
-        if secret is None:
-            raise ValueError("unknown_device")
-        await socket.send(json.dumps({"id": device_id, "secret": secret}))
+        device_id = registry.add(data.get("name")) if action == "add" else data.get("id")
+        if action == "delete":
+            await delete_device(device_id)
+            response = {"id": device_id, "deleted": True}
+        else:
+            secret = registry.secret(device_id)
+            if secret is None:
+                raise ValueError("unknown_device")
+            response = {"id": device_id, "secret": secret}
+        await socket.send(json.dumps(response))
         outcome = "ok"
     except (TimeoutError, ConnectionClosed):
         outcome = "disconnected"

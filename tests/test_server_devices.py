@@ -97,7 +97,7 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.login()
         self.assertEqual(await self.list_devices(), await self.list_devices())
         with self.assertRaises(InvalidStatus) as unauthenticated:
-            await self.manage("add", cookie="invalid=1", name="Denied")
+            await self.manage("delete", cookie="invalid=1", id="a" * 32)
         self.assertEqual(unauthenticated.exception.response.status_code, 401)
         with self.assertRaises(InvalidStatus) as foreign:
             await self.manage("add", origin="https://elsewhere.test", name="Denied")
@@ -172,3 +172,23 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await response, {"sessionId": session, "metrics": [{"name": "Nodes", "value": 2}]})
             finally:
                 await asyncio.gather(response, return_exceptions=True)
+
+    async def test_delete_disconnects_device_and_revokes_its_key(self):
+        await self.login()
+        device = await self.manage("add", name="Temporary PC")
+        other = await self.manage("add", name="Other PC")
+        endpoint = f"ws://{self.address}/native/ws"
+        async with connect(endpoint) as socket:
+            self.assertEqual(await self.authenticate(socket, device["secret"], device_id=device["id"]),
+                             {"type": "auth.ok"})
+            self.assertEqual(await self.manage("delete", id=device["id"]),
+                             {"id": device["id"], "deleted": True})
+            await asyncio.wait_for(socket.wait_closed(), 2)
+            self.assertEqual(socket.close_code, 1008)
+        row, = (await self.list_devices())["devices"]
+        self.assertEqual(row["id"], other["id"])
+        self.assertEqual(await self.manage("reveal", id=device["id"]), {"error": "unknown_device"})
+        self.assertEqual(await self.manage("delete", id=device["id"]), {"error": "unknown_device"})
+        async with connect(endpoint) as socket:
+            self.assertEqual(await self.authenticate(socket, device["secret"], device_id=device["id"]),
+                             {"type": "auth.error"})
