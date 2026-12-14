@@ -1,40 +1,65 @@
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const ease = "cubic-bezier(.22,.7,.25,1)";
+
+function play(element, frames, duration, animations) {
+  const animation = element.animate(frames, { duration, easing: ease, fill: "both" });
+  animations.push(animation);
+  return animation.finished.catch(() => {});
+}
+
+function box(element) {
+  const rect = element?.getBoundingClientRect();
+  return rect?.width && rect.height ? rect : null;
+}
+
+function fromBox(from, to) {
+  const x = from.left - to.left;
+  const y = from.top - to.top;
+  return `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})`;
+}
 
 export function createViewTransition(lifetime) {
   let active;
-  let revision = 0;
-  const html = document.documentElement;
 
   function cancel() {
-    revision++;
-    active?.skipTransition();
+    const animations = active;
     active = undefined;
-    html.classList.remove("spoon-view-motion");
+    animations?.forEach(animation => animation.cancel());
   }
 
-  async function run(update, fallback) {
+  async function run(update, { outgoing, header, source, destination, incoming }) {
     cancel();
     if (lifetime.aborted) return;
-    if (reduceMotion.matches || document.hidden || !document.startViewTransition) {
+    if (reduceMotion.matches || document.hidden || !outgoing.animate) {
       update();
-      if (!reduceMotion.matches && !document.hidden) {
-        fallback.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1 }],
-          { duration: 170, easing: "ease-out" });
-      }
       return;
     }
 
-    const current = revision;
-    html.classList.add("spoon-view-motion");
-    const transition = document.startViewTransition(() => {
-      if (current === revision && !lifetime.aborted) update();
-    });
-    active = transition;
-    void transition.ready.catch(() => {});
+    const animations = [];
+    active = animations;
+    const from = box(source);
     try {
-      await transition.finished;
+      await Promise.all([outgoing, header].map(element => play(element, [
+        { opacity: 1 }, { opacity: 0.12, transform: "translateY(-5px)" },
+      ], 165, animations)));
+      if (active !== animations) return;
+
+      update();
+      animations.splice(0).forEach(animation => animation.cancel());
+      const target = destination();
+      const to = box(target);
+      const reveal = incoming();
+      const entering = [
+        play(header, [{ opacity: 0, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }], 280, animations),
+        play(reveal, [{ opacity: 0.18 }, { opacity: 1 }], 310, animations),
+      ];
+      if (from && to) entering.push(play(target, [
+        { transformOrigin: "0 0", transform: fromBox(from, to) },
+        { transformOrigin: "0 0", transform: "none" },
+      ], 360, animations));
+      await Promise.all(entering);
     } finally {
-      if (active === transition) cancel();
+      if (active === animations) cancel();
     }
   }
 

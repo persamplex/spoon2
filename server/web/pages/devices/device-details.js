@@ -8,6 +8,7 @@ export function mountDeviceDetails(root, lifetime, setListActions) {
   const registeredTools = tools.querySelector("[data-registered-tools]");
   const back = root.querySelector("#device-back");
   const heading = root.querySelector("#page-title");
+  const header = heading.closest(".page-header");
   const status = root.querySelector("#status");
   const kind = detail.querySelector("[data-device-kind]");
   const renderCards = createDeviceList(list, root.querySelector("#device-template"));
@@ -52,17 +53,21 @@ export function mountDeviceDetails(root, lifetime, setListActions) {
     const run = Symbol();
     navigation = run;
     const previous = selected;
-    const card = cardFor(id ?? previous);
-    card?.classList.add("device-morph");
+    const sourceCard = cardFor(id)?.querySelector(".device-open");
     try {
       await motion.run(() => {
         selected = id && lookup(id) ? id : undefined;
         paint();
         const focus = selected ? back : cardFor(previous)?.querySelector("button") ?? heading;
         focus.focus({ preventScroll: true });
-      }, root);
+      }, {
+        outgoing: previous ? detail : list,
+        header,
+        source: previous ? detail : sourceCard,
+        destination: () => selected ? detail : cardFor(previous)?.querySelector(".device-open"),
+        incoming: () => selected ? detail : list,
+      });
     } finally {
-      card?.classList.remove("device-morph");
       if (navigation === run) navigation = undefined;
     }
   }

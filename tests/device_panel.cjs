@@ -31,9 +31,14 @@ async function inspect(browser, width, reducedMotion) {
   const errors = [];
   page.on("pageerror",error=>errors.push(error.message));
   await page.addInitScript(() => {
-    window.spoonTransitionCount = 0;
-    const start = document.startViewTransition.bind(document);
-    document.startViewTransition = (...args) => { window.spoonTransitionCount++; return start(...args); };
+    window.spoonFrames = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(frames, options) {
+      if (this.matches("#devices, #device-detail, .device-open")) {
+        window.spoonFrames.push({ id: this.id || "device-open", frames, duration: options.duration });
+      }
+      return animate.call(this, frames, options);
+    };
   });
   await page.goto("http://127.0.0.1:"+server.address().port+"/spoon2/panel/");
   await page.getByRole("heading",{name:"Devices",exact:true}).waitFor();
@@ -41,6 +46,12 @@ async function inspect(browser, width, reducedMotion) {
   await first.waitFor();
   assert.equal(await page.getByRole("button",{name:"Delete",exact:true}).isVisible(),false);
   await first.press("Enter");
+  if (reducedMotion !== "reduce") {
+    await page.waitForFunction(() => {
+      const opacity = Number(getComputedStyle(document.querySelector("#devices")).opacity);
+      return opacity > 0.1 && opacity < 0.9;
+    });
+  }
   await page.getByRole("heading",{name:"laptop",exact:true}).waitFor();
   assert.equal(await page.locator("#devices").isVisible(),false);
   assert.equal(await page.locator(".device-boxes li").count(),12);
@@ -48,15 +59,30 @@ async function inspect(browser, width, reducedMotion) {
     assert.equal(await page.getByRole("button",{name:new RegExp(name),exact:false}).first().isVisible(),true);
   }
   assert.equal(await page.locator("#lock").isVisible(),false);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  const gap = await page.evaluate(() => {
+    const header = document.querySelector(".page-header").getBoundingClientRect();
+    const detail = document.querySelector("#device-detail").getBoundingClientRect();
+    return detail.top - header.bottom;
+  });
+  assert.ok(gap >= 18, "The detail card has visible separation from its header.");
   await page.getByRole("button",{name:"Delete",exact:true}).click();
   await page.getByRole("dialog",{name:"Delete device"}).waitFor();
   await page.getByRole("button",{name:"Cancel",exact:true}).click();
   await page.getByRole("button",{name:"Back"}).click();
   await page.getByRole("heading",{name:"Devices",exact:true}).waitFor();
-  await page.waitForFunction(()=>!document.documentElement.classList.contains("spoon-view-motion"));
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   assert.equal(await first.evaluate(el=>el===document.activeElement),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
-  assert.equal(await page.evaluate(()=>window.spoonTransitionCount),reducedMotion==="reduce"?0:2);
+  const frames = await page.evaluate(() => window.spoonFrames);
+  if (reducedMotion === "reduce") {
+    assert.equal(frames.length, 0);
+  } else {
+    assert.ok(frames.some(a => a.id === "devices" && a.frames[1].opacity < 0.2));
+    assert.ok(frames.some(a => a.id === "device-detail" && a.duration >= 300
+      && a.frames[0].transform?.includes("scale(")));
+    assert.ok(frames.some(a => a.id === "device-open" && a.frames[0].transform?.includes("scale(")));
+  }
   assert.deepEqual(errors,[]);
   await page.close();
 }
