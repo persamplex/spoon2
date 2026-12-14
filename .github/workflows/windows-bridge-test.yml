@@ -1,0 +1,21 @@
+name: Windows bridge
+on:
+  push:
+    paths: ['bridge/**', 'tests/test_windows_connection.py', '.github/workflows/windows-bridge-test.yml']
+  pull_request:
+    paths: ['bridge/**', 'tests/test_windows_connection.py', '.github/workflows/windows-bridge-test.yml']
+
+jobs:
+  windows-bridge:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check connection keys and Windows DPAPI
+        run: python -m unittest discover -s tests -p test_windows_connection.py -v
+      - name: Start the CMD launcher
+        shell: cmd
+        run: call bridge\windows\Start-Spoon2.cmd --help

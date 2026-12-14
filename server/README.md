@@ -64,17 +64,12 @@ change. It respects the browser's reduced motion preference.
 
 ### Register Windows devices
 
-Use the panel password to add devices and reveal each device's own secret.
+Use the panel password to add a device and choose **Show connection key**.
+Paste that key into `Start-Spoon2.cmd` on first run. It includes the host, device
+ID and per-device secret, and the launcher saves it after a successful login.
 Registered entries and last-seen timestamps use the Compose `device-data`
 volume. Keep the server's shared secret stable because device keys are derived
 from it.
-
-Run the Windows bridge with the displayed ID and enter that device's secret
-when prompted. The existing bridge usage without an ID still works.
-
-```powershell
-py .\spoon2_bridge.py --server wss://YOUR_DOMAIN/spoon2/native/ws --device-id DEVICE_ID
-```
 
 The server checks Windows bridge presence with a WebSocket Ping every 15 seconds
 and waits up to 8 seconds for a Pong. Chrome extensions retain their existing

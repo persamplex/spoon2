@@ -1,41 +1,32 @@
-# Spoon2 full-CDP bridge for Windows
+# Spoon2 Windows Bridge
 
-This local companion starts or connects to Chrome, then forwards the browser-level CDP WebSocket unchanged to Spoon2 over authenticated WSS. Commands, results, events, and flattened child-target sessions pass through without method filtering.
+Requires Windows, Chrome and Python 3.10+ with the `py` launcher.
 
-## Requirements
+## Start from CMD
 
-- Windows with Google Chrome installed.
-- Python 3.10 or newer.
-- Network access to the Spoon2 WSS endpoint.
+From this directory, run:
 
-The bridge launches Chrome with a dedicated data directory and a loopback-only debugging port. If a CDP server is already responding at the configured local URL, the bridge reuses that Chrome instead. Never expose port 9222 to the network.
-
-## Install
-
-From PowerShell in this directory:
-
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-py -m pip install -r ..\requirements.txt
+```cmd
+Start-Spoon2.cmd
 ```
 
-## Run
+Sign in to the Spoon2 panel, add or select a device, then use **Show connection
+key** to copy its key. Paste it when the launcher prompts. It includes the
+server address, device ID and device secret. The launcher installs its Python
+dependency on first run. A successful connection saves the encrypted profile
+under `%LOCALAPPDATA%\Spoon2\connection.dpapi` for the same Windows account.
+Later runs use it automatically. Stop the bridge with Ctrl+C.
 
-Replace the host with the domain that serves Spoon2:
+Use `Start-Spoon2.cmd --setup` to replace the saved connection. The old profile
+is replaced after the new connection authenticates.
 
-```powershell
-py .\spoon2_bridge.py --server wss://YOUR_DOMAIN/spoon2/native/ws
-```
+The explicit Python command with `--server` and optional `--device-id` still
+works for installations that configure the bridge manually.
 
-The bridge asks for the shared secret used by the Spoon2 server. Do not put that secret in a command-line argument. It launches Chrome on `127.0.0.1:9222` and uses `%LOCALAPPDATA%\Spoon2\ChromeProfile` by default. You can override the browser path, profile, or CDP URL with `--chrome`, `--profile`, or `--cdp-url`.
+## Chrome
 
-After the bridge reports that the tunnel is ready, a CDP client connects to:
-
-```text
-wss://YOUR_DOMAIN/spoon2/cdp/ws
-```
-
-The client must send `Authorization: Bearer <SPOON2_OPERATOR_KEY>` in its WebSocket handshake. Only one operator CDP client can control the connected browser at a time. Stop the bridge with Ctrl+C.
-
-Chrome 136 and newer require `--user-data-dir` to point to a non-default directory when remote debugging is enabled. This profile has separate cookies, site logins, and extensions; sign in and install needed extensions there.
+The bridge uses Chrome already listening on `127.0.0.1:9222`, or starts Chrome
+with the dedicated `%LOCALAPPDATA%\Spoon2\ChromeProfile` profile. The launcher
+accepts `--chrome`, `--profile`, and `--cdp-url` overrides. Keep the debugging
+port local. The normal Chrome profile and the dedicated profile have separate
+sign-ins and site data.

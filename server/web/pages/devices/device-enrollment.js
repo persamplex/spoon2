@@ -5,6 +5,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
   const dialog = root.querySelector("#device-dialog");
   const form = dialog.querySelector("form");
   const output = dialog.querySelector("dl");
+  const key = output.querySelector("[data-connection-key]");
   const status = dialog.querySelector("[role=status]");
   const listeners = { signal: lifetime };
   let pending;
@@ -13,7 +14,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
     pending?.abort();
     pending = undefined;
     form.reset();
-    output.querySelectorAll("dd").forEach(value => { value.textContent = ""; });
+    key.textContent = "";
     status.textContent = "";
   }
 
@@ -45,8 +46,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
       form.hidden = true;
       status.textContent = "";
       output.hidden = false;
-      output.querySelector("[data-device-id]").textContent = result.id;
-      output.querySelector("[data-device-secret]").textContent = result.secret;
+      key.textContent = `SP2:${location.host}:${result.id}:${result.secret}`;
       if (fields.action === "add") refresh(session);
     } catch {
       if (!controller.signal.aborted && getSession() === session) status.textContent = "Device management unavailable.";
@@ -61,6 +61,14 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
     if (!button || !getSession()) return;
     show(false);
     void send({ action: "reveal", id: button.dataset.reveal });
+  }, listeners);
+  output.querySelector("[data-copy-key]").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(key.textContent);
+      if (dialog.open) status.textContent = "Connection key copied.";
+    } catch {
+      if (dialog.open) status.textContent = "Select the connection key and copy it manually.";
+    }
   }, listeners);
   form.addEventListener("submit", event => {
     event.preventDefault();

@@ -16,6 +16,10 @@ from urllib.parse import urlparse
 from urllib.request import ProxyHandler, build_opener
 from websockets.asyncio.client import connect
 
+from connection_settings import (
+    WINDOWS_DATA, Connection, load_connection, parse_connection_key, save_connection, server_url,
+)
+
 connect_socket = partial(connect, proxy=None, max_size=64 * 1024 * 1024, max_queue=4, compression=None)
 HTTP = build_opener(ProxyHandler({}))
 
@@ -59,14 +63,6 @@ def browser_ws(cdp_url):
     return endpoint
 
 
-def server_url(value):
-    url = urlparse(value)
-    if url.scheme != "wss" or not url.hostname or url.username or url.password \
-            or url.query or url.fragment or url.path.rstrip("/") != "/spoon2/native/ws":
-        raise ValueError("Use wss://HOST/spoon2/native/ws.")
-    return url._replace(path="/spoon2/native/ws").geturl()
-
-
 def secret(device_id):
     variable = "SPOON2_DEVICE_SECRET" if device_id else "SPOON2_SECRET"
     value = os.getenv(variable) or getpass.getpass("Spoon2 device secret: " if device_id else "Spoon2 shared secret: ")
@@ -101,6 +97,10 @@ async def ensure_chrome(cdp_url, executable, profile, process):
     raise TimeoutError("Chrome did not open its CDP port.")
 
 
+class AuthenticationRejected(Exception):
+    pass
+
+
 async def authenticate(socket, key, device_id):
     challenge = json.loads(await asyncio.wait_for(socket.recv(), 10))
     nonce = challenge.get("nonce")
@@ -114,7 +114,7 @@ async def authenticate(socket, key, device_id):
     await socket.send(json.dumps(response))
     reply = json.loads(await asyncio.wait_for(socket.recv(), 10))
     if reply.get("type") != "auth.ok":
-        raise RuntimeError("Spoon2 rejected the shared secret.")
+        raise AuthenticationRejected("Spoon2 rejected the connection key.")
 
 
 async def relay(source, target):
@@ -122,11 +122,11 @@ async def relay(source, target):
         await target.send(message)
 
 
-async def tunnel(remote_url, browser_url, key, device_id):
-    async with connect_socket(browser_url) as browser, connect_socket(remote_url) as server:
-        await authenticate(server, key, device_id)
+async def tunnel(browser_url, connection, on_ready):
+    async with connect_socket(browser_url) as browser, connect_socket(connection.server) as server:
+        await authenticate(server, connection.secret, connection.device_id)
+        on_ready()
         print("Full CDP tunnel is ready.", flush=True)
-        print("Operator endpoint: " + remote_url.removesuffix("/native/ws") + "/cdp/ws", flush=True)
         tasks = [asyncio.create_task(relay(browser, server)), asyncio.create_task(relay(server, browser))]
         try:
             await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -138,22 +138,50 @@ async def tunnel(remote_url, browser_url, key, device_id):
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server", required=True, help="WSS URL ending in /spoon2/native/ws")
+    parser.add_argument("--server", help="WSS URL ending in /spoon2/native/ws")
     parser.add_argument("--cdp-url", default="http://127.0.0.1:9222")
     parser.add_argument("--chrome", help="Path to chrome.exe; auto-detected by default")
     parser.add_argument("--profile", help="Chrome profile directory")
     parser.add_argument("--device-id", help="Device ID shown in the Spoon2 panel")
+    parser.add_argument("--setup", action="store_true", help="Replace the saved connection")
     args = parser.parse_args()
-    remote = server_url(args.server)
+    if args.device_id and not args.server:
+        parser.error("--device-id requires --server.")
+    if args.setup and args.server:
+        parser.error("--setup uses the connection key from the panel.")
+
+    remember = False
+    if args.server:
+        connection = Connection(server_url(args.server), args.device_id, secret(args.device_id))
+    else:
+        connection = None if args.setup else load_connection()
+        if connection is None:
+            connection = parse_connection_key(getpass.getpass("Paste Connection key from Spoon2: "))
+            remember = True
+
+    def remember_on_connect():
+        nonlocal remember
+        if not remember:
+            return
+        try:
+            save_connection(connection)
+        except (OSError, RuntimeError) as error:
+            print(f"Connected, but settings could not be saved: {error}", flush=True)
+        else:
+            print("Connection saved for next time.", flush=True)
+        remember = False
+
     local_url(args.cdp_url, ("http", "https"))
-    profile = Path(args.profile).expanduser() if args.profile else \
-        Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local")) / "Spoon2/ChromeProfile"
-    key = secret(args.device_id)
+    profile = Path(args.profile).expanduser() if args.profile else WINDOWS_DATA / "ChromeProfile"
     process, delay = None, 1
     while True:
         try:
             process, browser = await ensure_chrome(args.cdp_url, args.chrome, profile, process)
-            await tunnel(remote, browser, key, args.device_id)
+            await tunnel(browser, connection, remember_on_connect)
+        except AuthenticationRejected as error:
+            if not args.server:
+                raise SystemExit(f"{error} Run Start-Spoon2.cmd --setup.") from None
+            raise SystemExit(str(error)) from None
         except Exception as error:
             print(f"Connection failed: {error}", flush=True)
         await asyncio.sleep(delay)
@@ -163,5 +191,7 @@ async def main():
 if __name__ == "__main__":
     try:
         asyncio.run(main())
+    except (OSError, RuntimeError, ValueError) as error:
+        raise SystemExit(str(error)) from None
     except KeyboardInterrupt:
         print("\nSpoon2 bridge stopped.", flush=True)
