@@ -66,6 +66,69 @@ async function inspectBrowserActions(browser) {
   await page.close();
 }
 
+async function inspectChatVariants(browser) {
+  const script = fs.readFileSync(path.resolve(__dirname, "../server/chat_learning.js"), "utf8");
+  const url = "https://example.test/variants";
+  for (const variant of ["nested", "stream", "generic", "ambiguous"]) {
+    const page = await browser.newPage();
+    await page.route(url, route => route.fulfill({contentType:"text/html", body:
+      '<aside><textarea></textarea><button>Send</button></aside>' +
+      '<main role="log"><article><div data-role="assistant">Old</div></article></main>' +
+      '<footer><div contenteditable="true" class="ProseMirror"></div>' +
+      '<button aria-label="Upload">+</button><button class="launch"><span>↑</span></button></footer>'
+    }));
+    await page.goto(url);
+    await page.evaluate(variant => {
+      const log = document.querySelector("main");
+      const button = document.querySelector(".launch");
+      if (variant === "stream") button.title = "ارسال";
+      function submit() {
+        log.insertAdjacentHTML("beforeend", '<article data-role="user"><div class="markdown">Prompt</div></article>');
+        if (variant === "nested" || variant === "ambiguous") {
+          log.insertAdjacentHTML("beforeend", '<article><div data-role="assistant">New</div></article>');
+          if (variant === "ambiguous") log.insertAdjacentHTML("beforeend", '<article><div data-role="assistant">Other</div></article>');
+          return;
+        }
+        button.hidden = true;
+        setTimeout(() => { button.hidden = false; }, 1100);
+        const turn = document.createElement("article");
+        turn.className = variant === "stream" ? "ds-markdown" : "message";
+        turn.textContent = "N";
+        log.append(turn);
+        setTimeout(() => { turn.textContent = "New"; }, 120);
+      }
+      button.onclick = submit;
+      document.querySelector("footer div").onkeydown = event => {
+        if (event.key === "Enter") { event.preventDefault(); submit(); }
+      };
+    }, variant);
+    await page.evaluate(`void (globalThis.lesson = (${script})(${JSON.stringify({url,key:"stopLearning"})}))`);
+    await page.locator("footer div").pressSequentially("Prompt");
+    if (variant === "stream") await page.locator("footer div").press("Enter");
+    else await page.locator(".launch span").click();
+    if (variant === "ambiguous") {
+      await page.waitForTimeout(1000);
+      assert.equal(await page.evaluate(() => typeof globalThis.stopLearning), "function");
+      await page.evaluate(() => globalThis.stopLearning());
+    } else {
+      await page.waitForFunction(() => !globalThis.stopLearning, null, {timeout:5000});
+      const {selectors} = await page.evaluate(() => globalThis.lesson);
+      assert.ok(await page.locator(selectors["send-button"]).isVisible());
+      assert.equal(await page.locator(selectors["send-button"]).getAttribute("class"), "launch");
+      assert.equal(await page.locator(selectors["input-box"]).getAttribute("class"), "ProseMirror");
+      assert.equal(await page.locator(selectors["answer-box"]).textContent(), "New");
+      await page.evaluate(() => {
+        const log = document.querySelector("main");
+        const next = log.lastElementChild.cloneNode(true);
+        (next.firstElementChild || next).textContent = "Next";
+        log.append(next);
+      });
+      assert.equal(await page.locator(selectors["answer-box"]).textContent(), "Next");
+    }
+    await page.close();
+  }
+}
+
 async function inspectChatLearning(browser) {
   const script = execFileSync("python", ["-c", "from site_action_learning import LEARN; print(LEARN)"], {
     cwd: path.resolve(__dirname, "../server"), encoding: "utf8",
@@ -351,6 +414,7 @@ async function inspectPanelTransition(browser, width) {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
     await inspectBrowserActions(browser);
     await inspectChatLearning(browser);
+    await inspectChatVariants(browser);
     await inspect(browser,1250,"no-preference");
     await inspect(browser,390,"reduce");
     await inspectPanelTransition(browser, 1250);

@@ -136,22 +136,26 @@ export function mountSiteActions(root, lifetime, request) {
     try {
       const result = await request("site-flow-learn", current.url, {}, 67000, operation.signal, onProgress);
       if (view !== current || operation.signal.aborted) return;
-      let found = 0;
+      clearProofs();
+      const missing = [];
       for (const field of fields) {
         const selector = result.selectors[field.kind];
         const proof = result.proofs[field.kind];
-        if (!selector || !proof) continue;
+        if (!selector || !proof) {
+          field.status.textContent = "Not detected";
+          missing.push(field.kind.replace("-", " "));
+          continue;
+        }
         field.input.value = selector;
         if (result.saved) field.saved = selector;
         field.proof = proof;
         field.status.textContent = "Detected · Passed";
-        found++;
       }
       if (result.saved) {
         current.verified = result.verified;
         report("Selectors detected and saved. Ready for the final test.", "success");
       }
-      else if (found) report("Some elements were detected. Set and test the remaining selectors.", "warning");
+      else if (missing.length < fields.length) report(`Not detected: ${missing.join(", ")}. Retry or test these fields manually.`, "warning");
       else report("No elements detected. Try again and click the send button when replying.", "warning");
     } catch (error) {
       if (view === current && !operation.signal.aborted) report(ERRORS[error.message] ?? "Could not learn from this tab.", "error");

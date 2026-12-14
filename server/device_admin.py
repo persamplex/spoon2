@@ -18,7 +18,9 @@ async def learn_until_closed(socket, learner):
         done, _ = await asyncio.wait((task, closed), return_when=asyncio.FIRST_COMPLETED)
         if closed in done:
             return
-        await socket.send(json.dumps(task.result()))
+        result = task.result()
+        await socket.send(json.dumps(result))
+        return result
     finally:
         for pending in (task, closed):
             pending.cancel()
@@ -50,8 +52,12 @@ async def manage_device(socket, registry, delete_device, browsers=()):
             async def ready():
                 await socket.send(json.dumps({"progress": "auto_detect_ready"}))
 
-            await learn_until_closed(socket, learn_site_flow(registry, browsers, data, ready))
-            outcome = "ok"
+            result = await learn_until_closed(socket, learn_site_flow(registry, browsers, data, ready))
+            if result is None:
+                outcome = "cancelled"
+            else:
+                missing = [k for k in ("input-box", "send-button", "answer-box") if k not in result["selectors"]]
+                outcome = "missing_" + "_".join(missing) if missing else "ok"
             return
         if action in ("site-flow-get", "site-flow-verify"):
             event = action

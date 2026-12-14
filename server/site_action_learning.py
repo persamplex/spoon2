@@ -2,110 +2,13 @@
 import asyncio
 import json
 import secrets
+from pathlib import Path
 
 from websockets.exceptions import ConnectionClosed
 
 from site_browser_actions import KINDS, command, configured_tab, evaluate, validate_selector
 
-LEARN = r"""({url, key}) => new Promise(resolve => {
-  const page = () => location.origin;
-  const expected = new URL(url).origin;
-  if (page() !== expected) {
-    resolve({error: "wrong_tab"});
-    return;
-  }
-  const selectors = {};
-  const answers = [
-    '[data-message-author-role="assistant"]', '[data-role="assistant"]',
-    '[data-testid="assistant-answer"]', '[data-testid="assistant-message"]',
-    '.assistant-answer', '.assistant-message'
-  ];
-  const send = 'button[data-testid*="send" i], button[aria-label^="Send" i], ' +
-    'button[aria-label*="ارسال"], button[type="submit"], input[type="submit"], [role=button][aria-label^="Send" i]';
-  let input, submitted = false;
-  function selector(element, latest = false) {
-    const bases = [];
-    for (const name of latest ? ["data-message-author-role", "data-role", "data-testid"] : ["id", "data-testid", "name", "aria-label"]) {
-      const value = element.getAttribute(name);
-      if (value && value.length < 90) bases.push(`[${name}=${CSS.escape(value)}]`);
-    }
-    if (latest) bases.push(...answers.filter(base => element.matches(base)));
-    if (!latest && element.matches('textarea,[role=textbox],button[type=submit],input[type=submit]')) {
-      bases.push(element.localName, ...['[role="textbox"]', 'button[type="submit"]',
-        'input[type="submit"]'].filter(base => element.matches(base)));
-    }
-    for (const base of bases) {
-      // Latest-answer selectors must continue to point at the newest sibling.
-      const candidate = latest ? `${base}:nth-last-child(1 of ${base})` : base;
-      const matches = document.querySelectorAll(candidate);
-      if (matches.length === 1 && matches[0] === element) return candidate;
-    }
-  }
-
-  function onInput(event) {
-    if (!event.isTrusted || submitted || page() !== expected) return;
-    const field = event.target.closest('textarea,input[type=text],input[type=search],[contenteditable=true]');
-    if (!field) return;
-    input = field;
-    const value = selector(field);
-    if (value) selectors["input-box"] = value;
-    else delete selectors["input-box"];
-  }
-
-  function start(button) {
-    if (submitted) return;
-    submitted = true;
-    const value = button && selector(button);
-    if (value) selectors["send-button"] = value;
-  }
-
-  function onClick(event) {
-    if (!event.isTrusted || !input || page() !== expected) return;
-    const button = event.target.closest("button,[role=button],input[type=submit]");
-    if (button && (button.matches(send) || button.form && button.form === input.closest("form"))) start(button);
-  }
-
-  function onKey(event) {
-    if (!event.isTrusted || page() !== expected || !input?.contains(event.target) ||
-        event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-    const matches = [...(input.closest("form") || document).querySelectorAll(send)]
-      .filter(button => button.getClientRects().length);
-    start(matches.length === 1 ? matches[0] : null);
-  }
-
-  function finish(result) {
-    clearTimeout(deadline);
-    observer.disconnect();
-    for (const [type, handler] of listeners) document.removeEventListener(type, handler, true);
-    delete globalThis[key];
-    resolve(result);
-  }
-
-  const observer = new MutationObserver(records => {
-    if (page() !== expected) {
-      finish({error: "wrong_tab"});
-      return;
-    }
-    if (!submitted) return;
-    for (const base of answers) {
-      const element = [...document.querySelectorAll(base)].at(-1);
-      if (!element?.getClientRects().length || !element.textContent.trim()) continue;
-      const changed = records.some(record => element.contains(record.target) ||
-        [...record.addedNodes].some(node => node === element || node.contains(element)));
-      if (!changed) continue;
-      const value = selector(element, true);
-      if (!value) continue;
-      selectors["answer-box"] = value;
-      finish({selectors});
-      return;
-    }
-  });
-  const listeners = [["input", onInput], ["click", onClick], ["keydown", onKey]];
-  for (const [type, handler] of listeners) document.addEventListener(type, handler, true);
-  observer.observe(document.documentElement, {subtree: true, childList: true, characterData: true});
-  const deadline = setTimeout(() => finish({selectors}), 45000);
-  globalThis[key] = () => finish({selectors: {}});
-})"""
+LEARN = Path(__file__).with_name("chat_learning.js").read_text(encoding="utf-8").strip()
 
 
 async def install_observer(socket, session, url, key, result_key):

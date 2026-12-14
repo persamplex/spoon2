@@ -100,7 +100,11 @@ Alternatively, select **Auto Detect** to open or focus the saved website on the
 connected browser. When the panel says the tab is ready, send a message manually
 and wait for its answer. Detection runs for up to 45 seconds. If all three
 selectors pass, the panel saves them and enables the final test. Partial matches
-stay in the dialog and no chat text is saved.
+stay in the dialog and no chat text is saved. Prefer clicking Send for icon-only
+buttons. Detection follows the actual editor, submit control and new assistant
+or streaming message nodes in the current document. If results are ambiguous,
+set the missing fields manually. Embedded frames and closed shadow roots
+are outside this detector. The log reports missing field names only.
 
 **Run final test** sends one random number challenge. The selectors are saved
 and the card shows Verified only if the answer is exactly that number.

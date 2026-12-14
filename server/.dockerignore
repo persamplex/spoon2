@@ -5,3 +5,4 @@ open_tab.py
 !Dockerfile
 !web/
 !web/**
+!chat_learning.js
