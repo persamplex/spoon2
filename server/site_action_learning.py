@@ -8,8 +8,8 @@ from websockets.exceptions import ConnectionClosed
 from site_browser_actions import KINDS, command, configured_tab, evaluate, validate_selector
 
 LEARN = r"""({url, key}) => new Promise(resolve => {
-  const page = () => location.href.split("#")[0];
-  const expected = new URL(url).href.split("#")[0];
+  const page = () => location.origin;
+  const expected = new URL(url).origin;
   if (page() !== expected) {
     resolve({error: "wrong_tab"});
     return;
@@ -109,10 +109,10 @@ LEARN = r"""({url, key}) => new Promise(resolve => {
 
 
 async def install_observer(socket, session, url, key, result_key):
-    expected = json.dumps(url.split("#", 1)[0])
+    expected = f"new URL({json.dumps(url)}).origin"
     args = json.dumps({"url": url, "key": key})
     expression = (
-        f'location.href.split("#")[0] === {expected} && document.readyState !== "loading" && '
+        f'location.origin === {expected} && document.readyState !== "loading" && '
         f'Boolean(globalThis[{result_key}] = ({LEARN})({args}))'
     )
     try:

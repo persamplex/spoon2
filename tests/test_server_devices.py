@@ -399,6 +399,21 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(result["verified"])
             self.assertEqual(await self.manage("site-flow-get", **fields), {"verified": False, "selectors": selectors})
 
+            moved = {"type": "page", "url": "https://example.test/chat/conversation", "targetId": "new"}
+            original = {"type": "page", "url": fields["url"], "targetId": "different-tab"}
+            task = asyncio.create_task(self.manage("site-action-check", **fields, kind="input-box", selector="#input"))
+            await reply("Target.getTargets", {"targetInfos": [original, moved]})
+            params = await reply("Target.attachToTarget", {"sessionId": "reused"})
+            self.assertEqual(params["targetId"], "new")
+            await reply("Runtime.evaluate", {"result": {"value": {"ok": True}}})
+            await reply("Target.detachFromTarget", {})
+            self.assertTrue((await task)["ok"])
+
+            moved["url"] = "https://different.test/chat"
+            task = asyncio.create_task(self.manage("site-action-check", **fields, kind="input-box", selector="#input"))
+            await reply("Target.getTargets", {"targetInfos": [original, moved]})
+            self.assertEqual(await task, {"error": "wrong_tab"})
+
     async def test_brand_asset_serves_png(self):
         def read():
             with urlopen(f"http://{self.address}/panel/assets/spoon2.png", timeout=2) as response:

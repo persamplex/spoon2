@@ -50,16 +50,18 @@ async function inspectBrowserActions(browser) {
   await page.goto(url);
   await page.evaluate(() => {
     document.querySelector("#send").onclick = () => {
+      history.pushState({}, "", "/chat/new-conversation");
       document.querySelector("#answer").textContent = document.querySelector("#composer").value;
     };
   });
   const execute = fields => page.evaluate(`(${script})(${JSON.stringify({url, check:false, ...fields})})`);
   assert.deepEqual(await execute({kind:"input-box", selector:"#composer", check:true, message:"hello"}), {ok:true});
   assert.equal(await page.locator("#composer").inputValue(), "");
-  assert.deepEqual(await execute({kind:"input-box", selector:"#composer", url:"https://example.test/other"}),
+  assert.deepEqual(await execute({kind:"input-box", selector:"#composer", url:"https://different.test/chat"}),
     {error:"wrong_tab"});
   assert.deepEqual(await execute({kind:"input-box", selector:"#composer", message:"سلام"}), {ok:true});
   assert.deepEqual(await execute({kind:"send-button", selector:"#send"}), {ok:true});
+  assert.equal(new URL(page.url()).pathname, "/chat/new-conversation");
   assert.deepEqual(await execute({kind:"answer-box", selector:"#answer"}), {ok:true, answer:"سلام"});
   await page.close();
 }
@@ -78,6 +80,7 @@ async function inspectChatLearning(browser) {
   await page.evaluate(() => {
     document.querySelector("form").onsubmit = event => {
       event.preventDefault();
+      history.pushState({}, "", "/learn/new-conversation");
       const answer = document.createElement("div");
       answer.dataset.role = "assistant";
       answer.textContent = "Private answer";
@@ -88,6 +91,7 @@ async function inspectChatLearning(browser) {
   await page.locator("textarea").pressSequentially("Private prompt");
   await page.getByRole("button", {name:"Send"}).click();
   const result = await page.evaluate(() => globalThis.lesson);
+  assert.equal(new URL(page.url()).pathname, "/learn/new-conversation");
   assert.deepEqual(Object.keys(result.selectors).sort(), ["answer-box", "input-box", "send-button"]);
   assert.ok(!JSON.stringify(result).includes("Private"));
   assert.equal(await page.locator(result.selectors["answer-box"]).count(), 1);

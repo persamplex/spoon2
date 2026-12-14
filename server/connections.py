@@ -48,6 +48,7 @@ class NativeBrowser:
     socket: ServerConnection
     device: Device = field(default_factory=lambda: Device("windows_bridge"))
     operator_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    action_tabs: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(eq=False)

@@ -6,7 +6,7 @@ const ERRORS = {
   site_not_ready: "The website did not load at the saved URL. Check for a sign-in or redirect.",
   tab_missing: "Open the saved website URL on this device.",
   multiple_tabs: "Close duplicate tabs for the configured URL and retry.",
-  wrong_tab: "The tab navigated away from the configured URL.",
+  wrong_tab: "The selected tab moved to a different website. Run Auto Detect again.",
   invalid_selector: "Enter a valid CSS selector.",
   ambiguous_selector: "The selector matches more than one element.",
   element_missing: "No element matches this selector.",

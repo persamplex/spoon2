@@ -91,7 +91,8 @@ heartbeat. The operator CDP endpoint still requires exactly one connected bridge
 
 Open **Chat action**, enter the CSS selectors for Input box, Send button and
 Answer box, and test each element. The read-only element tests require one
-visible match. Keep one tab open at the saved URL. Pick only the latest answer
+visible match. Open the saved URL once. Spoon2 keeps using the selected tab
+when its address changes within the same website. Pick only the latest answer
 text. If the conversation has no answer yet, create one manually before testing.
 Leave the input empty before the final test.
 

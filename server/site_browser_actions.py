@@ -3,17 +3,14 @@ import asyncio
 import json
 import secrets
 from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 
 ANSWER_STABLE_SECONDS = 1.8
 KINDS = ("input-box", "send-button", "answer-box")
 COMMAND = r"""({url, kind, selector, message, check, requireEmpty}) => {
-  const page = new URL(location.href);
-  page.hash = "";
-  const expected = new URL(url);
-  expected.hash = "";
-  if (page.href !== expected.href) return {error: "wrong_tab"};
+  if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   let matches;
   try { matches = document.querySelectorAll(selector); }
   catch { return {error: "invalid_selector"}; }
@@ -77,8 +74,29 @@ async def command(socket, method, params=None, session=None):
             return response["result"]
 
 
-async def find_target(socket, url, open_missing):
+def web_origin(url):
+    try:
+        parts = urlsplit(url)
+        default_port = {"http": 80, "https": 443}.get(parts.scheme)
+        if default_port and parts.hostname:
+            return parts.scheme, parts.hostname, parts.port or default_port
+    except ValueError:
+        pass
+    return None
+
+
+async def find_target(browser, url, open_missing):
+    socket = browser.socket
     targets = (await command(socket, "Target.getTargets"))["targetInfos"]
+    remembered = browser.action_tabs.get(url)
+    previous = next((target for target in targets if target["targetId"] == remembered
+                     and target["type"] == "page"), None)
+    if previous:
+        if web_origin(previous["url"]) == web_origin(url):
+            return remembered
+        if not open_missing:
+            raise ValueError("wrong_tab")
+    browser.action_tabs.pop(url, None)
     matches = [t for t in targets if t["type"] == "page" and t["url"].split("#", 1)[0] == url]
     if len(matches) > 1:
         raise ValueError("multiple_tabs")
@@ -99,12 +117,13 @@ async def configured_tab(browser, url, *, open_missing=False):
     async with browser.operator_lock:
         try:
             async with asyncio.timeout(5):
-                target = await find_target(socket, url, open_missing)
+                target = await find_target(browser, url, open_missing)
                 if open_missing:
                     await command(socket, "Target.activateTarget", {"targetId": target})
                 session = (await command(socket, "Target.attachToTarget", {
                     "targetId": target, "flatten": True,
                 }))["sessionId"]
+                browser.action_tabs[url] = target
             yield socket, session
         except (ConnectionClosed, TimeoutError, KeyError, TypeError, json.JSONDecodeError):
             raise ValueError("browser_unavailable") from None
