@@ -88,6 +88,17 @@ async function inspectBrowserActions(browser) {
   assert.deepEqual(await execute({kind:"send-button", selector:"#send"}), {ok:true});
   assert.equal(new URL(page.url()).pathname, "/chat/new-conversation");
   assert.deepEqual(await execute({kind:"answer-box", selector:"#answer"}), {ok:true, answer:"سلام"});
+  await page.setContent(`<div data-role="assistant">
+    <div class="answer-measure"><p>123456</p></div><div><button>Copy</button></div>
+    <div class="sponsored-footer-slot">Promotion 999999</div></div>`);
+  const reply = (final = false) => execute({kind:"answer-box", selector:"[data-role=assistant]", final});
+  assert.equal((await reply()).answer, "123456");
+  await page.locator(".answer-measure").evaluate(el => {
+    el.innerHTML = "<p>123456</p><p>More text</p>";
+    el.dataset.streaming = "true";
+  });
+  assert.equal((await reply(true)).answer, undefined);
+  assert.match((await reply()).answer, /More text/);
   await page.setContent(`<div contenteditable="true" id="editor"><p><br></p></div>
     <button id="submit" disabled>Send</button><dialog><input value="untouched"></dialog>`);
   await page.evaluate(() => {

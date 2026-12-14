@@ -5,9 +5,9 @@ import secrets
 
 from browser_tabs import command, configured_tab
 
-ANSWER_STABLE_SECONDS = 1.8
+ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   let matches;
   try { matches = document.querySelectorAll(selector); }
@@ -64,7 +64,13 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty}) => {
     return {ok: true};
   }
   if (element.matches("input,textarea,select") || element.isContentEditable) return {error: "element_unavailable"};
-  return check ? {ok: true} : {ok: true, answer: element.innerText.slice(0, 32000)};
+  if (check) return {ok: true};
+  // EcoGPT appends its toolbar and sponsored footer inside the same assistant turn.
+  const bodies = element.querySelectorAll(':scope > .answer-measure, :scope > [data-prose]');
+  const content = bodies.length === 1 ? bodies[0] : element;
+  const busy = '[aria-busy=true],[data-streaming=true]';
+  if (final && (content.closest(busy) || content.querySelector(busy))) return {ok: true};
+  return {ok: true, answer: content.innerText.slice(0, 32000)};
 }"""
 
 
@@ -128,7 +134,7 @@ async def verify_chat(browser, url, selectors):
         matched_at = None
         while loop.time() < ends:
             try:
-                answer = (await run("answer-box")).get("answer", "").strip()
+                answer = (await run("answer-box", final=True)).get("answer", "").strip()
                 if answer == number:
                     matched_at = loop.time() if matched_at is None else matched_at
                     if loop.time() - matched_at >= ANSWER_STABLE_SECONDS:
@@ -139,5 +145,5 @@ async def verify_chat(browser, url, selectors):
                 if str(error) not in ("element_missing", "element_unavailable"):
                     raise
                 matched_at = None
-            await asyncio.sleep(.6)
+            await asyncio.sleep(.15 if matched_at is not None else .25)
         raise ValueError("answer_not_verified")
