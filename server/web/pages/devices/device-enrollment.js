@@ -78,7 +78,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
   }
 
   add.addEventListener("click", () => show("add"), listeners);
-  root.querySelector("#devices").addEventListener("click", event => {
+  root.querySelector("#device-tools").addEventListener("click", event => {
     const button = event.target.closest("[data-device-action]");
     if (!button || !getSession()) return;
     const action = button.dataset.deviceAction;
@@ -86,7 +86,7 @@ export function mountEnrollment(root, lifetime, getSession, refresh) {
     show(action);
     if (action === "delete") {
       deletion = id;
-      deviceName.textContent = button.closest(".device").querySelector("strong").textContent;
+      deviceName.textContent = button.closest("[data-device-id]").dataset.deviceName;
     } else {
       void send({ action, id });
     }

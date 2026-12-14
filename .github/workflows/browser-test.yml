@@ -23,3 +23,8 @@ jobs:
         run: python tests/browser_integration.py --chrome "$RUNNER_TEMP/chrome-linux64/chrome"
       - name: Check the same extension ID from a second folder and load all icons
         run: python tests/browser_integration.py --chrome "$RUNNER_TEMP/chrome-linux64/chrome" --identity-only
+      - name: Test device details, card animation and return navigation
+        run: |
+          npm install --prefix "$RUNNER_TEMP/spoon2-ui" playwright@1.62.1
+          NODE_PATH="$RUNNER_TEMP/spoon2-ui/node_modules" \
+            node tests/device_panel.cjs "$RUNNER_TEMP/chrome-linux64/chrome"

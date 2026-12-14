@@ -1,6 +1,6 @@
 import { fetchDevices, updateSession } from "./device-api.js";
 import { mountEnrollment } from "./device-enrollment.js";
-import { createDeviceList } from "./device-list.js";
+import { mountDeviceDetails } from "./device-details.js";
 import { mountDownloads } from "./downloads.js";
 import { createPage } from "../../shared/app/page.js";
 
@@ -13,12 +13,16 @@ function mountDevices(root, lifetime) {
   const submit = form.querySelector("button");
   const lock = root.querySelector("#lock");
   const status = root.querySelector("#status");
-  const render = createDeviceList(root.querySelector("#devices"), root.querySelector("#device-template"));
   let session;
   let timer;
   let pending;
   const setDownloads = mountDownloads(root, lifetime);
   const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
+  const details = mountDeviceDetails(root, lifetime, visible => {
+    enrollment.setAllowed(visible);
+    setDownloads(visible);
+    lock.hidden = !visible;
+  });
 
   function showStatus(message, trace) {
     status.textContent = trace ? message + " Trace " + trace : message;
@@ -35,11 +39,8 @@ function mountDevices(root, lifetime) {
     session?.controller.abort();
     session = undefined;
     enrollment.close();
-    enrollment.setAllowed(false);
-    setDownloads(false);
-    render([]);
+    details.reset();
     form.hidden = false;
-    lock.hidden = true;
   }
 
   async function refresh() {
@@ -61,11 +62,8 @@ function mountDevices(root, lifetime) {
         return;
       }
       session ??= { controller: new AbortController() };
-      enrollment.setAllowed(true);
-      setDownloads(true);
       form.hidden = true;
-      lock.hidden = false;
-      render(result.devices);
+      details.render(result.devices);
       const count = result.devices.filter(device => device.online).length;
       showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
     } catch {

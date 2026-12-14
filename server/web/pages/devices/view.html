@@ -1,6 +1,13 @@
 <button id="add-device" class="button-primary" type="button" data-page-action hidden>Add device</button>
 <button id="download" type="button" data-page-action hidden>Download</button>
 <button id="lock" type="button" data-page-action hidden>Lock panel</button>
+<div id="device-tools" class="button-group" data-page-action hidden>
+  <div class="button-group" data-registered-tools hidden>
+    <button type="button" data-device-action="reveal">Show connection key</button>
+    <button type="button" class="button-danger" data-device-action="delete">Delete</button>
+  </div>
+  <button id="device-back" type="button"><span aria-hidden="true">←</span> Back</button>
+</div>
 <form id="unlock" hidden>
   <label for="key">Panel password</label>
   <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
@@ -9,19 +16,31 @@
 <p id="status" role="status"></p>
 <ul id="devices" class="card-grid" aria-label="Devices"></ul>
 <template id="device-template">
-  <li class="card device">
-    <div class="card-heading">
-      <span class="card-symbol" aria-hidden="true"></span>
-      <span class="presence" data-presence></span>
-    </div>
-    <strong></strong>
-    <time></time>
-    <div class="button-group device-actions" hidden>
-      <button type="button" data-device-action="reveal">Show connection key</button>
-      <button type="button" class="button-danger" data-device-action="delete">Delete</button>
-    </div>
+  <li class="device">
+    <button class="card device-open" type="button" data-open-device>
+      <span class="card-heading">
+        <span class="card-symbol" aria-hidden="true"></span>
+        <span class="presence" data-presence></span>
+      </span>
+      <strong></strong>
+      <time></time>
+    </button>
   </li>
 </template>
+
+<section id="device-detail" class="card device-detail" aria-label="Device details" hidden>
+  <div class="card-heading">
+    <div class="device-summary">
+      <span class="card-symbol" aria-hidden="true"></span>
+      <div>
+        <strong data-device-kind></strong>
+        <time></time>
+      </div>
+    </div>
+    <span class="presence" data-presence></span>
+  </div>
+  <ul class="device-boxes" aria-hidden="true"></ul>
+</section>
 
 <dialog class="panel-dialog" id="device-dialog" aria-labelledby="device-dialog-heading">
   <header class="card-heading">
