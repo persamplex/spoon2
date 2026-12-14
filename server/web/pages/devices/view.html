@@ -121,13 +121,21 @@
       <h2 id="site-action-title"></h2>
       <button type="button" data-action-close>Close</button>
     </div>
-    <label for="site-action-source">JavaScript</label>
-    <textarea id="site-action-source" name="source" rows="10" maxlength="16000"
-      spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div data-action-message hidden>
+      <label for="site-action-message">Test text · <code>message</code></label>
+      <input id="site-action-message" name="message" maxlength="4000" value="Hello!" autocomplete="off">
+    </div>
+    <div class="action-code">
+      <label for="site-action-source">JavaScript</label>
+      <div class="action-code-body">
+        <pre data-code-lines aria-hidden="true">1</pre>
+        <textarea id="site-action-source" name="source" rows="10" maxlength="16000"
+          wrap="off" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      </div>
+    </div>
     <div class="button-group">
-      <button type="button" data-action-check>Check syntax</button>
+      <button type="button" data-action-copy>Copy console test</button>
       <button type="submit" class="button-primary">Save</button>
     </div>
-    <p role="status"></p>
   </form>
 </dialog>

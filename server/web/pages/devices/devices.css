@@ -183,15 +183,30 @@
 .site-action-slots button { padding: .5rem; overflow-wrap: anywhere; }
 #site-action-editor { width: min(42rem, calc(100% - 2rem)); }
 #site-action-editor form { display: grid; gap: .75rem; }
-#site-action-editor textarea {
-  width: 100%;
-  resize: vertical;
-  padding: .75rem;
-  font: .9rem/1.5 monospace;
-  color: var(--ink);
-  background: var(--card);
+#site-action-editor [data-action-message] { display: grid; gap: .4rem; }
+.action-code {
+  overflow: hidden;
   border: 1px solid var(--rim);
   border-radius: 12px;
+  background: #07151e;
 }
-#site-action-editor p { margin: 0; color: var(--muted); }
-#site-action-editor p:empty { display: none; }
+.action-code label {
+  display: block;
+  padding: .5rem .85rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--rim);
+  font: .78rem ui-monospace, monospace;
+}
+.action-code-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.action-code :is(pre, textarea) {
+  box-sizing: border-box;
+  height: clamp(8rem, 34dvh, 18rem);
+  margin: 0;
+  padding: .65rem .75rem;
+  font: .9rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+  tab-size: 2;
+}
+.action-code pre { overflow: hidden; color: var(--muted); text-align: end; border-inline-end: 1px solid var(--rim); }
+.action-code textarea { width: 100%; resize: none; border: 0; border-radius: 0; color: var(--ink); background: transparent; }
+.action-code textarea:focus-visible { outline-offset: -2px; }
+.action-code textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 1px #d49a9f; }

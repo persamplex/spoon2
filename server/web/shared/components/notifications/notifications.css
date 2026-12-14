@@ -1,0 +1,72 @@
+/* From Uiverse.io by Cybercom682 - https://uiverse.io/Cybercom682/empty-wolverine-58
+MIT License, Copyright (c) Cybercom682 */
+.spoon-notifications {
+  position:fixed; right:24px; bottom:24px; z-index:1000;
+  width:max-content; max-width:min(380px,calc(100vw - 48px));
+  display:flex; flex-direction:column; gap:8px;
+  list-style:none; margin:0; padding:0; font-family:inherit;
+}
+.spoon-notifications .notice {
+  --surface:color-mix(in srgb,var(--bg, var(--surface)) 82%,var(--notice-accent));
+  --hover:color-mix(in srgb,var(--bg, var(--surface)) 73%,var(--notice-accent));
+  --edge:color-mix(in srgb,var(--bg, var(--surface)) 35%,var(--notice-accent));
+  --tone:color-mix(in srgb,var(--ink) 88%,var(--notice-accent));
+  --icon:var(--notice-accent); --notice-accent:#83b8d5;
+  position:relative; display:flex; align-items:center; justify-content:space-between;
+  gap:8px; padding:8px; overflow:hidden; box-sizing:border-box;
+  border-inline-start:4px solid var(--edge); border-radius:8px;
+  background:var(--surface); color:var(--tone);
+  transition:all 300ms cubic-bezier(.4,0,.2,1) !important;
+}
+.spoon-notifications .notice[data-type="success"] { --notice-accent:#83c5ad; }
+.spoon-notifications .notice[data-type="warning"] { --notice-accent:#d5ba83; }
+.spoon-notifications .notice[data-type="error"] { --notice-accent:#d49a9f; }
+.spoon-notifications .notice:hover { background:var(--hover); transform:scale(1.05); }
+.spoon-notifications .notice-content { display:flex; align-items:center; gap:8px; min-width:0; }
+.spoon-notifications .notice-text { font-size:12px; line-height:16px; font-weight:600; overflow-wrap:anywhere; }
+.spoon-notifications .notice-content svg { width:20px; height:20px; flex-shrink:0; color:var(--icon); }
+.spoon-notifications .notice-close { display:flex; align-items:center; padding:2px; border:0; border-radius:4px; background:transparent; color:var(--tone); cursor:pointer; }
+.spoon-notifications .notice-close svg { width:16px; height:16px; }
+.spoon-notifications .notice-close:hover { background:#ffffff22; }
+.spoon-notifications .notice-progress { position:absolute; bottom:0; left:0; height:1px; width:100%; background:var(--tone); animation:spoon-notice-progress var(--duration,5s) linear forwards; }
+@keyframes spoon-notice-progress { from { transform:translateX(0); } to { transform:translateX(-100%); } }
+
+/* Lightweight entrance bounce, independent of the original hover transform. */
+.spoon-notifications .notice { animation:spoon-notice-bounce 440ms both; }
+@keyframes spoon-notice-bounce {
+  0% { translate:28px 0; scale:.94; opacity:0; }
+  60% { translate:-6px 0; scale:1.025; opacity:1; }
+  82% { translate:2px 0; scale:.995; opacity:1; }
+  100% { translate:0 0; scale:1; opacity:1; }
+}
+
+.spoon-notifications .notice.notice-exiting {
+  pointer-events:none;
+  animation:spoon-notice-exit 260ms ease-in both;
+}
+@keyframes spoon-notice-exit {
+  from { translate:0 0; scale:1; opacity:1; }
+  25% { translate:-4px 0; scale:1.015; opacity:1; }
+  to { translate:24px 0; scale:.94; opacity:0; }
+}
+
+@media (max-width:620px), (max-height:480px) and (pointer:coarse) {
+  .spoon-notifications {
+    --notice-top:max(12px,env(safe-area-inset-top));
+    --notice-right:max(12px,env(safe-area-inset-right));
+    top:var(--notice-top); right:var(--notice-right); bottom:auto;
+    max-width:min(320px,76vw,calc(100vw - var(--notice-right) - max(12px,env(safe-area-inset-left))));
+    max-block-size:min(55vh,calc(100vh - var(--notice-top) - 68px - env(safe-area-inset-bottom)));
+    max-block-size:min(55dvh,calc(100dvh - var(--notice-top) - 68px - env(safe-area-inset-bottom)));
+    overflow:auto;
+  }
+  .spoon-notifications .notice {flex:none;}
+  .spoon-notifications .notice-close {
+    flex:none; justify-content:center; min-inline-size:32px; min-block-size:32px;
+  }
+}
+
+.spoon-notifications .notice-close { min-height: 1.75rem; min-width: 1.75rem; justify-content: center; }
+@media (prefers-reduced-motion: reduce) {
+  .spoon-notifications .notice, .spoon-notifications .notice-progress { animation: none; transition: none !important; }
+}

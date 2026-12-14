@@ -1,3 +1,4 @@
+const vm = require("node:vm");
 const http = require("node:http");
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
@@ -39,6 +40,11 @@ const server = http.createServer((req,res)=>{
 });
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {async writeText(text) { window.copiedAction = text; }},
+    });
+  });
   const sites = ["https://example.net/"];
   const actions = new Map();
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
@@ -152,17 +158,34 @@ async function inspect(browser, width, reducedMotion) {
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const dialog = page.locator("#site-action-editor");
   const source = dialog.getByLabel("JavaScript");
-  const body = "return document.querySelector('textarea');";
+  const body = "document.querySelector('textarea').value = message;\nreturn message;";
+  const testMessage = "سلام \"Spoon2\"";
   await page.getByRole("button", {name:"Input box"}).click();
   await source.fill("return (");
-  await dialog.getByRole("button", {name:"Check syntax"}).click();
   await dialog.getByText("Syntax error near line 1.").waitFor();
   await source.fill(body);
+  await dialog.getByText("Syntax is valid.", {exact:true}).waitFor();
+  await dialog.getByLabel("Test text").fill(testMessage);
+  assert.equal(await dialog.locator("[data-code-lines]").textContent(), "1\n2");
+  await dialog.getByRole("button", {name:"Copy console test"}).click();
+  await dialog.getByText(/Copied. Paste into/).waitFor();
+  const copied = await page.evaluate(() => window.copiedAction);
+  const input = {value: ""};
+  const notes = [];
+  const context = {
+    location: {origin: "https://example.org"},
+    document: {querySelector: () => input},
+    console: {info: (...args) => notes.push(args), error: error => { throw error; }},
+  };
+  await vm.runInNewContext(copied, context);
+  assert.equal(input.value, testMessage);
+  assert.equal(notes[0][1], testMessage);
   await dialog.getByRole("button", {name:"Save",exact:true}).click();
   await dialog.getByText("Saved.", {exact:true}).waitFor();
   await dialog.getByRole("button", {name:"Close"}).click();
   await page.getByRole("button", {name:"Answer box"}).click();
   await dialog.getByRole("heading", {name:"Answer box"}).waitFor();
+  assert.equal(await dialog.getByLabel("Test text").isVisible(), false);
   await source.waitFor();
   assert.equal(await source.inputValue(), "");
   await dialog.getByRole("button", {name:"Close"}).click();
