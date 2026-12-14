@@ -233,6 +233,57 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.manage("site-action-get", **{**fields, "kind": "other"}), {"error": "invalid_action"})
         self.assertEqual(await self.manage("site-action-save", **fields, source="a" * 16001), {"error": "invalid_source"})
 
+    async def test_browser_action_checks_and_api_target_only_the_saved_tab(self):
+        await self.login()
+        device = await self.manage("add", name="Action tab")
+        fields = {"id": device["id"], "url": "https://example.com/chat", "kind": "input-box"}
+        await self.manage("site-save", id=fields["id"], url=fields["url"])
+        await self.manage("site-action-save", **fields, source="manual-only", selector="#composer")
+        self.assertEqual(await self.manage("site-action-get", **fields),
+                         {"source": "manual-only", "selector": "#composer"})
+        endpoint = f"ws://{self.address}/manage"
+        request = {"type": "site.action", **fields, "message": "Hello", "selector": "#ignored"}
+
+        async def operator():
+            async with connect(endpoint, additional_headers={
+                "Authorization": "Bearer operator-" + "o" * 32,
+            }) as ws:
+                await ws.send(json.dumps(request))
+                return json.loads(await ws.recv())
+
+        with self.assertRaises(InvalidStatus):
+            async with connect(endpoint):
+                self.fail("Unauthenticated operator connection accepted")
+        async with connect(f"ws://{self.address}/native/ws") as browser:
+            await self.authenticate(browser, device["secret"], device_id=device["id"])
+
+            async def reply(method, result):
+                message = json.loads(await asyncio.wait_for(browser.recv(), 2))
+                self.assertEqual(message["method"], method)
+                await browser.send(json.dumps({"id": message["id"], "result": result}))
+                return message
+
+            unrelated = {"type": "page", "url": "https://example.com/other", "targetId": "other"}
+            task = asyncio.create_task(self.manage("site-action-check", **fields, selector="#draft"))
+            await reply("Target.getTargets", {"targetInfos": [unrelated]})
+            self.assertEqual(await task, {"error": "tab_missing"})
+
+            for check in (True, False):
+                task = asyncio.create_task(self.manage("site-action-check", **fields, selector="#draft")
+                                           if check else operator())
+                target = {"type": "page", "url": fields["url"], "targetId": "chosen"}
+                await reply("Target.getTargets", {"targetInfos": [unrelated, target]})
+                attached = await reply("Target.attachToTarget", {"sessionId": "action"})
+                self.assertEqual(attached["params"]["targetId"], "chosen")
+                executed = await reply("Runtime.evaluate", {"result": {"value": {"ok": True}}})
+                expression = executed["params"]["expression"]
+                self.assertIn('"check": ' + str(check).lower(), expression)
+                self.assertIn('#draft' if check else '#composer', expression)
+                self.assertNotIn("manual-only", expression)
+                self.assertNotIn("#ignored", expression)
+                await reply("Target.detachFromTarget", {})
+                self.assertEqual(await task, {"ok": True} if check else {"result": {"ok": True}})
+
     async def test_brand_asset_serves_png(self):
         def read():
             with urlopen(f"http://{self.address}/panel/assets/spoon2.png", timeout=2) as response:

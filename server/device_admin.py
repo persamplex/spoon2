@@ -5,7 +5,7 @@ import json
 
 from websockets.exceptions import ConnectionClosed
 
-from sites import manage_sites
+from sites import manage_sites, site_browser_action
 from trace_log import trace, trace_id
 
 ADMIN_PATH = "/spoon2/devices/ws"
@@ -24,8 +24,13 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if len(raw) > 2304 and action != "site-action-save":
+        if len(raw) > 2304 and action not in ("site-action-save", "site-action-check"):
             raise ValueError("invalid_request")
+        if action == "site-action-check":
+            event = action
+            await socket.send(json.dumps(await site_browser_action(registry, browsers, data, check=True)))
+            outcome = "ok"
+            return
         if action in ("site-list", "site-test", "site-save", "site-action-get", "site-action-save"):
             event = action
             response = await manage_sites(registry, browsers, data)

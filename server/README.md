@@ -86,3 +86,28 @@ from it.
 The server checks Windows bridge presence with a WebSocket Ping every 15 seconds
 and waits up to 8 seconds for a Pong. Chrome extensions retain their existing
 heartbeat. The operator CDP endpoint still requires exactly one connected bridge.
+
+### Run a site action through the operator API
+
+In each action, configure a CSS selector that matches exactly one visible
+element and save it. **Test on browser** checks the draft selector on the
+connected browser without typing, sending a message, or reading answer text.
+Keep exactly one tab open at the saved URL. Custom JavaScript uses the separate
+manual console test.
+
+Connect to `wss://HOST/spoon2/manage` with
+`Authorization: Bearer OPERATOR_KEY`, send one JSON message, and read one reply.
+Use the registered device ID (the ID field in the device connection key) and
+the URL as saved in the panel. Keep both keys private.
+
+```json
+{"type":"site.action","id":"DEVICE_ID","url":"https://example.com/chat","kind":"input-box","message":"Hello"}
+```
+
+Open another WebSocket for each subsequent action. Send the same fields with
+`kind` set to `send-button` to submit the text, then call `answer-box` once an
+answer is available. The `message` field is only used for `input-box`.
+The first two actions return `{"result":{"ok":true}}`. The answer action adds
+`answer` to `result`, using the text currently available. Missing elements and
+other failures return an `error.code` such as `tab_missing`, `element_missing`,
+or `selector_required`.

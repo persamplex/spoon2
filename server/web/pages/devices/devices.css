@@ -210,3 +210,8 @@
 .action-code textarea { width: 100%; resize: none; border: 0; border-radius: 0; color: var(--ink); background: transparent; }
 .action-code textarea:focus-visible { outline-offset: -2px; }
 .action-code textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 1px #d49a9f; }
+
+#site-action-help { padding: .65rem .85rem; }
+#site-action-help p, #site-action-help pre { margin: .25rem 0; overflow-wrap: anywhere; }
+#site-action-help pre { white-space: pre-wrap; color: var(--accent); }
+#site-action-editor [data-action-selector] { display: grid; gap: .4rem; }

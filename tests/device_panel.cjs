@@ -1,4 +1,5 @@
 const vm = require("node:vm");
+const {execFileSync} = require("node:child_process");
 const http = require("node:http");
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
@@ -38,6 +39,32 @@ const server = http.createServer((req,res)=>{
   const content = fs.readFileSync(asset);
   res.end(relative === "index.html" ? content.toString().replaceAll("__PANEL_ASSETS__", release) : content);
 });
+async function inspectBrowserActions(browser) {
+  const script = execFileSync("python", ["-c", "from site_browser_actions import COMMAND; print(COMMAND)"], {
+    cwd: path.resolve(__dirname, "../server"), encoding: "utf8",
+  });
+  const page = await browser.newPage();
+  const url = "https://example.test/chat";
+  await page.route(url, route => route.fulfill({contentType:"text/html", body:
+    '<textarea id="composer"></textarea><button id="send">Send</button><div id="answer"></div>'
+  }));
+  await page.goto(url);
+  await page.evaluate(() => {
+    document.querySelector("#send").onclick = () => {
+      document.querySelector("#answer").textContent = document.querySelector("#composer").value;
+    };
+  });
+  const execute = fields => page.evaluate(`(${script})(${JSON.stringify({url, check:false, ...fields})})`);
+  assert.deepEqual(await execute({kind:"input-box", selector:"#composer", check:true, message:"hello"}), {ok:true});
+  assert.equal(await page.locator("#composer").inputValue(), "");
+  assert.deepEqual(await execute({kind:"input-box", selector:"#composer", url:"https://example.test/other"}),
+    {error:"wrong_tab"});
+  assert.deepEqual(await execute({kind:"input-box", selector:"#composer", message:"سلام"}), {ok:true});
+  assert.deepEqual(await execute({kind:"send-button", selector:"#send"}), {ok:true});
+  assert.deepEqual(await execute({kind:"answer-box", selector:"#answer"}), {ok:true, answer:"سلام"});
+  await page.close();
+}
+
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   await page.addInitScript(() => {
@@ -48,13 +75,15 @@ async function inspect(browser, width, reducedMotion) {
   const sites = ["https://example.net/"];
   const actions = new Map();
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
-    const {action, url, kind, source} = JSON.parse(raw);
+    const {action, url, kind, source, selector} = JSON.parse(raw);
     const key = JSON.stringify([url, kind]);
     if (action === "site-action-save") {
-      actions.set(key, source);
+      actions.set(key, {source, selector});
       return ws.send(JSON.stringify({saved:true}));
     }
-    if (action === "site-action-get") return ws.send(JSON.stringify({source:actions.get(key) ?? ""}));
+    if (action === "site-action-get") return ws.send(JSON.stringify(actions.get(key) ?? {source:""}));
+    if (action === "site-action-check") return ws.send(JSON.stringify(
+      selector === "#composer" ? {ok:true} : {error:"element_missing"}));
     if (action === "site-save") sites.push(url);
     ws.send(JSON.stringify(action === "site-test" ? {opened:true} : {sites}));
   }));
@@ -161,6 +190,12 @@ async function inspect(browser, width, reducedMotion) {
   const body = "document.querySelector('textarea').value = message;\nreturn message;";
   const testMessage = "سلام \"Spoon2\"";
   await page.getByRole("button", {name:"Input box"}).click();
+  await dialog.getByRole("button", {name:"Action help"}).click();
+  await dialog.locator("[data-action-example]").getByText(/composer-input/).waitFor();
+  await dialog.getByRole("button", {name:"Action help"}).click();
+  await dialog.getByLabel("CSS selector for browser and API").fill("#composer");
+  await dialog.getByRole("button", {name:"Test on browser"}).click();
+  await dialog.getByText("Browser test passed. One matching element found.").waitFor();
   await source.fill("return (");
   await dialog.getByText("Syntax error near line 1.").waitFor();
   await source.fill(body);
@@ -281,6 +316,7 @@ async function inspectPanelTransition(browser, width) {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
+    await inspectBrowserActions(browser);
     await inspect(browser,1250,"no-preference");
     await inspect(browser,390,"reduce");
     await inspectPanelTransition(browser, 1250);

@@ -8,6 +8,8 @@ import re
 import secrets
 from uuid import UUID
 
+from sites import site_browser_action
+
 from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
@@ -218,6 +220,14 @@ class Connections:
 
     async def manage(self, socket):
         request = await receive_message(socket, 6)
+        if request.get("type") == "site.action":
+            try:
+                result = await site_browser_action(self.registry, self.native_browsers, request, check=False)
+                response = {"result": result}
+            except ValueError as error:
+                response = {"error": {"code": str(error)}}
+            await socket.send(json.dumps(response))
+            return
         group = request.get("group")
         if request.get("type") != "tab.open" or set(request) != {"type", "group"} or \
                 not isinstance(group, str) or not group.strip() or len(group) > 40:

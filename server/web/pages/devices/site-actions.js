@@ -4,6 +4,24 @@ import { createNotificationCenter } from "../../shared/components/notifications/
 const INPUT_BOX = "input-box";
 const CHECK_DELAY = 450;
 
+const GUIDE = {
+  "input-box": ["Choose the text field that accepts message.", '[data-testid="composer-input"]'],
+  "send-button": ["Choose the control that sends the entered text.", 'button[aria-label="Send"]'],
+  "answer-box": ["Choose the element containing only the answer text.", '[data-testid="assistant-answer"]:last-child'],
+};
+
+const TEST_ERRORS = {
+  offline: "Connect this device and try again.",
+  browser_busy: "The browser is busy. Try again shortly.",
+  tab_missing: "Open the saved website URL on this device.",
+  multiple_tabs: "Close duplicate tabs for the configured URL and retry.",
+  wrong_tab: "The tab navigated away from the configured URL.",
+  invalid_selector: "Enter a valid CSS selector.",
+  ambiguous_selector: "The selector matches more than one element.",
+  element_missing: "No element matches this selector.",
+  element_unavailable: "The matching element is hidden or unsuitable for this action.",
+};
+
 function actionFunction(source, kind) {
   const parameter = kind === INPUT_BOX ? "message" : "";
   return `async function spoonAction(${parameter}) {\n${source}\n}`;
@@ -32,6 +50,10 @@ export function mountSiteActions(root, lifetime, request, getSite) {
   const form = dialog.querySelector("form");
   const source = form.elements.source;
   const message = form.elements.message;
+  const selector = form.elements.selector;
+  const help = form.querySelector("[data-action-help]");
+  const guide = form.querySelector("#site-action-help");
+  const test = form.querySelector("[data-action-test]");
   const lines = form.querySelector("[data-code-lines]");
   const copy = form.querySelector("[data-action-copy]");
   const save = form.querySelector("[type=submit]");
@@ -50,7 +72,7 @@ export function mountSiteActions(root, lifetime, request, getSite) {
 
   function setReady(value) {
     ready = value;
-    source.disabled = message.disabled = copy.disabled = save.disabled = !value;
+    source.disabled = message.disabled = selector.disabled = copy.disabled = save.disabled = test.disabled = !value;
   }
 
   function syncLines() {
@@ -94,6 +116,11 @@ export function mountSiteActions(root, lifetime, request, getSite) {
     edit = current;
     title.textContent = button.textContent;
     form.reset();
+    guide.hidden = true;
+    help.setAttribute("aria-expanded", "false");
+    const [instructions, example] = GUIDE[current.kind];
+    guide.querySelector("[data-action-instructions]").textContent = instructions;
+    guide.querySelector("[data-action-example]").textContent = selector.placeholder = example;
     form.querySelector("[data-action-message]").hidden = current.kind !== INPUT_BOX;
     syncLines();
     setReady(false);
@@ -104,6 +131,7 @@ export function mountSiteActions(root, lifetime, request, getSite) {
       if (edit !== current || !dialog.open) return;
       dismiss?.();
       source.value = result.source;
+      selector.value = result.selector ?? "";
       syncLines();
       validate();
       setReady(true);
@@ -123,6 +151,31 @@ export function mountSiteActions(root, lifetime, request, getSite) {
     syncLines();
     clearTimeout(timer);
     timer = setTimeout(() => { if (edit && dialog.open) validate(true); }, CHECK_DELAY);
+  }, options);
+
+  help.addEventListener("click", () => {
+    guide.hidden = !guide.hidden;
+    help.setAttribute("aria-expanded", String(!guide.hidden));
+  }, options);
+
+  test.addEventListener("click", async () => {
+    if (!ready || !edit) return;
+    if (!selector.value.trim()) {
+      report("Enter a CSS selector first.", "warning");
+      selector.focus();
+      return;
+    }
+    const current = edit;
+    setReady(false);
+    report("Checking the configured browser tab…", "info", 0);
+    try {
+      await request("site-action-check", current.url, {kind: current.kind, selector: selector.value.trim()});
+      if (edit === current) report("Browser test passed. One matching element found.", "success");
+    } catch (error) {
+      if (edit === current) report(TEST_ERRORS[error.message] ?? "Could not check the browser tab.", "error");
+    } finally {
+      if (edit === current) setReady(true);
+    }
   }, options);
 
   copy.addEventListener("click", async () => {
@@ -148,7 +201,7 @@ export function mountSiteActions(root, lifetime, request, getSite) {
     clearTimeout(timer);
     report("Saving…", "info", 0);
     try {
-      await request("site-action-save", current.url, {kind: current.kind, source: source.value});
+      await request("site-action-save", current.url, {kind: current.kind, source: source.value, selector: selector.value.trim()});
       if (edit === current) report("Saved.", "success");
     } catch {
       if (edit === current) report("Could not save this action. Try again.", "error");
