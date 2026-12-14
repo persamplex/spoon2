@@ -1,4 +1,4 @@
-"""Authenticated full-CDP WebSocket tunnel for Spoon2 on Windows."""
+"""Run Chrome locally and tunnel its complete CDP WebSocket to Spoon2."""
 
 import argparse
 import asyncio
@@ -8,176 +8,132 @@ import hmac
 import ipaddress
 import json
 import os
-import secrets
+from pathlib import Path
 import shutil
 import subprocess
-import sys
 import time
-from pathlib import Path
-from urllib.error import URLError
 from urllib.parse import urlparse
 from urllib.request import ProxyHandler, Request, build_opener
-
 from websockets.asyncio.client import connect
 
 MAX_FRAME = 64 * 1024 * 1024
-OPENER = build_opener(ProxyHandler({}))
+HTTP = build_opener(ProxyHandler({}))
 
 
-def validate_loopback_url(value, allowed_schemes, label):
-    parsed = urlparse(value)
-    if parsed.scheme not in allowed_schemes or parsed.username or parsed.password:
-        raise ValueError(f"{label} must use one of: {', '.join(allowed_schemes)}")
-    host = parsed.hostname
+def local_url(value, schemes):
+    url = urlparse(value)
     try:
-        loopback = host == "localhost" or ipaddress.ip_address(host).is_loopback
+        local = url.hostname == "localhost" or ipaddress.ip_address(url.hostname).is_loopback
     except (ValueError, TypeError):
-        loopback = False
-    if not loopback:
-        raise ValueError(f"{label} must point to localhost or a loopback IP")
-    return parsed
+        local = False
+    if url.scheme not in schemes or not local or url.username or url.password:
+        raise ValueError(f"Expected a local URL using {', '.join(schemes)}.")
+    return url
 
 
-def chrome_path(override=None):
-    if override:
-        candidate = Path(override).expanduser()
-        if candidate.is_file():
-            return str(candidate)
-        raise FileNotFoundError(f"Chrome executable not found: {candidate}")
-    roots = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
-             os.environ.get("LOCALAPPDATA")]
-    candidates = [Path(root) / "Google" / "Chrome" / "Application" / "chrome.exe"
-                  for root in roots if root]
-    candidates += [Path(path) for path in (shutil.which("chrome.exe"), shutil.which("chrome"))
-                   if path]
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-    raise FileNotFoundError("Chrome was not found. Pass its path with --chrome.")
-
-
-def profile_path(value=None):
+def chrome_path(value=None):
     if value:
-        return Path(value).expanduser().resolve()
-    root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-    return root / "Spoon2" / "ChromeProfile"
+        path = Path(value).expanduser()
+        if path.is_file():
+            return str(path)
+        raise FileNotFoundError(f"Chrome not found: {path}")
+    roots = (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+             os.environ.get("LOCALAPPDATA"))
+    paths = [Path(root) / "Google/Chrome/Application/chrome.exe" for root in roots if root]
+    paths += [Path(path) for name in ("chrome.exe", "chrome") if (path := shutil.which(name))]
+    if path := next((p for p in paths if p.is_file()), None):
+        return str(path)
+    raise FileNotFoundError("Chrome not found. Set --chrome to chrome.exe.")
 
 
-def browser_websocket(http_url):
-    parsed = validate_loopback_url(http_url, ("http", "https"), "CDP URL")
-    if parsed.query or parsed.fragment:
-        raise ValueError("CDP URL cannot include a query or fragment")
-    version_url = parsed._replace(path="/json/version", params="", query="", fragment="").geturl()
-    request = Request(version_url, headers={"Accept": "application/json"})
-    with OPENER.open(request, timeout=5) as response:
-        data = json.loads(response.read(1_000_000))
-    websocket_url = data.get("webSocketDebuggerUrl")
-    if not isinstance(websocket_url, str):
-        raise RuntimeError("Chrome did not return webSocketDebuggerUrl.")
-    ws = urlparse(websocket_url)
+def browser_ws(cdp_url):
+    url = local_url(cdp_url, ("http", "https"))
+    if url.query or url.fragment:
+        raise ValueError("CDP URL cannot have a query or fragment.")
+    version_url = url._replace(path="/json/version", params="", query="", fragment="").geturl()
+    with HTTP.open(Request(version_url), timeout=5) as response:
+        endpoint = json.load(response)["webSocketDebuggerUrl"]
+    ws = urlparse(endpoint)
+    local_url(endpoint, ("ws", "wss"))
+    if not ws.path.startswith("/devtools/browser/"):
+        raise ValueError("Chrome did not return a browser-level CDP endpoint.")
+    return endpoint
+
+
+def server_url(value):
+    url = urlparse(value)
+    if url.scheme != "wss" or not url.hostname or url.username or url.password \
+            or url.query or url.fragment or not url.path.rstrip("/").endswith("/spoon2/native/ws"):
+        raise ValueError("Use wss://HOST/spoon2/native/ws.")
+    return url.geturl()
+
+
+def secret():
+    value = os.getenv("SPOON2_SECRET") or getpass.getpass("Spoon2 shared secret: ")
+    if not value.isascii() or len(value) < 32:
+        raise ValueError("The shared secret must be at least 32 ASCII characters.")
+    return value
+
+
+async def ensure_chrome(cdp_url, executable, profile, process):
     try:
-        loopback = ws.hostname == "localhost" or ipaddress.ip_address(ws.hostname).is_loopback
-    except (ValueError, TypeError):
-        loopback = False
-    if ws.scheme not in ("ws", "wss") or not loopback or not ws.path.startswith("/devtools/browser/"):
-        raise RuntimeError("Chrome returned an unexpected CDP endpoint.")
-    return websocket_url
-
-
-def validate_server_url(value):
-    parsed = urlparse(value)
-    if parsed.scheme != "wss" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise ValueError("Server URL must be a clean wss:// URL.")
-    if not parsed.path.rstrip("/").endswith("/spoon2/native/ws"):
-        raise ValueError("Server URL must end with /spoon2/native/ws.")
-    return parsed.geturl()
-
-
-def read_secret():
-    secret = os.environ.get("SPOON2_SECRET") or getpass.getpass("Spoon2 shared secret: ")
-    try:
-        valid = secret.isascii() and len(secret.encode("ascii")) >= 32
-    except UnicodeEncodeError:
-        valid = False
-    if not valid:
-        raise ValueError("Secret must contain at least 32 ASCII characters.")
-    return secret
-
-
-async def authenticate(socket, secret):
-    raw = await asyncio.wait_for(socket.recv(), timeout=10)
-    if not isinstance(raw, str):
-        raise RuntimeError("Server sent a non-text authentication frame.")
-    challenge = json.loads(raw)
-    nonce = challenge.get("nonce")
-    if challenge.get("type") != "auth.challenge" or challenge.get("version") != 1 \
-            or not isinstance(nonce, str) or len(nonce) != 64:
-        raise RuntimeError("Server sent an invalid authentication challenge.")
-    proof = hmac.new(
-        secret.encode("ascii"),
-        ("spoon2.v1:" + nonce).encode("utf-8"),
-        hashlib.sha256,
-    ).hexdigest()
-    await socket.send(json.dumps({"type": "auth.response", "proof": proof}))
-    raw = await asyncio.wait_for(socket.recv(), timeout=10)
-    if not isinstance(raw, str) or json.loads(raw).get("type") != "auth.ok":
-        raise RuntimeError("Spoon2 server rejected the shared secret.")
-
-
-async def relay(left, right):
-    async for payload in left:
-        await right.send(payload)
-
-
-async def ensure_chrome(cdp_url, executable, profile):
-    try:
-        await asyncio.to_thread(browser_websocket, cdp_url)
-        print("Using Chrome already listening on the local CDP port.", flush=True)
-        return None
-    except (URLError, OSError, RuntimeError, ValueError):
-        pass
-    executable = chrome_path(executable)
+        await asyncio.to_thread(browser_ws, cdp_url)
+        print("Using Chrome already on the CDP port.", flush=True)
+        return process
+    except Exception:
+        if process and process.poll() is None:
+            raise RuntimeError("Chrome is running but its CDP endpoint is unavailable.")
     profile.mkdir(parents=True, exist_ok=True)
-    parsed = urlparse(cdp_url)
-    port = parsed.port or 9222
+    port = urlparse(cdp_url).port or 9222
     process = subprocess.Popen([
-        executable,
-        f"--remote-debugging-port={port}",
-        f"--user-data-dir={profile}",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--new-window",
-        "about:blank",
+        chrome_path(executable), f"--remote-debugging-port={port}",
+        f"--user-data-dir={profile}", "--no-first-run",
+        "--no-default-browser-check", "--new-window", "about:blank",
     ], close_fds=True)
     print(f"Started Chrome with profile: {profile}", flush=True)
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError(f"Chrome exited during startup (code {process.returncode}).")
+            raise RuntimeError(f"Chrome exited with code {process.returncode}.")
         try:
-            await asyncio.to_thread(browser_websocket, cdp_url)
-            print(f"Chrome CDP is ready at {cdp_url}.", flush=True)
+            await asyncio.to_thread(browser_ws, cdp_url)
             return process
-        except (URLError, OSError, RuntimeError, ValueError):
+        except Exception:
             await asyncio.sleep(.25)
     process.terminate()
-    raise TimeoutError("Chrome did not expose CDP within 30 seconds.")
+    raise TimeoutError("Chrome did not open its CDP port.")
 
 
-async def run_once(server_url, cdp_url, secret):
-    browser_url = await asyncio.to_thread(browser_websocket, cdp_url)
-    async with connect(browser_url, proxy=None, max_size=MAX_FRAME,
-                      max_queue=4, compression=None, open_timeout=10) as browser:
-        async with connect(server_url, proxy=None, max_size=MAX_FRAME,
-                           max_queue=4, compression=None, open_timeout=15) as server:
-            await authenticate(server, secret)
-            print("Authenticated. Full CDP tunnel is ready.", flush=True)
-            print("Operator endpoint: " + server_url.rsplit("/native/ws", 1)[0] + "/cdp/ws",
+async def authenticate(socket, key):
+    challenge = json.loads(await asyncio.wait_for(socket.recv(), 10))
+    nonce = challenge.get("nonce")
+    if challenge.get("type") != "auth.challenge" or challenge.get("version") != 1 \
+            or not isinstance(nonce, str) or len(nonce) != 64:
+        raise RuntimeError("Invalid Spoon2 authentication challenge.")
+    proof = hmac.new(key.encode("ascii"), ("spoon2.v1:" + nonce).encode(),
+                     hashlib.sha256).hexdigest()
+    await socket.send(json.dumps({"type": "auth.response", "proof": proof}))
+    reply = json.loads(await asyncio.wait_for(socket.recv(), 10))
+    if reply.get("type") != "auth.ok":
+        raise RuntimeError("Spoon2 rejected the shared secret.")
+
+
+async def relay(source, target):
+    async for message in source:
+        await target.send(message)
+
+
+async def tunnel(remote_url, cdp_url, key):
+    async with connect(browser_ws(cdp_url), proxy=None, max_size=MAX_FRAME,
+                       max_queue=4, compression=None) as browser:
+        async with connect(remote_url, proxy=None, max_size=MAX_FRAME,
+                           max_queue=4, compression=None) as server:
+            await authenticate(server, key)
+            print("Full CDP tunnel is ready.", flush=True)
+            print("Operator endpoint: " + remote_url.removesuffix("/native/ws") + "/cdp/ws",
                   flush=True)
-            tasks = {
-                asyncio.create_task(relay(browser, server)),
-                asyncio.create_task(relay(server, browser)),
-            }
+            tasks = [asyncio.create_task(relay(browser, server)),
+                     asyncio.create_task(relay(server, browser))]
             done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in pending:
                 task.cancel()
@@ -187,25 +143,24 @@ async def run_once(server_url, cdp_url, secret):
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", required=True, help="WSS URL ending in /spoon2/native/ws")
-    parser.add_argument("--cdp-url", default="http://127.0.0.1:9222",
-                        help="Local Chrome CDP HTTP URL (default: %(default)s)")
-    parser.add_argument("--chrome", help="Path to chrome.exe; auto-detected if omitted")
-    parser.add_argument("--profile", help="Dedicated Chrome profile directory")
+    parser.add_argument("--cdp-url", default="http://127.0.0.1:9222")
+    parser.add_argument("--chrome", help="Path to chrome.exe; auto-detected by default")
+    parser.add_argument("--profile", help="Chrome profile directory")
     args = parser.parse_args()
-    server_url = validate_server_url(args.server)
-    validate_loopback_url(args.cdp_url, ("http", "https"), "CDP URL")
-    profile = profile_path(args.profile)
-    secret = read_secret()
-    delay = 1
+    remote = server_url(args.server)
+    local_url(args.cdp_url, ("http", "https"))
+    profile = Path(args.profile).expanduser() if args.profile else \
+        Path(os.getenv("LOCALAPPDATA", Path.home() / "AppData/Local")) / "Spoon2/ChromeProfile"
+    key = secret()
+    process, delay = None, 1
     while True:
         try:
-            await ensure_chrome(args.cdp_url, args.chrome, profile)
-            await run_once(server_url, args.cdp_url, secret)
-            print("Tunnel closed; reconnecting.", file=sys.stderr, flush=True)
+            process = await ensure_chrome(args.cdp_url, args.chrome, profile, process)
+            await tunnel(remote, args.cdp_url, key)
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            print(f"Connection failed: {error}", file=sys.stderr, flush=True)
+            print(f"Connection failed: {error}", flush=True)
         await asyncio.sleep(delay)
         delay = min(delay * 2, 30)
 
