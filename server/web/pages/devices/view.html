@@ -102,6 +102,7 @@
         Chat action <span data-action-verification>Not verified</span>
       </button>
     </div>
+    <div class="button-group"><button type="button" data-action-autostart>Auto Detect</button></div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
     <div class="site-rules-header">
@@ -126,10 +127,11 @@
     </div>
     <aside id="site-action-help" class="card" hidden>
       <p>Keep one tab open at the saved URL. Choose one visible element for each selector. For Answer box, select only the text of the latest answer. If the chat is empty, send a message manually first.</p>
-      <p>Use Learn from chat, then send a message yourself in the connected tab. Detected selectors fill in automatically. You can also set and test each selector manually.</p>
+      <p>Use Auto Detect to open the website on the device, then send a message in that tab. Detected selectors fill in automatically. You can also set and test each selector manually.</p>
       <p>Test each element, then leave the input empty and run the final test. It sends a one-time number and saves the selectors only if the answer matches.</p>
     </aside>
-    <button type="button" data-action-learn>Learn from chat</button>
+    <button type="button" data-action-learn>Auto Detect</button>
+    <p data-action-instructions role="status" hidden></p>
     <div class="action-selectors">
       <div data-action-field="input-box">
         <label for="action-input">Input box</label>

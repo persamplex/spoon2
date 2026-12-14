@@ -168,14 +168,26 @@ def connected_browser(browsers, identifier):
     return browser
 
 
-async def learn_site_flow(registry, browsers, data):
+async def learn_site_flow(registry, browsers, data, on_ready=None):
     with closing(registry.connect()) as db:
         identifier, url, _ = action_context(db, {**data, "kind": KINDS[0]})
-    selectors = await learn_chat(connected_browser(browsers, identifier), url)
+    selectors = await learn_chat(connected_browser(browsers, identifier), url, on_ready)
+    saved = set(selectors) == set(KINDS)
+    verified = False
+    if saved:
+        with closing(registry.connect()) as db, db:
+            action_context(db, {**data, "kind": KINDS[0]})
+            previous = {kind: configured_selector(db, (identifier, url, kind), "") for kind in KINDS}
+            if previous != selectors:
+                db.execute("DELETE FROM verified_site_actions WHERE device_id = ? AND url = ?", (identifier, url))
+                for kind, selector in selectors.items():
+                    save_selector(db, (identifier, url, kind), selector)
+            verified = bool(db.execute("SELECT 1 FROM verified_site_actions WHERE device_id = ? AND url = ?",
+                                       (identifier, url)).fetchone())
     expires = int(time()) + 600
     proofs = {kind: f"{expires}." + check_signature(registry, expires, (identifier, url, kind), selector)
               for kind, selector in selectors.items()}
-    return {"selectors": selectors, "proofs": proofs}
+    return {"selectors": selectors, "proofs": proofs, "saved": saved, "verified": verified}
 
 
 async def site_flow(registry, browsers, data):

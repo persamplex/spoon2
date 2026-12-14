@@ -360,6 +360,45 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse((await self.manage("site-flow-get", **fields))["verified"])
             self.assertEqual((await self.manage("site-flow-get", **fields))["selectors"]["input-box"], "")
 
+    async def test_auto_detect_opens_site_reports_ready_and_saves_all_selectors(self):
+        await self.login()
+        device = await self.manage("add", name="Auto detect fixture")
+        fields = {"id": device["id"], "url": "https://example.test/chat"}
+        selectors = {"input-box": "#input", "send-button": "#send", "answer-box": "#answer"}
+        await self.manage("site-save", **fields)
+        headers = {"Cookie": self.cookie, "X-Forwarded-Proto": "https"}
+        origin = "https://" + self.address.split("/", 1)[0]
+        async with connect(f"ws://{self.address}/native/ws") as browser, connect(
+            f"ws://{self.address}/devices/ws", origin=origin, additional_headers=headers
+        ) as panel:
+            await self.authenticate(browser, device["secret"], device_id=device["id"])
+            await panel.send(json.dumps({**fields, "action": "site-flow-learn"}))
+
+            async def reply(method, result):
+                message = json.loads(await asyncio.wait_for(browser.recv(), 2))
+                self.assertEqual(message["method"], method)
+                await browser.send(json.dumps({"id": message["id"], "result": result}))
+                return message["params"]
+
+            await reply("Target.getTargets", {"targetInfos": []})
+            opened = await reply("Target.createTarget", {"targetId": "new"})
+            self.assertEqual(opened["url"], fields["url"])
+            await reply("Target.activateTarget", {})
+            await reply("Target.attachToTarget", {"sessionId": "session"})
+            await reply("Runtime.evaluate", {"result": {"value": True}})
+            self.assertEqual(json.loads(await asyncio.wait_for(panel.recv(), 2)), {"progress": "auto_detect_ready"})
+            await reply("Runtime.evaluate", {"result": {"value": {"selectors": selectors}}})
+            await reply("Runtime.evaluate", {"result": {}})
+            for _ in selectors:
+                await reply("Runtime.evaluate", {"result": {"value": {"ok": True}}})
+            await reply("Target.detachFromTarget", {})
+            result = json.loads(await asyncio.wait_for(panel.recv(), 2))
+            self.assertEqual(result["selectors"], selectors)
+            self.assertEqual(set(result["proofs"]), set(selectors))
+            self.assertTrue(result["saved"])
+            self.assertFalse(result["verified"])
+            self.assertEqual(await self.manage("site-flow-get", **fields), {"verified": False, "selectors": selectors})
+
     async def test_brand_asset_serves_png(self):
         def read():
             with urlopen(f"http://{self.address}/panel/assets/spoon2.png", timeout=2) as response:

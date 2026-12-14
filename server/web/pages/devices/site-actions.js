@@ -3,6 +3,7 @@ import { createNotificationCenter } from "../../shared/components/notifications/
 const ERRORS = {
   offline: "Connect this device and try again.",
   browser_busy: "The browser is busy. Try again shortly.",
+  site_not_ready: "The website did not load at the saved URL. Check for a sign-in or redirect.",
   tab_missing: "Open the saved website URL on this device.",
   multiple_tabs: "Close duplicate tabs for the configured URL and retry.",
   wrong_tab: "The tab navigated away from the configured URL.",
@@ -17,6 +18,7 @@ const ERRORS = {
 
 export function mountSiteActions(root, lifetime, request) {
   const tile = root.querySelector("[data-site-action]");
+  const autoStart = root.querySelector("[data-action-autostart]");
   const verification = tile.querySelector("[data-action-verification]");
   const dialog = root.querySelector("#site-action-editor");
   const form = dialog.querySelector("form");
@@ -24,6 +26,7 @@ export function mountSiteActions(root, lifetime, request) {
   const help = form.querySelector("[data-action-help]");
   const guide = form.querySelector("#site-action-help");
   const learn = form.querySelector("[data-action-learn]");
+  const instructions = form.querySelector("[data-action-instructions]");
   const final = form.querySelector("[type=submit]");
   const fields = [...form.querySelectorAll("[data-action-field]")].map(row => ({
     row, kind: row.dataset.actionField, input: row.querySelector("input"),
@@ -43,7 +46,11 @@ export function mountSiteActions(root, lifetime, request) {
     const ready = view?.loaded && !view.busy;
     const verified = view?.verified && fields.every(field => field.input.value.trim() === field.saved);
     tile.toggleAttribute("data-verified", Boolean(verified));
-    verification.textContent = verified ? "Verified" : "Not verified";
+    const readyForTest = fields.every(field => field.proof);
+    const saved = fields.every(field => field.saved && field.saved === field.input.value.trim());
+    verification.textContent = verified ? "Verified" : readyForTest ? "Ready for final test" :
+      saved ? "Selectors saved" : "Not verified";
+    autoStart.disabled = !ready;
     for (const field of fields) {
       field.input.disabled = !ready;
       field.button.disabled = !ready || !field.input.value.trim();
@@ -52,7 +59,7 @@ export function mountSiteActions(root, lifetime, request) {
     final.disabled = !ready || fields.some(field => !field.proof);
     close.disabled = Boolean(view?.runningFinal);
     learn.disabled = !view?.learning && !ready;
-    learn.textContent = view?.learning ? "Stop learning" : "Learn from chat";
+    learn.textContent = view?.learning ? "Stop detection" : "Auto Detect";
   }
 
   function clearProofs() {
@@ -81,12 +88,18 @@ export function mountSiteActions(root, lifetime, request) {
     }
   }
 
-  tile.addEventListener("click", () => {
+  function openEditor() {
     if (!view || dialog.open) return;
     guide.hidden = true;
     help.setAttribute("aria-expanded", "false");
     dialog.showModal();
     if (!view.loaded) void load(view);
+  }
+
+  tile.addEventListener("click", openEditor, options);
+  autoStart.addEventListener("click", () => {
+    openEditor();
+    void startDetection();
   }, options);
 
   close.addEventListener("click", () => dialog.close(), options);
@@ -101,7 +114,7 @@ export function mountSiteActions(root, lifetime, request) {
     help.setAttribute("aria-expanded", String(!guide.hidden));
   }, options);
 
-  learn.addEventListener("click", async () => {
+  async function startDetection() {
     if (view?.learning) {
       view.learning.abort();
       dismiss?.();
@@ -113,9 +126,15 @@ export function mountSiteActions(root, lifetime, request) {
     current.learning = operation;
     current.busy = true;
     paint();
-    report("Send a message in the connected tab and wait for its answer. Listening for up to 45 seconds.", "info", 0);
+    instructions.hidden = false;
+    instructions.textContent = "Opening the website on the connected device…";
+    function onProgress(progress) {
+      if (progress === "auto_detect_ready" && view === current && !operation.signal.aborted) {
+        instructions.textContent = "Switch to the website on the connected device. Type a message, click Send, and wait for the reply. Auto Detect listens for up to 45 seconds.";
+      }
+    }
     try {
-      const result = await request("site-flow-learn", current.url, {}, 67000, operation.signal);
+      const result = await request("site-flow-learn", current.url, {}, 67000, operation.signal, onProgress);
       if (view !== current || operation.signal.aborted) return;
       let found = 0;
       for (const field of fields) {
@@ -123,11 +142,15 @@ export function mountSiteActions(root, lifetime, request) {
         const proof = result.proofs[field.kind];
         if (!selector || !proof) continue;
         field.input.value = selector;
+        if (result.saved) field.saved = selector;
         field.proof = proof;
         field.status.textContent = "Detected · Passed";
         found++;
       }
-      if (found === fields.length) report("All three elements detected. You can run the final test.", "success");
+      if (result.saved) {
+        current.verified = result.verified;
+        report("Selectors detected and saved. Ready for the final test.", "success");
+      }
       else if (found) report("Some elements were detected. Set and test the remaining selectors.", "warning");
       else report("No elements detected. Try again and click the send button when replying.", "warning");
     } catch (error) {
@@ -135,11 +158,14 @@ export function mountSiteActions(root, lifetime, request) {
     } finally {
       if (view === current) {
         current.learning = undefined;
+        instructions.hidden = true;
         current.busy = false;
         paint();
       }
     }
-  }, options);
+  }
+
+  learn.addEventListener("click", () => void startDetection(), options);
 
   for (const field of fields) {
     field.input.addEventListener("input", () => {
@@ -206,6 +232,7 @@ export function mountSiteActions(root, lifetime, request) {
       view?.learning?.abort();
       if (dialog.open) dialog.close();
       form.reset();
+      instructions.hidden = true;
       clearProofs();
       view = url ? {url} : undefined;
       paint();

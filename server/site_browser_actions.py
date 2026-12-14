@@ -77,8 +77,20 @@ async def command(socket, method, params=None, session=None):
             return response["result"]
 
 
+async def find_target(socket, url, open_missing):
+    targets = (await command(socket, "Target.getTargets"))["targetInfos"]
+    matches = [t for t in targets if t["type"] == "page" and t["url"].split("#", 1)[0] == url]
+    if len(matches) > 1:
+        raise ValueError("multiple_tabs")
+    if matches:
+        return matches[0]["targetId"]
+    if not open_missing:
+        raise ValueError("tab_missing")
+    return (await command(socket, "Target.createTarget", {"url": url}))["targetId"]
+
+
 @asynccontextmanager
-async def configured_tab(browser, url):
+async def configured_tab(browser, url, *, open_missing=False):
     socket = browser.socket
     url = url.split("#", 1)[0]
     session = None
@@ -87,12 +99,11 @@ async def configured_tab(browser, url):
     async with browser.operator_lock:
         try:
             async with asyncio.timeout(5):
-                targets = (await command(socket, "Target.getTargets"))["targetInfos"]
-                matches = [t for t in targets if t["type"] == "page" and t["url"].split("#", 1)[0] == url]
-                if len(matches) != 1:
-                    raise ValueError("multiple_tabs" if matches else "tab_missing")
+                target = await find_target(socket, url, open_missing)
+                if open_missing:
+                    await command(socket, "Target.activateTarget", {"targetId": target})
                 session = (await command(socket, "Target.attachToTarget", {
-                    "targetId": matches[0]["targetId"], "flatten": True,
+                    "targetId": target, "flatten": True,
                 }))["sessionId"]
             yield socket, session
         except (ConnectionClosed, TimeoutError, KeyError, TypeError, json.JSONDecodeError):

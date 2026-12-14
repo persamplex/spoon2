@@ -107,10 +107,15 @@ async function inspect(browser, width, reducedMotion) {
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action === "site-flow-get") return ws.send(JSON.stringify(actions.get(url) ?? {verified:false, selectors:{}}));
-    if (action === "site-flow-learn") return ws.send(JSON.stringify({
-      selectors: {"input-box":"#learned-input", "send-button":"#learned-send", "answer-box":"#learned-answer"},
-      proofs: {"input-box":"input-box", "send-button":"send-button", "answer-box":"answer-box"}
-    }));
+    if (action === "site-flow-learn") {
+      const selectors = {"input-box":"#learned-input", "send-button":"#learned-send", "answer-box":"#learned-answer"};
+      actions.set(url, {verified:false, selectors});
+      ws.send(JSON.stringify({progress:"auto_detect_ready"}));
+      return void setTimeout(() => ws.send(JSON.stringify({
+        saved:true, verified:false, selectors,
+        proofs: {"input-box":"input-box", "send-button":"send-button", "answer-box":"answer-box"}
+      })), 600);
+    }
     if (action === "site-action-check") return ws.send(JSON.stringify(
       selector.startsWith("#") ? {ok:true, proof:kind} : {error:"element_missing"}));
     if (action === "site-flow-verify") {
@@ -243,10 +248,13 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await tile.getAttribute("data-verified"), "");
   await tile.click();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#latest");
-  await dialog.getByRole("button", {name:"Learn from chat"}).click();
-  await dialog.getByText("All three elements detected. You can run the final test.").waitFor();
+  await dialog.getByRole("button", {name:"Close"}).click();
+  await page.getByRole("button", {name:"Auto Detect", exact:true}).click();
+  await dialog.getByText(/Switch to the website on the connected device/).waitFor();
+  await dialog.getByText("Selectors detected and saved. Ready for the final test.").waitFor();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#learned-answer");
   assert.equal(await final.isDisabled(), false);
+  assert.equal(await tile.getAttribute("data-verified"), null);
   await dialog.getByRole("button", {name:"Close"}).click();
   await page.locator("#site-settings-back").click();
   await site.waitFor();

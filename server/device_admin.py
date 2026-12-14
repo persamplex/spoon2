@@ -47,7 +47,10 @@ async def manage_device(socket, registry, delete_device, browsers=()):
             return
         if action == "site-flow-learn":
             event = action
-            await learn_until_closed(socket, learn_site_flow(registry, browsers, data))
+            async def ready():
+                await socket.send(json.dumps({"progress": "auto_detect_ready"}))
+
+            await learn_until_closed(socket, learn_site_flow(registry, browsers, data, ready))
             outcome = "ok"
             return
         if action in ("site-flow-get", "site-flow-verify"):

@@ -3,6 +3,8 @@ import asyncio
 import json
 import secrets
 
+from websockets.exceptions import ConnectionClosed
+
 from site_browser_actions import KINDS, command, configured_tab, evaluate, validate_selector
 
 LEARN = r"""({url, key}) => new Promise(resolve => {
@@ -106,26 +108,48 @@ LEARN = r"""({url, key}) => new Promise(resolve => {
 })"""
 
 
-async def learn_chat(browser, url):
-    async with configured_tab(browser, url) as tab:
+async def install_observer(socket, session, url, key, result_key):
+    expected = json.dumps(url.split("#", 1)[0])
+    args = json.dumps({"url": url, "key": key})
+    expression = (
+        f'location.href.split("#")[0] === {expected} && document.readyState !== "loading" && '
+        f'Boolean(globalThis[{result_key}] = ({LEARN})({args}))'
+    )
+    try:
+        async with asyncio.timeout(9):
+            while True:
+                ready = await command(socket, "Runtime.evaluate", {
+                    "expression": expression, "returnByValue": True,
+                }, session)
+                if ready.get("result", {}).get("value") is True:
+                    return
+                await asyncio.sleep(.2)
+    except TimeoutError:
+        raise ValueError("site_not_ready") from None
+
+
+async def learn_chat(browser, url, on_ready=None):
+    async with configured_tab(browser, url, open_missing=True) as tab:
         socket, session = tab
         key = "__spoon_learning_" + secrets.token_hex(12)
-        args = json.dumps({"url": url, "key": key})
+        result_key = json.dumps(key + "_result")
         try:
+            await install_observer(socket, session, url, key, result_key)
+            if on_ready:
+                await on_ready()
             async with asyncio.timeout(49):
                 reply = await command(socket, "Runtime.evaluate", {
-                    "expression": f"({LEARN})({args})", "awaitPromise": True, "returnByValue": True,
+                    "expression": f"globalThis[{result_key}]", "awaitPromise": True, "returnByValue": True,
                 }, session)
-        except (asyncio.CancelledError, TimeoutError):
+        finally:
             try:
                 async with asyncio.timeout(1):
                     await command(socket, "Runtime.evaluate", {
-                        "expression": f"globalThis[{json.dumps(key)}]?.()",
+                        "expression": f"globalThis[{json.dumps(key)}]?.(); delete globalThis[{result_key}];",
                     }, session)
-            except Exception:
+            except (ConnectionClosed, TimeoutError, ValueError, KeyError):
                 # The page's deadline also removes listeners after a disconnected session.
                 pass
-            raise
         result = reply.get("result", {}).get("value")
         if not isinstance(result, dict):
             raise ValueError("browser_command_failed")
