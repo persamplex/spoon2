@@ -1,3 +1,8 @@
 *
 !app.py
+!device_presence.py
+!panel.py
+!trace_log.py
 !Dockerfile
+!web/
+!web/**

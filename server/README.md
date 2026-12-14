@@ -30,3 +30,16 @@ docker exec -i spoon2 python - wss://YOUR_DOMAIN/spoon2/manage 'تست' < open_t
 ## Publish a Windows extension update
 
 Build the extension package with `python3 updates/package.py extension OUTPUT_DIRECTORY` from the repository root.
+
+## Devices panel
+
+Set `SPOON2_PANEL_KEY` in the same `.env` file to a separate key generated with
+`openssl rand -hex 32`. Rebuild the image, recreate the container and reload
+Nginx with the included configuration. Open `https://YOUR_DOMAIN/spoon2/panel/`
+and enter that key. The panel keeps it in memory until you lock or reload the page.
+
+The read-only `GET /spoon2/api/devices` endpoint accepts the panel key as a
+bearer token. It lists currently authenticated connections. Each list item
+represents a connection and receives a fresh ID on reconnect. The panel refreshes
+every 10 seconds. Device connection events and panel API requests are logged as
+JSON to the container log. API responses include `X-Trace-Id` for correlation.

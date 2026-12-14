@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import hmac
 from http import HTTPStatus
 import json
+import logging
 import os
 import re
 import secrets
@@ -13,6 +14,9 @@ from uuid import UUID
 
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
+
+from device_presence import Device, record_presence
+from panel import DEVICES_PATH, PANEL_PATH, devices_response, panel_response, validate_panel_key
 
 PREFIX = "/spoon2"
 PROOF = re.compile(r"[0-9a-f]{64}")
@@ -46,12 +50,14 @@ def message(raw):
 @dataclass(eq=False)
 class NativeBrowser:
     socket: ServerConnection
+    device: Device = field(default_factory=lambda: Device("windows_bridge"))
     operator_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 @dataclass(eq=False)
 class Peer:
     socket: ServerConnection
+    device: Device = field(default_factory=lambda: Device("chrome_extension"))
     sessions: dict = field(default_factory=dict)
     pending: dict = field(default_factory=dict)
     can_open_tabs: bool = False
@@ -100,6 +106,8 @@ class Bridge:
         self.operator_key = credential("SPOON2_OPERATOR_KEY")
         if self.shared_secret == self.operator_key:
             raise SystemExit("Use distinct extension and operator keys")
+        self.panel_key = validate_panel_key(
+            os.environ.get("SPOON2_PANEL_KEY", ""), self.shared_secret, self.operator_key)
         origin = os.environ.get("SPOON2_EXTENSION_ORIGIN")
         if origin and not EXTENSION_ORIGIN.fullmatch(origin):
             raise SystemExit("SPOON2_EXTENSION_ORIGIN must be a Chrome extension origin")
@@ -121,8 +129,17 @@ class Bridge:
         return len(entries) == 1 and hmac.compare_digest(
             entries[0].encode(), ("Bearer " + self.operator_key).encode())
 
+    def connected_devices(self):
+        devices = [peer.device for peer in (*self.native_browsers, *self.peers)]
+        return sorted(devices, key=lambda device: (device.connected_at, device.id))
+
     async def request(self, connection, request):
         path = request.path
+        if path == DEVICES_PATH:
+            return devices_response(connection, request.headers, self.panel_key,
+                                    self.connected_devices, self.reply)
+        if path == PANEL_PATH.rstrip("/") or path.startswith(PANEL_PATH):
+            return panel_response(connection, path)
         if path == PREFIX + "/native/ws":
             if request.headers.get_all("Origin"):
                 return self.reply(connection, HTTPStatus.FORBIDDEN, error="origin_denied")
@@ -215,7 +232,7 @@ class Bridge:
                 browser = NativeBrowser(socket)
                 self.native_browsers.add(browser)
                 await socket.send(json.dumps({"type": "auth.ok"}))
-                print("Spoon2 native CDP browser connected", flush=True)
+                record_presence(browser.device, "device.connected")
                 await socket.wait_closed()
             except ConnectionClosed:
                 pass
@@ -224,7 +241,7 @@ class Bridge:
             finally:
                 if "browser" in locals():
                     self.native_browsers.discard(browser)
-                    print("Spoon2 native CDP browser disconnected", flush=True)
+                    record_presence(browser.device, "device.disconnected")
 
     @staticmethod
     async def relay(source, destination):
@@ -303,6 +320,7 @@ class Bridge:
                 return
 
             self.peers.add(peer)
+            record_presence(peer.device, "device.connected")
             await peer.send(type="auth.ok")
             while True:
                 async with asyncio.timeout(55):
@@ -316,7 +334,9 @@ class Bridge:
         except (TimeoutError, ValueError):
             await socket.close(1008, "Protocol error")
         finally:
-            self.peers.discard(peer)
+            if peer in self.peers:
+                self.peers.remove(peer)
+                record_presence(peer.device, "device.disconnected")
             peer.sessions.clear()
             for future in peer.pending.values():
                 if not future.done():
@@ -324,6 +344,8 @@ class Bridge:
 
 
 async def main():
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logging.getLogger("websockets.server").setLevel(logging.WARNING)
     bridge = Bridge()
     stopped = asyncio.Event()
     loop = asyncio.get_running_loop()
