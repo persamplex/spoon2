@@ -12,6 +12,7 @@ function mountDevices(root, lifetime) {
   const submit = form.querySelector("button");
   const lock = root.querySelector("#lock");
   const list = root.querySelector("#devices");
+  const accessNote = root.querySelector("#access-note");
   const status = root.querySelector("#status");
   const template = root.querySelector("#device-template");
   const renderDevices = createDeviceList(list, template);
@@ -32,6 +33,7 @@ function mountDevices(root, lifetime) {
     renderDevices([]);
     form.hidden = false;
     lock.hidden = true;
+    accessNote.hidden = true;
     submit.disabled = false;
     showStatus(message, trace);
     input.focus();
@@ -60,6 +62,8 @@ function mountDevices(root, lifetime) {
       renderDevices(result.devices, current.canManage);
       form.hidden = true;
       lock.hidden = false;
+      lock.textContent = current.canManage ? "Lock panel" : "Switch key";
+      accessNote.hidden = current.canManage;
       const count = result.devices.filter(device => device.online).length;
       showStatus(count ? count + (count === 1 ? " device online" : " devices online") :
         "No devices connected.");
@@ -93,7 +97,7 @@ function mountDevices(root, lifetime) {
 
 export const devicesPage = createPage({
   title: "Devices",
-  description: "Enter your panel key to view connected devices.",
+  description: "Use your panel key to view devices or your device admin key to manage them.",
   view: new URL("./view.html", import.meta.url),
   mount: mountDevices,
 });
