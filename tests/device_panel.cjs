@@ -399,6 +399,30 @@ async function inspect(browser, width, reducedMotion) {
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
   assert.equal(await page.locator(".site-action-slots .card").count(), 2);
+  assert.equal(await page.locator("#site-settings [data-action-autostart]").count(), 0);
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  const measure = () => page.locator(".site-action-slots").evaluate(grid => {
+    const [first, second] = grid.children;
+    const copies = Array.from({length:3}, () => first.cloneNode(true));
+    grid.append(...copies);
+    const cards = [...grid.children];
+    const result = {
+      square: cards.every(el => Math.abs(el.offsetWidth - el.offsetHeight) <= 1),
+      firstRow: cards.filter(el => el.offsetTop === second.offsetTop).length,
+      fits: cards.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1),
+    };
+    copies.forEach(el => el.remove());
+    return result;
+  });
+  assert.deepEqual(await measure(), {square:true, firstRow:width < 500 ? 2 : 4, fits:true});
+  if (width > 1000) {
+    const original = page.viewportSize();
+    for (const viewport of [{width:1987, height:975}, {width:994, height:488}]) {
+      await page.setViewportSize(viewport);
+      assert.deepEqual(await measure(), {square:true, firstRow:4, fits:true});
+    }
+    await page.setViewportSize(original);
+  }
   await page.getByRole("button", {name:/Error handler/}).click();
   const handler = page.locator("#error-editor");
   const editor = page.locator("#rule-editor");
@@ -468,7 +492,9 @@ async function inspect(browser, width, reducedMotion) {
   await tile.click();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#latest");
   await dialog.getByRole("button", {name:"Close"}).click();
-  await page.getByRole("button", {name:"Auto Detect", exact:true}).click();
+  assert.equal(await page.getByRole("button", {name:"Auto Detect", exact:true}).count(), 0);
+  await tile.click();
+  await dialog.getByRole("button", {name:"Auto Detect", exact:true}).click();
   await dialog.getByText(/Switch to the website on the connected device/).waitFor();
   await dialog.getByText("Selectors detected and saved. Ready for the final test.").waitFor();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#learned-answer");

@@ -18,3 +18,76 @@
 - When changing enrollment, access checks or heartbeat, update the focused
   integration tests. Run `python -m unittest discover -s tests -p "test_server*.py"`
   with `websockets==16.0` installed. Commit project changes with their checks.
+
+## Maintainer handover
+
+Spoon2 pairs a Windows Chrome bridge with a single-admin web panel.
+The main path is Devices → device → saved website → Actions and Site rules.
+The active client is in `bridge/windows/`. The extension is a separate legacy
+diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
+`PROTOCOL.md` for their respective setup and contracts.
+
+### Where to make changes
+
+| Concern | Files relative to the repository root |
+| --- | --- |
+| Server start, environment and dispatch | `server/app.py`, `config.py`, `routing.py` in the same folder |
+| Authentication, presence and management | `server/connections.py`, `device_admin.py`, `device_registry.py`, `panel_session.py` |
+| Tab ownership, scoped actions and learning | `server/browser_tabs.py`, `sites.py`, `site_browser_actions.py`, `site_action_learning.py`, `chat_learning.js` |
+| Named errors and reactions | `server/site_rules.py` and `server/web/pages/devices/site-rules.js` |
+| Panel shell, icons, transitions, notifications | `server/web/shared/` |
+| Device and site views | `server/web/pages/devices/` including `view.html`, `devices.css`, `sites.js` and `site-actions.js` |
+| Web asset revision and response headers | `server/panel.py` |
+
+### Behavior to preserve
+
+- Use the existing page and card helpers. Keep action tiles square, four per
+  desktop row and two on small screens. Render only real actions. Respect
+  reduced motion and keyboard focus. Auto Detect belongs inside Chat action.
+- Auto Detect learns the three selectors from a manual turn in the selected tab.
+  The final test requires current selector proofs, sends one number challenge
+  and checks the exact reply. Do not retry sends on ambiguous results.
+- Named errors store a name and a CSS selector. A separate site rule assigns a
+  reaction. Deleting a rule keeps the detector. Renaming a detector keeps its
+  link. Rules run during final tests and operator chat actions, not while idle.
+  Test sign-out and cache clearing only on isolated fixtures.
+- Keep tab reuse bound to the target ID and origin. Idle cleanup considers
+  only tabs opened by Spoon2 in this connection after 15 minutes. A restart
+  clears tab ownership and admin sessions. Never expose Chrome port 9222.
+- SQLite lives at `/data/devices.sqlite` in the Compose volume `device-data`.
+  Preserve the volume and the existing device secret when deploying. Back up
+  SQLite consistently before schema changes. Keep `.env` outside Git. Set
+  `SPOON2_SECRET`, `SPOON2_OPERATOR_KEY` and `SPOON2_PANEL_PASSWORD` once each.
+  The proxy supplies the origin. Do not add a panel-origin setting.
+
+### Checks and release
+
+Run from the repository root with Python 3.12. Browser tests use Playwright
+and a Chrome for Testing executable. Use the versions and setup in
+`.github/workflows/browser-test.yml`. Windows-specific checks are in
+`.github/workflows/windows-bridge-test.yml`.
+
+```sh
+python -m pip install websockets==16.0
+python -m unittest discover -s tests -p 'test_server*.py' -v
+node tests/device_panel.cjs "$CHROME"
+git diff --check
+```
+
+Production uses the contents of `server/` under `/opt/spoon2`. This is a
+deployment copy. Compare with the intended Git revision before syncing. Keep
+the host's environment, Nginx configuration and persistent data intact.
+The panel is served by Python behind Nginx, with no frontend build step.
+From the deployed directory, after syncing the reviewed server files, run
+
+```sh
+docker compose up -d --build --wait spoon2
+curl -fsS http://127.0.0.1:19512/spoon2/healthz
+curl -fsS https://hello.saow.dpdns.org/spoon2/healthz
+```
+
+Verify `https://hello.saow.dpdns.org/spoon2/panel/` references the new
+revision and its assets return the expected content. Smoke-test login,
+device → site → Chat action, Error handler, rules and breadcrumb navigation.
+On failure restore the previous server files and image, check database
+compatibility and repeat the health checks. Never remove the data volume.

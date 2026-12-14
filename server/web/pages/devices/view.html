@@ -94,23 +94,22 @@
   <button id="site-settings-back" type="button">← Back</button>
 </div>
 <section id="site-settings" class="page-content scroll-card" aria-label="Site settings" tabindex="0" hidden>
-  <div class="card site-settings-url" aria-label="Website URL" data-settings-url dir="ltr"></div>
+  <div class="card site-settings-url" aria-label="Website URL" data-icon="link" dir="ltr"><span data-settings-url></span></div>
   <section class="site-settings-section" aria-labelledby="site-actions-title">
     <h2 id="site-actions-title">Actions</h2>
     <div class="site-action-slots">
-      <button type="button" class="card" data-site-action>
-        Chat action <span data-action-verification>Not verified</span>
+      <button type="button" class="card" data-site-action data-icon="chat">
+        <strong>Chat action</strong> <span data-action-verification>Not verified</span>
       </button>
-      <button type="button" class="card" data-error-handler disabled>
-        Error handler <span>Loading…</span>
+      <button type="button" class="card" data-error-handler data-icon="alert" disabled>
+        <strong>Error handler</strong> <span>Loading…</span>
       </button>
     </div>
-    <div class="button-group"><button type="button" data-action-autostart data-icon="scan">Auto Detect</button></div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
     <div class="site-rules-header">
       <h2 id="site-rules-title">Site rules</h2>
-      <button type="button" aria-label="Add site rule" data-rule-add disabled>+</button>
+      <button type="button" aria-label="Add site rule" data-icon="add" data-rule-add disabled>Add rule</button>
     </div>
     <small data-rules-empty></small>
     <ul id="site-rules" class="rule-list" aria-label="Site rules"></ul>
@@ -179,7 +178,7 @@
       <p>Use Auto Detect to open the website on the device, then send a message in that tab. Detected selectors fill in automatically. You can also set and test each selector manually.</p>
       <p>Test each element, then leave the input empty and run the final test. It sends a one-time number and saves the selectors only if the answer matches.</p>
     </aside>
-    <button type="button" data-action-learn>Auto Detect</button>
+    <button type="button" data-action-learn data-icon="scan"><span>Auto Detect</span></button>
     <p data-action-instructions role="status" hidden></p>
     <div class="action-selectors">
       <div data-action-field="input-box">

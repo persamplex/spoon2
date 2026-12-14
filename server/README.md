@@ -106,7 +106,7 @@ when its address changes within the same website. Pick only the latest answer
 text. If the conversation has no answer yet, create one manually before testing.
 Leave the input empty before the final test.
 
-Alternatively, select **Auto Detect** to open or focus the saved website on the
+Alternatively, open **Chat action** and select **Auto Detect** to open or focus the saved website on the
 connected browser. When the panel says the tab is ready, send a message manually
 and wait for its answer. Detection runs for up to 45 seconds. If all three
 selectors pass, the panel saves them and enables the final test. Partial matches

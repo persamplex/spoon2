@@ -20,7 +20,6 @@ const ERRORS = {
 
 export function mountSiteActions(root, lifetime, request) {
   const tile = root.querySelector("[data-site-action]");
-  const autoStart = root.querySelector("[data-action-autostart]");
   const verification = tile.querySelector("[data-action-verification]");
   const dialog = root.querySelector("#site-action-editor");
   const form = dialog.querySelector("form");
@@ -52,7 +51,6 @@ export function mountSiteActions(root, lifetime, request) {
     const saved = fields.every(field => field.saved && field.saved === field.input.value.trim());
     verification.textContent = verified ? "Verified" : readyForTest ? "Ready for final test" :
       saved ? "Selectors saved" : "Not verified";
-    autoStart.disabled = !ready;
     for (const field of fields) {
       field.input.disabled = !ready;
       field.button.disabled = !ready || !field.input.value.trim();
@@ -61,7 +59,7 @@ export function mountSiteActions(root, lifetime, request) {
     final.disabled = !ready || fields.some(field => !field.proof);
     close.disabled = Boolean(view?.runningFinal);
     learn.disabled = !view?.learning && !ready;
-    learn.textContent = view?.learning ? "Stop detection" : "Auto Detect";
+    learn.querySelector("span").textContent = view?.learning ? "Stop detection" : "Auto Detect";
   }
 
   function clearProofs() {
@@ -99,11 +97,6 @@ export function mountSiteActions(root, lifetime, request) {
   }
 
   tile.addEventListener("click", openEditor, options);
-  autoStart.addEventListener("click", () => {
-    openEditor();
-    void startDetection();
-  }, options);
-
   close.addEventListener("click", () => dialog.close(), options);
   dialog.addEventListener("cancel", event => { if (view?.runningFinal) event.preventDefault(); }, options);
   dialog.addEventListener("close", () => {

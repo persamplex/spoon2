@@ -70,7 +70,7 @@ export function mountRules(root, lifetime, request) {
     library.querySelector("[data-errors-empty]").hidden = Boolean(count);
     const hint = root.querySelector("[data-rules-empty]");
     hint.hidden = Boolean(config.rules.length);
-    hint.textContent = count ? "Choose + to assign a reaction to a saved error." : "Add an error in Error handler first.";
+    hint.textContent = count ? "Choose Add rule to assign a reaction to a saved error." : "Add an error in Error handler first.";
   }
 
   function showLibrary() {
