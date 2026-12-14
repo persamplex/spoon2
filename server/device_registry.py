@@ -4,6 +4,7 @@ import hmac
 from contextlib import closing
 import sqlite3
 
+from site_rules import install_rules
 from trace_log import trace_id
 
 
@@ -32,11 +33,7 @@ class DeviceRegistry:
                 device_id TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (device_id, url),
                 FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
 
-            db.execute("""CREATE TABLE IF NOT EXISTS site_rules (
-                device_id TEXT NOT NULL, url TEXT NOT NULL, code TEXT NOT NULL,
-                selector TEXT NOT NULL, reaction TEXT NOT NULL,
-                PRIMARY KEY (device_id, url, code),
-                FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
+            install_rules(db)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=1)

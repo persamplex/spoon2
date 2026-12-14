@@ -261,15 +261,20 @@ async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const sites = ["https://example.net/"];
   const actions = new Map();
-  const rules = new Map();
+  const rules = new Map(), detectors = new Map();
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
-    if (action.startsWith("rule-")) {
-      const {code, reaction} = JSON.parse(raw);
+    if (action.startsWith("rule-") || action.startsWith("error-")) {
+      const {code, reaction, previous} = JSON.parse(raw);
+      if (action === "error-save") {
+        detectors.delete(previous);
+        detectors.set(code, {code, selector});
+      }
+      if (action === "error-delete") detectors.delete(code);
       if (action === "rule-test") return ws.send(JSON.stringify({visible:true}));
       if (action === "rule-save") rules.set(code, {code, reaction, selector});
       if (action === "rule-delete") rules.delete(code);
-      return ws.send(JSON.stringify({rules:[...rules.values()]}));
+      return ws.send(JSON.stringify({rules:[...rules.values()], errors:[...detectors.values()]}));
     }
     if (action === "site-flow-get") return ws.send(JSON.stringify(actions.get(url) ?? {verified:false, selectors:{}}));
     if (action === "site-flow-learn") {
@@ -395,11 +400,25 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
   assert.equal(await page.locator(".site-action-slots .card").count(), 2);
   await page.getByRole("button", {name:/Error handler/}).click();
+  const handler = page.locator("#error-editor");
   const editor = page.locator("#rule-editor");
-  await editor.getByLabel("Error code").fill("E_42");
-  await editor.getByLabel("CSS selector").fill(".warning");
-  await editor.getByRole("button", {name:"Test"}).click();
-  await editor.getByText("Visible match found.").waitFor();
+  const addRule = page.getByRole("button", {name:"Add site rule"});
+  assert.equal(await addRule.isDisabled(), true);
+  await handler.getByRole("button", {name:"Add error"}).click();
+  await handler.getByLabel("Error name").fill("E_42");
+  await handler.getByLabel("CSS selector").fill(".warning");
+  await handler.getByRole("button", {name:"Test"}).click();
+  await handler.getByText("Visible match found.").waitFor();
+  await handler.getByRole("button", {name:"Save error"}).click();
+  await handler.getByRole("button", {name:/E_42/}).click();
+  await handler.getByLabel("Error name").fill("Network error");
+  await handler.getByRole("button", {name:"Save error"}).click();
+  await handler.getByRole("button", {name:/Network error/}).waitFor();
+  await handler.getByRole("button", {name:"Close",exact:true}).click();
+  assert.equal(await page.locator("#site-rules li").count(), 0);
+  await addRule.click();
+  assert.equal(await editor.getByLabel("Detected error").inputValue(), "Network error");
+  assert.equal(await editor.locator("[name=selector]").count(), 0);
   await editor.getByLabel("When visible").selectOption("sign_out");
   assert.equal(await editor.getByRole("checkbox").isVisible(), true);
   assert.equal(await editor.locator("form").evaluate(form => form.checkValidity()), false);
@@ -413,7 +432,14 @@ async function inspect(browser, width, reducedMotion) {
   await editor.getByRole("button", {name:"Confirm delete"}).click();
   await editor.waitFor({state:"hidden"});
   assert.equal(await page.locator("#site-rules li").count(), 0);
-  assert.equal(await page.getByRole("button", {name:"Add site rule"}).isEnabled(), true);
+  assert.equal(await addRule.isEnabled(), true);
+  await page.getByRole("button", {name:/Error handler/}).click();
+  await handler.getByRole("button", {name:/Network error/}).click();
+  await handler.getByRole("button", {name:"Delete",exact:true}).click();
+  await handler.getByRole("button", {name:"Confirm delete"}).click();
+  await handler.getByText(/No errors yet/).waitFor();
+  await handler.getByRole("button", {name:"Close",exact:true}).click();
+  assert.equal(await addRule.isDisabled(), true);
   assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
     [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
   await page.waitForFunction(() => document.getAnimations().length === 0);

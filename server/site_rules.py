@@ -1,7 +1,7 @@
 """Per-site error detectors and a bounded set of recovery actions."""
 import asyncio
 import json
-import re
+import sqlite3
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -11,39 +11,94 @@ ACTIONS = ("report", "reload", "clear_reload", "sign_out")
 COOLDOWN = 60
 
 
+def install_rules(db):
+    legacy = any(row["name"] == "selector" for row in db.execute("PRAGMA table_info(site_rules)"))
+    db.execute("SAVEPOINT split_errors")
+    if legacy:
+        db.execute("ALTER TABLE site_rules RENAME TO original_rules")
+    db.execute("""CREATE TABLE IF NOT EXISTS site_errors (
+        device_id TEXT NOT NULL, url TEXT NOT NULL, code TEXT NOT NULL, selector TEXT NOT NULL,
+        PRIMARY KEY (device_id, url, code),
+        FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS site_rules (
+        device_id TEXT NOT NULL, url TEXT NOT NULL, code TEXT NOT NULL, reaction TEXT NOT NULL,
+        PRIMARY KEY (device_id, url, code),
+        FOREIGN KEY (device_id, url, code) REFERENCES site_errors(device_id, url, code)
+        ON UPDATE CASCADE ON DELETE CASCADE)""")
+    if legacy:
+        db.execute("INSERT INTO site_errors SELECT device_id,url,code,selector FROM original_rules ORDER BY rowid")
+        db.execute("INSERT INTO site_rules SELECT device_id,url,code,reaction FROM original_rules ORDER BY rowid")
+        db.execute("DROP TABLE original_rules")
+    db.execute("RELEASE split_errors")
+
+
 def read_rules(db, site):
-    return [dict(row) for row in db.execute(
-        "SELECT code, selector, reaction FROM site_rules WHERE device_id=? AND url=? ORDER BY rowid", site)]
+    return [dict(row) for row in db.execute("""
+        SELECT code, selector, reaction FROM site_rules r JOIN site_errors USING(device_id,url,code)
+        WHERE device_id=? AND url=? ORDER BY r.rowid""", site)]
+
+
+def read_config(db, site):
+    errors = [dict(row) for row in db.execute(
+        "SELECT code,selector FROM site_errors WHERE device_id=? AND url=? ORDER BY rowid", site)]
+    rules = [dict(row) for row in db.execute(
+        "SELECT code,reaction FROM site_rules WHERE device_id=? AND url=? ORDER BY rowid", site)]
+    return {"errors": errors, "rules": rules}
+
+
+def error_name(value):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 64 or not value.replace("\u200c", "").isprintable():
+        raise ValueError("invalid_code")
+    return value.strip()
 
 
 def update_rules(db, site, data):
     action = data["action"]
     if action == "rule-list":
-        return read_rules(db, site)
-    code = data.get("code")
-    if not isinstance(code, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", code):
-        raise ValueError("invalid_code")
-    if action == "rule-delete":
-        db.execute("DELETE FROM site_rules WHERE device_id=? AND url=? AND code=?", (*site, code))
-    else:
-        reaction, selector = data.get("reaction"), data.get("selector")
+        return read_config(db, site)
+    code = error_name(data.get("code"))
+    where = " WHERE device_id=? AND url=? AND code=?"
+    if action == "error-save":
+        selector = data.get("selector")
+        if not isinstance(selector, str) or not 1 <= len(selector.strip()) <= 500:
+            raise ValueError("invalid_selector")
+        previous = data.get("previous")
+        try:
+            if previous is not None:
+                if not db.execute("UPDATE site_errors SET code=?,selector=?" + where,
+                                  (code, selector.strip(), *site, error_name(previous))).rowcount:
+                    raise ValueError("unknown_error")
+            else:
+                if len(read_config(db, site)["errors"]) >= 20:
+                    raise ValueError("error_limit")
+                db.execute("INSERT INTO site_errors VALUES (?,?,?,?)", (*site, code, selector.strip()))
+        except sqlite3.IntegrityError:
+            raise ValueError("duplicate_code") from None
+    elif action == "error-delete":
+        if db.execute("SELECT 1 FROM site_rules" + where, (*site, code)).fetchone() and data.get("cascade") is not True:
+            raise ValueError("linked_rule")
+        db.execute("DELETE FROM site_errors" + where, (*site, code))
+    elif action == "rule-delete":
+        db.execute("DELETE FROM site_rules" + where, (*site, code))
+    elif action == "rule-save":
+        if not db.execute("SELECT 1 FROM site_errors" + where, (*site, code)).fetchone():
+            raise ValueError("unknown_error")
+        reaction = data.get("reaction")
         if reaction not in ACTIONS:
             raise ValueError("invalid_reaction")
         if reaction == "sign_out" and data.get("confirmSignOut") is not True:
             raise ValueError("confirmation_required")
-        if not isinstance(selector, str) or not 1 <= len(selector.strip()) <= 500:
-            raise ValueError("invalid_selector")
-        rules = read_rules(db, site)
-        exists = any(rule["code"] == code for rule in rules)
-        if exists and not data.get("edit"):
-            raise ValueError("duplicate_code")
-        if not exists and len(rules) >= 20:
-            raise ValueError("rule_limit")
-        db.execute("""INSERT INTO site_rules VALUES (?, ?, ?, ?, ?)
-                      ON CONFLICT(device_id,url,code) DO UPDATE SET
-                      selector=excluded.selector, reaction=excluded.reaction""",
-                   (*site, code, selector.strip(), reaction))
-    return read_rules(db, site)
+        if data.get("edit") is True:
+            if not db.execute("UPDATE site_rules SET reaction=?" + where, (reaction, *site, code)).rowcount:
+                raise ValueError("unknown_rule")
+        else:
+            try:
+                db.execute("INSERT INTO site_rules VALUES (?,?,?,?)", (*site, code, reaction))
+            except sqlite3.IntegrityError:
+                raise ValueError("duplicate_rule") from None
+    else:
+        raise ValueError("invalid_action")
+    return read_config(db, site)
 
 
 # Only indexes cross the wire on a match. CSS is always passed as JSON data.

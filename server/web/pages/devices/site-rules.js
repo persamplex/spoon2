@@ -20,112 +20,175 @@ export function ruleMessage({code, outcome}) {
   return code + " · " + outcomes[outcome];
 }
 
-export function mountRules(root, lifetime, request) {
-  const options = {signal: lifetime};
-  const dialog = root.querySelector("#rule-editor");
+function editor(root, id) {
+  const dialog = root.querySelector(id);
   const form = dialog.querySelector("form");
-  const {code, selector, reaction, confirmSignOut} = form.elements;
+  const close = dialog.querySelector("[data-close-editor]");
+  const remove = form.querySelector("[data-rule-delete]");
+  const notify = createNotificationCenter(dialog);
+  close.onclick = () => dialog.close();
+  return {dialog, form, close, remove, notify, title:dialog.querySelector("h2")};
+}
+
+export function mountRules(root, lifetime, request) {
+  const errors = editor(root, "#error-editor");
+  const rules = editor(root, "#rule-editor");
+  const library = errors.dialog.querySelector("[data-error-library]");
+  const warning = errors.form.querySelector("[data-delete-warning]");
+  const {code:name, selector} = errors.form.elements;
+  const {code:choice, reaction, confirmSignOut} = rules.form.elements;
+  const tile = root.querySelector("[data-error-handler]");
+  const add = root.querySelector("[data-rule-add]");
+  let current, previous, editing, unassigned, linked;
+  const hasRule = code => current.rules.some(rule => rule.code === code);
+
+  function cards(list, open) {
+    return createCardList(list, {
+      key: item => item.code,
+      create: () => root.querySelector("#rule-template").content.firstElementChild.cloneNode(true),
+      update(node, item) {
+        node.querySelector("strong").textContent = item.code;
+        node.querySelector("code").textContent = item.selector || "";
+        node.querySelector("small").textContent = item.reaction ? reactions[item.reaction] :
+          hasRule(item.code) ? "Linked" : "No rule";
+        node.querySelector("button").onclick = () => open(item);
+      },
+    });
+  }
+  const renderErrors = cards(library.querySelector("ul"), openError);
+  const renderRules = cards(root.querySelector("#site-rules"), openRule);
+
+  function paint(config) {
+    current.rules = config.rules;
+    unassigned = config.errors.filter(error => !hasRule(error.code));
+    renderErrors(config.errors);
+    renderRules(config.rules);
+    const count = config.errors.length;
+    tile.querySelector("span").textContent = count + (count === 1 ? " error" : " errors");
+    tile.disabled = false;
+    add.disabled = !unassigned.length;
+    library.querySelector("[data-errors-empty]").hidden = Boolean(count);
+    const hint = root.querySelector("[data-rules-empty]");
+    hint.hidden = Boolean(config.rules.length);
+    hint.textContent = count ? "Choose + to assign a reaction to a saved error." : "Add an error in Error handler first.";
+  }
+
+  function showLibrary() {
+    library.hidden = false;
+    errors.form.hidden = true;
+    errors.title.textContent = "Error handler";
+    errors.close.textContent = "Close";
+    errors.close.onclick = () => errors.dialog.close();
+    if (!errors.dialog.open) errors.dialog.showModal();
+    errors.dialog.scrollTop = 0;
+  }
+
+  function openError(item) {
+    previous = item?.code;
+    linked = hasRule(previous);
+    name.value = previous || "";
+    selector.value = item?.selector || "";
+    library.hidden = true;
+    errors.form.hidden = false;
+    errors.title.textContent = item ? "Edit error" : "Add error";
+    errors.close.textContent = "Back";
+    errors.close.onclick = showLibrary;
+    errors.remove.hidden = !item;
+    errors.remove.textContent = "Delete";
+    warning.hidden = true;
+    name.focus();
+  }
+
   function showWarning() {
     confirmSignOut.checked = false;
     confirmSignOut.required = reaction.value === "sign_out";
     confirmSignOut.closest("label").hidden = !confirmSignOut.required;
   }
-  reaction.onchange = showWarning;
-  const tile = root.querySelector("[data-error-handler]");
-  const add = root.querySelector("[data-rule-add]");
-  const test = form.querySelector("[data-rule-test]");
-  const remove = form.querySelector("[data-rule-delete]");
-  const save = form.querySelector("[type=submit]");
-  const notify = createNotificationCenter(dialog);
-  const list = root.querySelector("#site-rules");
-  let current, editing, dismiss;
 
-  const render = createCardList(list, {
-    key: r => r.code,
-    create: () => root.querySelector("#rule-template").content.firstElementChild.cloneNode(true),
-    update(node, rule) {
-      node.querySelector("strong").textContent = rule.code;
-      node.querySelector("code").textContent = rule.selector;
-      node.querySelector("small").textContent = reactions[rule.reaction];
-      node.querySelector("button").onclick = () => open(rule);
-    },
-  });
-
-  function paint(rules) {
-    render(rules);
-    tile.querySelector("span").textContent = rules.length ? rules.length + (rules.length === 1 ? " rule" : " rules") : "Add a rule";
-    add.disabled = tile.disabled = false;
-  }
-
-  function open(rule) {
-    editing = Boolean(rule);
-    dialog.querySelector("h2").textContent = editing ? "Edit rule" : "Error handler";
-    code.value = rule?.code ?? "";
-    code.readOnly = editing;
-    selector.value = rule?.selector ?? "";
-    reaction.value = rule?.reaction ?? "report";
+  function openRule(item) {
+    editing = Boolean(item);
+    const items = editing ? [item] : unassigned;
+    choice.replaceChildren(...items.map(error => new Option(error.code, error.code)));
+    choice.disabled = editing;
+    reaction.value = item?.reaction || "report";
     showWarning();
-    remove.hidden = !editing;
-    remove.textContent = "Delete";
-    dialog.showModal();
-    (editing ? selector : code).focus();
+    rules.title.textContent = editing ? "Edit rule" : "Add rule";
+    rules.remove.hidden = !editing;
+    rules.remove.textContent = "Delete";
+    rules.dialog.showModal();
   }
 
-  async function submit(action) {
+  async function submit(ui, action, fields) {
     const view = current;
-    if (action !== "rule-delete") {
+    if (view.busy) return;
+    if (action === "error-save" || action === "rule-test") {
       if (!selector.reportValidity()) return;
       try { document.createDocumentFragment().querySelector(selector.value.trim()); }
-      catch { return notify("Invalid CSS selector.", "error"); }
+      catch { return ui.notify("Invalid CSS selector.", "error"); }
     }
-    const fields = {code: code.value.trim(), selector: selector.value.trim(), reaction: reaction.value, edit: editing,
-      confirmSignOut: confirmSignOut.checked};
-    save.disabled = test.disabled = remove.disabled = true;
-    dismiss?.();
+    const buttons = ui.dialog.querySelectorAll("button:not(.notice-close)");
+    view.busy = true;
+    buttons.forEach(button => button.disabled = true);
     try {
       const result = await request(action, view.url, fields);
       if (current !== view) return;
-      if (result.rules) {
-        paint(result.rules);
-        dialog.close();
-      } else {
-        dismiss = notify(result.visible ? "Visible match found." : "No visible match right now.",
-          result.visible ? "success" : "info");
+      if (action === "rule-test") {
+        ui.notify(result.visible ? "Visible match found." : "No visible match right now.", result.visible ? "success" : "info");
+        return;
       }
+      paint(result);
+      if (ui === errors) showLibrary();
+      else ui.dialog.close();
     } catch (error) {
-      if (current === view) dismiss = notify(({
-        duplicate_code: "This code already exists. Edit its rule instead.",
-        invalid_selector: "Invalid CSS selector.", rule_limit: "Maximum 20 rules per site.",
+      if (current === view) ui.notify(({
+        duplicate_code: "This name is already in use.", invalid_code: "Enter a valid error name.",
+        invalid_selector: "Invalid CSS selector.", error_limit: "Maximum 20 errors per site.",
         offline: "Connect this device to test.", tab_missing: "Open the saved site to test.",
         multiple_tabs: "Keep one matching tab open.", browser_busy: "Browser busy. Try again shortly.",
-      })[error.message] ?? "Could not complete the request. Try again.", "error");
+      })[error.message] || "Could not complete the request. Reopen this site and try again.", "error");
     } finally {
-      if (current === view) save.disabled = test.disabled = remove.disabled = false;
+      view.busy = false;
+      buttons.forEach(button => button.disabled = false);
     }
   }
 
-  for (const button of [tile, add]) button.addEventListener("click", () => open(), options);
-  dialog.querySelector("[data-rule-close]").onclick = () => dialog.close();
-  dialog.onclose = () => dismiss?.();
-  test.onclick = () => submit("rule-test");
-  remove.onclick = () => {
-    if (remove.textContent === "Delete") remove.textContent = "Confirm delete";
-    else void submit("rule-delete");
+  tile.onclick = showLibrary;
+  add.onclick = () => openRule();
+  library.querySelector("[data-add-error]").onclick = () => openError();
+  reaction.onchange = showWarning;
+  errors.form.querySelector("[data-rule-test]").onclick = () => submit(errors, "rule-test", {selector:selector.value.trim()});
+  errors.form.onsubmit = event => {
+    event.preventDefault();
+    void submit(errors, "error-save", {code:name.value.trim(), selector:selector.value.trim(), previous});
   };
-  form.onsubmit = event => { event.preventDefault(); void submit("rule-save"); };
+  rules.form.onsubmit = event => {
+    event.preventDefault();
+    void submit(rules, "rule-save", {code:choice.value, reaction:reaction.value, edit:editing, confirmSignOut:confirmSignOut.checked});
+  };
+  for (const ui of [errors, rules]) {
+    ui.dialog.oncancel = event => { if (current?.busy) event.preventDefault(); };
+    ui.remove.onclick = () => {
+      if (ui.remove.textContent === "Delete") {
+        ui.remove.textContent = "Confirm delete";
+        warning.hidden = ui !== errors || !linked;
+        warning.textContent = "Deleting this error also deletes its linked rule.";
+      } else if (ui === errors) void submit(ui, "error-delete", {code:previous, cascade:linked});
+      else void submit(ui, "rule-delete", {code:choice.value});
+    };
+  }
 
   return async url => {
     if ((current?.url ?? "") === url) return;
-    if (dialog.open) dialog.close();
+    for (const ui of [errors, rules]) ui.dialog.close();
     const view = current = url ? {url} : null;
-    render([]);
+    renderRules([]);
+    renderErrors([]);
     if (!view) return;
-    save.disabled = test.disabled = remove.disabled = false;
     add.disabled = tile.disabled = true;
     tile.querySelector("span").textContent = "Loading…";
     try {
-      const {rules} = await request("rule-list", url);
-      if (current === view) paint(rules);
+      const result = await request("rule-list", url);
+      if (current === view) paint(result);
     } catch {
       if (current === view) tile.querySelector("span").textContent = "Reopen site to retry";
     }

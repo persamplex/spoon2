@@ -112,19 +112,43 @@
       <h2 id="site-rules-title">Site rules</h2>
       <button type="button" aria-label="Add site rule" data-rule-add disabled>+</button>
     </div>
-    <ul id="site-rules" aria-label="Site rules"></ul>
+    <small data-rules-empty></small>
+    <ul id="site-rules" class="rule-list" aria-label="Site rules"></ul>
     <template id="rule-template">
       <li><button type="button" class="card"><strong></strong><code></code><small></small></button></li>
     </template>
   </section>
 </section>
-<dialog id="rule-editor" class="panel-dialog" aria-labelledby="rule-title">
-  <header class="card-heading"><h2 id="rule-title">Error handler</h2>
-    <button type="button" data-rule-close>Close</button>
+<dialog id="error-editor" class="panel-dialog rule-dialog" aria-labelledby="error-title">
+  <header class="card-heading"><h2 id="error-title">Error handler</h2>
+    <button type="button" data-close-editor>Close</button>
+  </header>
+  <section data-error-library>
+    <div class="card-heading">
+      <small>Saved errors</small>
+      <button type="button" class="button-primary" data-add-error data-icon="add">Add error</button>
+    </div>
+    <ul class="rule-list" aria-label="Saved errors"></ul>
+    <small data-errors-empty>No errors yet. Add a name and a CSS selector to get started.</small>
+  </section>
+  <form hidden>
+    <label>Error name<input name="code" required maxlength="64" placeholder="Service unavailable" autocomplete="off"></label>
+    <label>CSS selector<input name="selector" required maxlength="500" placeholder=".error-banner" spellcheck="false"></label>
+    <small>Test checks whether the element is visible. Assign a reaction in Site rules.</small>
+    <div class="button-group">
+      <button type="button" data-rule-test>Test</button>
+      <button type="submit" class="button-primary">Save error</button>
+      <button type="button" data-rule-delete class="button-danger" hidden>Delete</button>
+    </div>
+    <small data-delete-warning hidden></small>
+  </form>
+</dialog>
+<dialog id="rule-editor" class="panel-dialog rule-dialog" aria-labelledby="rule-title">
+  <header class="card-heading"><h2 id="rule-title">Add rule</h2>
+    <button type="button" data-close-editor>Close</button>
   </header>
   <form>
-    <label>Error code<input name="code" required maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="CHAT_ERROR" autocomplete="off"></label>
-    <label>CSS selector<input name="selector" required maxlength="500" placeholder=".error-banner" spellcheck="false"></label>
+    <label>Detected error<select name="code" required></select></label>
     <label>When visible<select name="reaction">
       <option value="report">Report only</option>
       <option value="reload">Reload page</option>
@@ -134,9 +158,8 @@
     <label class="rule-warning" hidden><input type="checkbox" name="confirmSignOut">
       I understand this clears cookies, local storage and this tab’s session storage, then reloads. Other tabs on this site may sign out and lose saved preferences.
     </label>
-    <small>Checked during final tests and API chat actions. First visible match stops the action. Test only checks visibility. Cache clearing affects this origin’s Cache Storage and keeps cookies.</small>
+    <small>Checked during final tests and API chat actions. First visible match stops the action. Cache clearing affects this origin’s Cache Storage and keeps cookies.</small>
     <div class="button-group">
-      <button type="button" data-rule-test>Test</button>
       <button type="submit" class="button-primary">Save rule</button>
       <button type="button" data-rule-delete class="button-danger" hidden>Delete</button>
     </div>

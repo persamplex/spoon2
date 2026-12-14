@@ -424,26 +424,55 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.login()
         device = await self.manage("add", name="Rules")
         fields = {"id": device["id"], "url": "https://example.test/"}
-        rule = {"code": "E_42", "selector": ".error", "reaction": "report"}
-        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "unknown_site"})
+        error = {"code": "E_42", "selector": ".error"}
+        rule = {"code": "E_42", "reaction": "report"}
+        self.assertEqual(await self.manage("error-save", **fields, **error), {"error": "unknown_site"})
         await self.manage("site-save", **fields)
-        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"rules": [rule]})
-        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "duplicate_code"})
-        self.assertEqual(await self.manage("rule-list", **fields), {"rules": [rule]})
+        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "unknown_error"})
+        self.assertEqual(await self.manage("error-save", **fields, **error), {"errors":[error], "rules":[]})
+        self.assertEqual(await self.manage("error-save", **fields, **error), {"error": "duplicate_code"})
+        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"errors":[error], "rules":[rule]})
+        self.assertEqual(await self.manage("rule-save", **fields, **rule), {"error": "duplicate_rule"})
         other = dict(fields, url=fields["url"] + "other")
         await self.manage("site-save", **other)
-        self.assertEqual(await self.manage("rule-list", **other), {"rules": []})
-        for key, value in (("code", "a b"), ("selector", ""), ("reaction", "script")):
-            result = await self.manage("rule-save", **fields, **dict(rule, **{key: value}))
+        self.assertEqual(await self.manage("rule-list", **other), {"errors": [], "rules": []})
+        for key, value in (("code", " "), ("selector", "")):
+            result = await self.manage("error-save", **fields, **dict(error, **{key: value}))
             self.assertEqual(result["error"], "invalid_" + key)
+        renamed = {"code":"خطای شبکه", "selector":".offline"}
+        rule["code"] = renamed["code"]
+        self.assertEqual(await self.manage("error-save", **fields, **renamed, previous="E_42"),
+                         {"errors":[renamed], "rules":[rule]})
+        self.assertEqual(await self.manage("error-delete", **fields, code=renamed["code"]), {"error":"linked_rule"})
         rule["reaction"] = "sign_out"
         self.assertEqual(await self.manage("rule-save", **fields, **rule, edit=True),
                          {"error": "confirmation_required"})
         self.assertEqual(await self.manage("rule-save", **fields, **rule, edit=True, confirmSignOut=True),
-                         {"rules": [rule]})
-        rule["reaction"] = "clear_reload"
-        self.assertEqual(await self.manage("rule-save", **fields, **rule, edit=True), {"rules": [rule]})
-        self.assertEqual(await self.manage("rule-delete", **fields, code="E_42"), {"rules": []})
+                         {"errors":[renamed], "rules":[rule]})
+        self.assertEqual(await self.manage("rule-delete", **fields, code=renamed["code"]),
+                         {"errors":[renamed], "rules":[]})
+        await self.manage("rule-save", **fields, code=renamed["code"], reaction="reload")
+        self.assertEqual(await self.manage("error-delete", **fields, code=renamed["code"], cascade=True),
+                         {"errors":[], "rules":[]})
+
+    async def test_split_saved_error_rules(self):
+        import sqlite3
+        from site_rules import install_rules, read_rules, read_config
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        db.executescript("""
+            PRAGMA foreign_keys=ON;
+            CREATE TABLE sites(device_id, url, PRIMARY KEY(device_id,url));
+            INSERT INTO sites VALUES ('d','u');
+            CREATE TABLE site_rules(device_id,url,code,selector,reaction);
+            INSERT INTO site_rules VALUES ('d','u','code','.error','reload');
+        """)
+        install_rules(db)
+        install_rules(db)
+        self.assertEqual(read_rules(db, ("d","u")), [{"code":"code","selector":".error","reaction":"reload"}])
+        db.execute("DELETE FROM sites")
+        self.assertEqual(read_config(db, ("d","u")), {"errors":[],"rules":[]})
 
     async def test_rule_cooldown_and_no_send(self):
         from connections import NativeBrowser

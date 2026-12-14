@@ -138,10 +138,16 @@ or `selector_required`.
 
 ### Site error rules
 
-In site settings, open **Error handler** or **+**. Enter a CSS selector, an
-error code (1–48 letters, digits, underscores or hyphens) and a reaction.
-Test checks visibility in the configured tab without running a reaction.
-Save up to 20 rules per device and URL. Click a saved rule to edit or delete it.
+Open **Error handler → Add error** to name a detector and enter its CSS
+selector. Test checks visibility only. The library stores up to 20 detectors
+per site and device. Click one to edit or delete it. Names can include spaces
+and Persian letters. Saving a detector alone never runs a reaction.
+
+Under **Site rules**, choose **+**, select a saved detector and set its
+reaction. Each detector can have one rule. Renaming a detector updates its
+rule. Removing a rule keeps the detector. Deleting a linked detector asks
+for confirmation and removes the rule too. Existing combined rules migrate
+automatically on startup.
 
 During final verification and each operator chat action, the first visible
 match in creation order stops the action and returns the code. No message is

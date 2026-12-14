@@ -88,11 +88,11 @@ async def manage_sites(registry, browsers, data):
     if not registry.secret(identifier):
         raise ValueError("unknown_device")
     action = data["action"]
-    if action.startswith("rule-"):
+    if action.startswith(("rule-", "error-")):
         with closing(registry.connect()) as db, db:
             site = action_context(db, {**data, "kind": KINDS[0]})[:2]
             if action != "rule-test":
-                return {"rules": update_rules(db, site, data)}
+                return update_rules(db, site, data)
         return await test_selector(connected_browser(browsers, identifier), site[1],
                                    validate_selector(data.get("selector")))
     if action == "site-test":
