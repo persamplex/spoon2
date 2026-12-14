@@ -45,6 +45,16 @@ async function inspect(browser, width, reducedMotion) {
   await page.getByRole("heading",{name:"Devices",exact:true}).waitFor();
   const first = page.getByRole("button",{name:/laptop/});
   await first.waitFor();
+  if (width >= 1000) {
+    const dimensions = await page.evaluate(() => ({
+      panel: document.querySelector(".devices-panel").getBoundingClientRect().width,
+      button: document.querySelector("#add-device").getBoundingClientRect().height,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+    }));
+    assert.ok(dimensions.panel >= 57 * dimensions.rem, "The Devices roster uses the wider frame.");
+    assert.ok(dimensions.button >= 2.75 * dimensions.rem && dimensions.button < 3 * dimensions.rem,
+              "The roster actions are compact while keeping a 44px target.");
+  }
   await page.waitForFunction(() => document.querySelector(".brand-mark").naturalWidth > 0);
   assert.equal(await page.locator('link[rel="icon"]').getAttribute("href"),
                await page.locator(".brand-mark").getAttribute("src"));

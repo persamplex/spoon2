@@ -1,4 +1,21 @@
 .devices-panel { max-width: 53rem; margin-inline: auto; }
+.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) {
+  inline-size: 100%;
+  max-inline-size: 58rem;
+  min-block-size: min(25rem, 100%);
+}
+.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) > .page-header {
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+}
+.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) #page-title {
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+}
+.devices-panel:has(#unlock[hidden]):has(#devices:not([hidden])) .page-actions button {
+  min-height: 2.75rem;
+  padding: .5rem .85rem;
+  font-size: .94rem;
+}
 .devices-panel:has(#unlock:not([hidden])) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -68,11 +85,13 @@
   gap: .3rem;
   width: 100%;
   height: 100%;
-  min-height: 7rem;
+  min-height: 6.4rem;
+  padding: .85rem;
   color: var(--ink);
   text-align: start;
 }
 .device-open:hover:not(:disabled) { background: var(--card); border-color: var(--accent); }
+.device-open .card-symbol { width: 2.4rem; height: 2.4rem; }
 .device-open strong, #page-title { overflow-wrap: anywhere; }
 .devices-panel:has(#device-tools:not([hidden])) > .page-header {
   gap: 1.1rem 2rem;
