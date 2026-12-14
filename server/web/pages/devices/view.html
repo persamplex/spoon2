@@ -98,9 +98,9 @@
   <section class="site-settings-section" aria-labelledby="site-actions-title">
     <h2 id="site-actions-title">Actions</h2>
     <div class="site-action-slots">
-      <button type="button" class="card" data-site-action="input-box">Input box</button>
-      <button type="button" class="card" data-site-action="answer-box">Answer box</button>
-      <button type="button" class="card" data-site-action="send-button">Send button</button>
+      <button type="button" class="card" data-site-action>
+        Chat action <span data-action-verification>Not verified</span>
+      </button>
     </div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
@@ -118,38 +118,33 @@
 <dialog id="site-action-editor" class="panel-dialog" aria-labelledby="site-action-title">
   <form>
     <div class="card-heading">
-      <h2 id="site-action-title"></h2>
+      <h2 id="site-action-title">Chat action</h2>
       <div class="button-group">
         <button type="button" data-action-help aria-label="Action help" aria-expanded="false" aria-controls="site-action-help">?</button>
         <button type="button" data-action-close>Close</button>
       </div>
     </div>
     <aside id="site-action-help" class="card" hidden>
-      <p data-action-instructions></p>
-      <p>Example CSS selector</p>
-      <pre><code data-action-example></code></pre>
-      <p>Open the configured page in the connected browser. Test checks for a unique matching element. Save the selector for API runs. Use Copy console test for custom JavaScript.</p>
+      <p>Keep one tab open at the saved URL. Choose one visible element for each selector. For Answer box, select only the text of the latest answer. If the chat is empty, send a message manually first.</p>
+      <p>Test each element, then leave the input empty and run the final test. It sends a one-time number and saves the selectors only if the answer matches.</p>
     </aside>
-    <div data-action-selector>
-      <label for="site-action-selector">CSS selector for browser and API</label>
-      <input id="site-action-selector" name="selector" maxlength="500" spellcheck="false" autocomplete="off">
-    </div>
-    <div data-action-message hidden>
-      <label for="site-action-message">Test text · <code>message</code></label>
-      <input id="site-action-message" name="message" maxlength="4000" value="Hello!" autocomplete="off">
-    </div>
-    <div class="action-code">
-      <label for="site-action-source">JavaScript</label>
-      <div class="action-code-body">
-        <pre data-code-lines aria-hidden="true">1</pre>
-        <textarea id="site-action-source" name="source" rows="10" maxlength="16000"
-          wrap="off" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <div class="action-selectors">
+      <div data-action-field="input-box">
+        <label for="action-input">Input box</label>
+        <div class="action-selector"><input id="action-input" placeholder='[data-testid="composer-input"]' maxlength="500" spellcheck="false"><button type="button" data-test-element aria-label="Test Input box">Test</button></div>
+        <small aria-live="polite"></small>
+      </div>
+      <div data-action-field="send-button">
+        <label for="action-send">Send button</label>
+        <div class="action-selector"><input id="action-send" placeholder='button[aria-label="Send"]' maxlength="500" spellcheck="false"><button type="button" data-test-element aria-label="Test Send button">Test</button></div>
+        <small aria-live="polite"></small>
+      </div>
+      <div data-action-field="answer-box">
+        <label for="action-answer">Answer box</label>
+        <div class="action-selector"><input id="action-answer" placeholder=".assistant-answer:last-child" maxlength="500" spellcheck="false"><button type="button" data-test-element aria-label="Test Answer box">Test</button></div>
+        <small aria-live="polite"></small>
       </div>
     </div>
-    <div class="button-group">
-      <button type="button" data-action-test>Test on browser</button>
-      <button type="button" data-action-copy>Copy console test</button>
-      <button type="submit" class="button-primary">Save</button>
-    </div>
+    <button type="submit" class="button-primary" disabled>Run final test</button>
   </form>
 </dialog>

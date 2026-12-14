@@ -2,11 +2,13 @@
 import asyncio
 import json
 import secrets
+from contextlib import asynccontextmanager
 
 from websockets.exceptions import ConnectionClosed
 
+ANSWER_STABLE_SECONDS = 1.8
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty}) => {
   const page = new URL(location.href);
   page.hash = "";
   const expected = new URL(url);
@@ -29,6 +31,7 @@ COMMAND = r"""({url, kind, selector, message, check}) => {
       return {error: "element_unavailable"};
     }
     if (check) return {ok: true};
+    if (requireEmpty && (field ? element.value : element.innerText).trim()) return {error: "input_not_empty"};
     element.focus();
     if (field) {
       const fieldType = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
@@ -74,10 +77,13 @@ async def command(socket, method, params=None, session=None):
             return response["result"]
 
 
-async def run_on_tab(browser, fields):
+@asynccontextmanager
+async def configured_tab(browser, url):
     socket = browser.socket
-    url = fields["url"].split("#", 1)[0]
+    url = url.split("#", 1)[0]
     session = None
+    if browser.operator_lock.locked():
+        raise ValueError("browser_busy")
     async with browser.operator_lock:
         try:
             async with asyncio.timeout(5):
@@ -88,22 +94,7 @@ async def run_on_tab(browser, fields):
                 session = (await command(socket, "Target.attachToTarget", {
                     "targetId": matches[0]["targetId"], "flatten": True,
                 }))["sessionId"]
-                expression = "(" + COMMAND + ")(" + json.dumps(fields) + ")"
-                reply = await command(socket, "Runtime.evaluate", {
-                    "expression": expression, "returnByValue": True, "timeout": 1000,
-                }, session)
-                result = reply.get("result", {}).get("value")
-                if not isinstance(result, dict):
-                    raise ValueError("browser_command_failed")
-                if "error" in result:
-                    code = result["error"]
-                    if code in ("wrong_tab", "invalid_selector", "ambiguous_selector",
-                                "element_missing", "element_unavailable", "input_failed"):
-                        raise ValueError(code)
-                    raise ValueError("browser_command_failed")
-                answer = result.get("answer")
-                return {"ok": True, **({"answer": answer[:32000]} if
-                        fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
+            yield socket, session
         except (ConnectionClosed, TimeoutError, KeyError, TypeError, json.JSONDecodeError):
             raise ValueError("browser_unavailable") from None
         finally:
@@ -114,3 +105,71 @@ async def run_on_tab(browser, fields):
                 except (ConnectionClosed, TimeoutError, ValueError, KeyError):
                     pass
 
+
+async def evaluate(tab, fields):
+    socket, session = tab
+    expression = "(" + COMMAND + ")(" + json.dumps(fields) + ")"
+    async with asyncio.timeout(3):
+        reply = await command(socket, "Runtime.evaluate", {
+            "expression": expression, "returnByValue": True, "timeout": 1000,
+        }, session)
+    result = reply.get("result", {}).get("value")
+    if not isinstance(result, dict):
+        raise ValueError("browser_command_failed")
+    if "error" in result:
+        code = result["error"]
+        if code in ("wrong_tab", "invalid_selector", "ambiguous_selector",
+                    "element_missing", "element_unavailable", "input_failed", "input_not_empty"):
+            raise ValueError(code)
+        raise ValueError("browser_command_failed")
+    if result.get("ok") is not True:
+        raise ValueError("browser_command_failed")
+    answer = result.get("answer")
+    return {"ok": True, **({"answer": answer[:32000]} if
+            fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
+
+
+async def run_on_tab(browser, fields):
+    async with configured_tab(browser, fields["url"]) as tab:
+        return await evaluate(tab, fields)
+
+
+async def verify_chat(browser, url, selectors):
+    async with configured_tab(browser, url) as tab:
+        async def run(kind, **fields):
+            return await evaluate(tab, {"url": url, "kind": kind, "selector": selectors[kind], **fields})
+
+        for kind in KINDS:
+            await run(kind, check=True)
+        baseline = (await run("answer-box")).get("answer", "").strip()
+        number = str(100000 + secrets.randbelow(900000))
+        if number == baseline:
+            number = str(100000 + (int(number) - 99999) % 900000)
+        await run("input-box", requireEmpty=True, message="Reply with exactly this number and nothing else: " + number)
+        loop = asyncio.get_running_loop()
+        ready_until = loop.time() + 3
+        while True:
+            try:
+                await run("send-button")
+                break
+            except ValueError as error:
+                if str(error) not in ("element_unavailable", "element_missing") or loop.time() >= ready_until:
+                    raise
+                await asyncio.sleep(.25)
+        ends = loop.time() + 28
+        matched_at = None
+        while loop.time() < ends:
+            try:
+                answer = (await run("answer-box")).get("answer", "").strip()
+                if answer == number:
+                    matched_at = loop.time() if matched_at is None else matched_at
+                    if loop.time() - matched_at >= ANSWER_STABLE_SECONDS:
+                        return
+                else:
+                    matched_at = None
+            except ValueError as error:
+                if str(error) not in ("element_missing", "element_unavailable"):
+                    raise
+                matched_at = None
+            await asyncio.sleep(.6)
+        raise ValueError("answer_not_verified")

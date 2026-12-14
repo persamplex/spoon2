@@ -27,11 +27,11 @@ export async function updateSession(action, signal, password) {
   if (!response.ok) throw new Error("Could not update the panel session.");
 }
 
-export function manageDevice(fields, signal) {
+export function manageDevice(fields, signal, timeoutMs = REQUEST_TIMEOUT) {
   const url = new URL("../devices/ws", document.baseURI);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return new Promise((resolve, reject) => {
-    const timeout = AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT)]);
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
     timeout.throwIfAborted();
     const socket = new WebSocket(url);
     const events = new AbortController();

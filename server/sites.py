@@ -1,13 +1,16 @@
 """Device bookmarks and a single, explicit browser preview action."""
 import asyncio
 from contextlib import closing
+import hashlib
+import hmac
 import json
 import secrets
+from time import time
 from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 
-from site_browser_actions import KINDS, run_on_tab, validate_selector
+from site_browser_actions import KINDS, run_on_tab, validate_selector, verify_chat
 
 
 def site_url(value):
@@ -72,6 +75,12 @@ def configured_selector(db, fields, default=None):
     return default
 
 
+def save_selector(db, fields, selector):
+    db.execute("""INSERT INTO site_action_selectors VALUES (?, ?, ?, ?)
+                  ON CONFLICT(device_id, url, kind) DO UPDATE SET selector = excluded.selector""",
+               (*fields, selector))
+
+
 def site_action(db, data):
     fields = action_context(db, data)
     if data["action"] == "site-action-save":
@@ -90,9 +99,8 @@ def site_action(db, data):
             if selector == "":
                 db.execute("DELETE FROM site_action_selectors WHERE device_id = ? AND url = ? AND kind = ?", fields)
             else:
-                db.execute("""INSERT INTO site_action_selectors VALUES (?, ?, ?, ?)
-                              ON CONFLICT(device_id, url, kind) DO UPDATE SET selector = excluded.selector""",
-                           (*fields, validate_selector(selector)))
+                save_selector(db, fields, validate_selector(selector))
+            db.execute("DELETE FROM verified_site_actions WHERE device_id = ? AND url = ?", fields[:2])
         return {"saved": True}
     row = db.execute("SELECT source FROM site_actions WHERE device_id = ? AND url = ? AND kind = ?", fields).fetchone()
     selector = configured_selector(db, fields, "")
@@ -133,5 +141,55 @@ async def site_browser_action(registry, browsers, data, *, check):
         raise ValueError("offline")
     if browser.operator_lock.locked():
         raise ValueError("browser_busy")
-    return await run_on_tab(browser, {"url": url, "kind": kind, "selector": selector,
+    result = await run_on_tab(browser, {"url": url, "kind": kind, "selector": selector,
                                       "message": message if kind == "input-box" and not check else "", "check": check})
+    if check:
+        expires = int(time()) + 600
+        result["proof"] = f"{expires}." + check_signature(registry, expires, fields, selector)
+    return result
+
+
+def check_signature(registry, expires, fields, selector):
+    payload = json.dumps(["spoon2.site-check.v1", expires, *fields, selector]).encode()
+    return hmac.new(registry.master_key, payload, hashlib.sha256).hexdigest()
+
+
+def valid_proof(registry, proof, fields, selector):
+    if not isinstance(proof, str) or not proof.isascii() or len(proof) > 85:
+        return False
+    expires, _, signature = proof.partition(".")
+    return (expires.isdecimal() and int(expires) >= time() and
+            hmac.compare_digest(signature, check_signature(registry, int(expires), fields, selector)))
+
+
+async def site_flow(registry, browsers, data):
+    if registry is None:
+        raise ValueError("enrollment_disabled")
+    with closing(registry.connect()) as db:
+        identifier, url, _ = action_context(db, {**data, "kind": KINDS[0]})
+        if data["action"] == "site-flow-get":
+            verified = db.execute("SELECT 1 FROM verified_site_actions WHERE device_id = ? AND url = ?",
+                                  (identifier, url)).fetchone()
+            return {"verified": bool(verified),
+                    "selectors": {kind: configured_selector(db, (identifier, url, kind), "") for kind in KINDS}}
+    drafts, proofs = data.get("selectors"), data.get("proofs")
+    if not isinstance(drafts, dict) or not isinstance(proofs, dict):
+        raise ValueError("checks_required")
+    selectors = {kind: validate_selector(drafts.get(kind)) for kind in KINDS}
+    if not all(valid_proof(registry, proofs.get(kind), (identifier, url, kind), selectors[kind]) for kind in KINDS):
+        raise ValueError("checks_required")
+    browser = next((b for b in browsers if b.device.id == identifier), None)
+    if browser is None:
+        raise ValueError("offline")
+    if browser.operator_lock.locked():
+        raise ValueError("browser_busy")
+    with closing(registry.connect()) as db, db:
+        db.execute("DELETE FROM verified_site_actions WHERE device_id = ? AND url = ?", (identifier, url))
+    async with asyncio.timeout(50):
+        await verify_chat(browser, url, selectors)
+    with closing(registry.connect()) as db, db:
+        action_context(db, {**data, "kind": KINDS[0]})
+        for kind, selector in selectors.items():
+            save_selector(db, (identifier, url, kind), selector)
+        db.execute("INSERT OR REPLACE INTO verified_site_actions VALUES (?, ?)", (identifier, url))
+    return {"verified": True}

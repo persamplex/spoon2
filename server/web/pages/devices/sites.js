@@ -67,10 +67,10 @@ export function mountSites(root, lifetime, navigate) {
   });
   let device, controller, tested;
 
-  const closeActions = mountSiteActions(root, lifetime, request, () => address.textContent);
+  const actions = mountSiteActions(root, lifetime, request);
 
   function reset() {
-    closeActions();
+    actions.show("");
     controller?.abort();
     controller = new AbortController();
     tested = undefined;
@@ -81,9 +81,9 @@ export function mountSites(root, lifetime, navigate) {
     form.reset();
   }
 
-  async function request(action, url, fields = {}) {
+  async function request(action, url, fields = {}, timeoutMs) {
     const signal = AbortSignal.any([lifetime, controller.signal]);
-    const result = await manageDevice({ action, id: device, url, ...fields }, signal);
+    const result = await manageDevice({ action, id: device, url, ...fields }, signal, timeoutMs);
     signal.throwIfAborted();
     if (result.error) throw new Error(result.error);
     return result;
@@ -163,6 +163,7 @@ export function mountSites(root, lifetime, navigate) {
     form.hidden = tools.hidden = !editing;
     settings.hidden = settingsTools.hidden = !configuring;
     address.textContent = view || "";
+    actions.show(view || "");
   }
 
   const tools = root.querySelector("#site-tools");

@@ -89,11 +89,14 @@ heartbeat. The operator CDP endpoint still requires exactly one connected bridge
 
 ### Run a site action through the operator API
 
-In each action, configure a CSS selector that matches exactly one visible
-element and save it. **Test on browser** checks the draft selector on the
-connected browser without typing, sending a message, or reading answer text.
-Keep exactly one tab open at the saved URL. Custom JavaScript uses the separate
-manual console test.
+Open **Chat action**, enter the CSS selectors for Input box, Send button and
+Answer box, and test each element. The read-only element tests require one
+visible match. Keep one tab open at the saved URL. Pick only the latest answer
+text. If the conversation has no answer yet, create one manually before testing.
+Leave the input empty before the final test.
+
+**Run final test** sends one random number challenge. The selectors are saved
+and the card shows Verified only if the answer is exactly that number.
 
 Connect to `wss://HOST/spoon2/manage` with
 `Authorization: Bearer OPERATOR_KEY`, send one JSON message, and read one reply.

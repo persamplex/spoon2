@@ -1,6 +1,7 @@
 """Exercise the server's device API and WebSocket lifecycle on loopback."""
 
 import asyncio
+from contextlib import asynccontextmanager
 import hmac
 import json
 import os
@@ -9,7 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -20,6 +21,7 @@ from websockets.exceptions import InvalidStatus
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 from app import build_router
 from config import Settings
+from site_browser_actions import verify_chat
 
 PASSWORD = "test-42"
 SHARED = "shared-" + "s" * 32
@@ -283,7 +285,65 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("manual-only", expression)
                 self.assertNotIn("#ignored", expression)
                 await reply("Target.detachFromTarget", {})
-                self.assertEqual(await task, {"ok": True} if check else {"result": {"ok": True}})
+                result = await task
+                if check:
+                    self.assertTrue(result["ok"])
+                    self.assertIn("proof", result)
+                else:
+                    self.assertEqual(result, {"result": {"ok": True}})
+
+    async def test_site_flow_requires_checks_for_current_selectors_and_saves_on_pass(self):
+        await self.login()
+        device = await self.manage("add", name="Flow fixture")
+        fields = {"id": device["id"], "url": "https://example.com/chat"}
+        selectors = {"input-box": "#input", "send-button": "#send", "answer-box": "#answer"}
+        await self.manage("site-save", **fields)
+        missing = await self.manage("site-flow-verify", **fields, selectors=selectors, proofs={})
+        self.assertEqual(missing, {"error": "checks_required"})
+        async with connect(f"ws://{self.address}/native/ws") as browser:
+            await self.authenticate(browser, device["secret"], device_id=device["id"])
+            with patch("sites.run_on_tab", AsyncMock(return_value={"ok": True})):
+                proofs = {kind: (await self.manage("site-action-check", **fields, kind=kind,
+                                                   selector=value))["proof"]
+                          for kind, value in selectors.items()}
+            changed = await self.manage("site-flow-verify", **fields,
+                                        selectors={**selectors, "input-box": "#wrong"}, proofs=proofs)
+            self.assertEqual(changed, {"error": "checks_required"})
+            with patch("sites.verify_chat", AsyncMock(side_effect=ValueError("answer_not_verified"))):
+                rejected = await self.manage("site-flow-verify", **fields, selectors=selectors, proofs=proofs)
+                self.assertEqual(rejected, {"error": "answer_not_verified"})
+            self.assertFalse((await self.manage("site-flow-get", **fields))["verified"])
+            with patch("sites.verify_chat", AsyncMock()) as verify:
+                self.assertEqual(await self.manage("site-flow-verify", **fields, selectors=selectors, proofs=proofs),
+                                 {"verified": True})
+                self.assertEqual(verify.await_args.args[1:], (fields["url"], selectors))
+            self.assertEqual(await self.manage("site-flow-get", **fields), {"verified": True, "selectors": selectors})
+
+    async def test_number_challenge_types_and_sends_once_and_requires_exact_reply(self):
+        selectors = {"input-box": "#input", "send-button": "#send", "answer-box": "#answer"}
+        called = []
+
+        @asynccontextmanager
+        async def tab(browser, url):
+            yield object()
+
+        answers = iter(("Previous answer", "The number is 123456", "123456"))
+
+        async def run(_, fields):
+            called.append(fields)
+            if fields["kind"] == "answer-box" and not fields.get("check"):
+                return {"ok": True, "answer": next(answers)}
+            return {"ok": True}
+
+        with patch("site_browser_actions.configured_tab", tab), patch("site_browser_actions.evaluate", run), \
+                patch("site_browser_actions.secrets.randbelow", return_value=23456), \
+                patch("site_browser_actions.ANSWER_STABLE_SECONDS", 0):
+            await verify_chat(object(), "https://example.test/chat", selectors)
+        self.assertEqual([row["kind"] for row in called[:3]], list(selectors))
+        sent = [row for row in called if row["kind"] == "send-button" and not row.get("check")]
+        self.assertEqual(len(sent), 1)
+        self.assertTrue(called[4]["message"].endswith("123456"))
+        self.assertEqual(len(called), 8)
 
     async def test_brand_asset_serves_png(self):
         def read():

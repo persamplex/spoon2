@@ -1,4 +1,3 @@
-const vm = require("node:vm");
 const {execFileSync} = require("node:child_process");
 const http = require("node:http");
 const assert = require("node:assert/strict");
@@ -67,23 +66,18 @@ async function inspectBrowserActions(browser) {
 
 async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      value: {async writeText(text) { window.copiedAction = text; }},
-    });
-  });
   const sites = ["https://example.net/"];
   const actions = new Map();
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
-    const {action, url, kind, source, selector} = JSON.parse(raw);
-    const key = JSON.stringify([url, kind]);
-    if (action === "site-action-save") {
-      actions.set(key, {source, selector});
-      return ws.send(JSON.stringify({saved:true}));
-    }
-    if (action === "site-action-get") return ws.send(JSON.stringify(actions.get(key) ?? {source:""}));
+    const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
+    if (action === "site-flow-get") return ws.send(JSON.stringify(actions.get(url) ?? {verified:false, selectors:{}}));
     if (action === "site-action-check") return ws.send(JSON.stringify(
-      selector === "#composer" ? {ok:true} : {error:"element_missing"}));
+      selector.startsWith("#") ? {ok:true, proof:kind} : {error:"element_missing"}));
+    if (action === "site-flow-verify") {
+      assert.equal(Object.keys(proofs).length, 3);
+      actions.set(url, {verified:true, selectors});
+      return ws.send(JSON.stringify({verified:true}));
+    }
     if (action === "site-save") sites.push(url);
     ws.send(JSON.stringify(action === "site-test" ? {opened:true} : {sites}));
   }));
@@ -179,53 +173,36 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
-  assert.equal(await page.locator(".site-action-slots .card").count(), 3);
+  assert.equal(await page.locator(".site-action-slots .card").count(), 1);
   assert.equal(await page.locator(".site-rule-slots li").count(), 3);
   assert.equal(await page.getByRole("button", {name:"Add site rule"}).isDisabled(), true);
   assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
     [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const dialog = page.locator("#site-action-editor");
-  const source = dialog.getByLabel("JavaScript");
-  const body = "document.querySelector('textarea').value = message;\nreturn message;";
-  const testMessage = "سلام \"Spoon2\"";
-  await page.getByRole("button", {name:"Input box"}).click();
+  const tile = page.getByRole("button", {name:/Chat action/});
+  await tile.click();
+  const final = dialog.getByRole("button", {name:"Run final test"});
+  assert.equal(await final.isDisabled(), true);
   await dialog.getByRole("button", {name:"Action help"}).click();
-  await dialog.locator("[data-action-example]").getByText(/composer-input/).waitFor();
+  await dialog.getByText(/Keep one tab open/).waitFor();
   await dialog.getByRole("button", {name:"Action help"}).click();
-  await dialog.getByLabel("CSS selector for browser and API").fill("#composer");
-  await dialog.getByRole("button", {name:"Test on browser"}).click();
-  await dialog.getByText("Browser test passed. One matching element found.").waitFor();
-  await source.fill("return (");
-  await dialog.getByText("Syntax error near line 1.").waitFor();
-  await source.fill(body);
-  await dialog.getByText("Syntax is valid.", {exact:true}).waitFor();
-  await dialog.getByLabel("Test text").fill(testMessage);
-  assert.equal(await dialog.locator("[data-code-lines]").textContent(), "1\n2");
-  await dialog.getByRole("button", {name:"Copy console test"}).click();
-  await dialog.getByText(/Copied. Paste into/).waitFor();
-  const copied = await page.evaluate(() => window.copiedAction);
-  const input = {value: ""};
-  const notes = [];
-  const context = {
-    location: {origin: "https://example.org"},
-    document: {querySelector: () => input},
-    console: {info: (...args) => notes.push(args), error: error => { throw error; }},
-  };
-  await vm.runInNewContext(copied, context);
-  assert.equal(input.value, testMessage);
-  assert.equal(notes[0][1], testMessage);
-  await dialog.getByRole("button", {name:"Save",exact:true}).click();
-  await dialog.getByText("Saved.", {exact:true}).waitFor();
+  for (const [label, selector] of [["Input box", "#input"], ["Send button", "#send"], ["Answer box", "#answer"]]) {
+    const field = dialog.getByLabel(label, {exact:true});
+    await field.fill(selector);
+    await dialog.getByRole("button", {name:`Test ${label}`}).click();
+    await field.locator("../..").getByText("Passed", {exact:true}).waitFor();
+    assert.equal(await final.isDisabled(), label !== "Answer box");
+  }
+  await dialog.getByLabel("Answer box", {exact:true}).fill("#latest");
+  assert.equal(await final.isDisabled(), true);
+  await dialog.getByRole("button", {name:"Test Answer box"}).click();
+  await final.click();
+  await dialog.getByText("Final test passed. Chat action verified and saved.", {exact:true}).waitFor();
   await dialog.getByRole("button", {name:"Close"}).click();
-  await page.getByRole("button", {name:"Answer box"}).click();
-  await dialog.getByRole("heading", {name:"Answer box"}).waitFor();
-  assert.equal(await dialog.getByLabel("Test text").isVisible(), false);
-  await source.waitFor();
-  assert.equal(await source.inputValue(), "");
-  await dialog.getByRole("button", {name:"Close"}).click();
-  await page.getByRole("button", {name:"Input box"}).click();
-  await page.waitForFunction(body => document.querySelector("#site-action-source").value === body, body);
+  assert.equal(await tile.getAttribute("data-verified"), "");
+  await tile.click();
+  assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#latest");
   await dialog.getByRole("button", {name:"Close"}).click();
   await page.locator("#site-settings-back").click();
   await site.waitFor();
