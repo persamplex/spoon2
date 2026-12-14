@@ -43,7 +43,7 @@ async function inspect(browser, width, reducedMotion) {
     if (action === "site-save") sites.push(url);
     ws.send(JSON.stringify(action === "site-test" ? {opened:true} : {sites}));
   }));
-  await page.route("https://example.org/favicon.ico", route =>
+  await page.route("https://example.org/favicon.ico?size=32", route =>
     route.fulfill({path:path.join(root, "assets/spoon2.png"), contentType:"image/png"}));
   const errors = [];
   page.on("pageerror",error=>errors.push(error.message));

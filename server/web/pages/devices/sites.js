@@ -15,7 +15,7 @@ function tile(node, href) {
   icon.alt = "";
   icon.referrerPolicy = "no-referrer";
   icon.onerror = () => icon.replaceWith(url.hostname[0].toUpperCase());
-  const source = new URL("/favicon.ico", url);
+  const source = new URL("/favicon.ico?size=32", url);
   source.protocol = "https:";
   icon.src = source.href;
   const label = document.createElement("small");
