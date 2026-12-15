@@ -75,6 +75,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   const busy = '[aria-busy=true],[data-streaming=true]';
   if (final && (content.closest(busy) || content.querySelector(busy))) return {ok: true};
   if ((snapshot || final) && content.innerText.length > 32000) return {error:"answer_too_long"};
+  if (!snapshot) return {ok:true, answer:content.innerText.slice(0,32000)};
   return {ok: true, answer: content.innerText.slice(0,32000),
           count: document.querySelectorAll(selector).length, busy: !!(content.closest(busy) || content.querySelector(busy))};
 }"""
