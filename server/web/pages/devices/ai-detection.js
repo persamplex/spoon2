@@ -5,6 +5,10 @@ const stages = {
   reading: [4, "Details sent. AI is analyzing the controls…"],
   validating: [5, "Checking the suggestions against the live page…"],
   opening: [6, "Opening the suggested menu…"],
+  retry_ai_invalid: [5, "Invalid response. Checking control IDs and types again…"],
+  retry_ai_empty: [5, "No usable options. Looking for hidden menus…"],
+  retry_ai_changed: [5, "Page changed. Refreshing the list of controls…"],
+  retry_ai_partial: [5, "Some controls were missed. Checking the full set…"],
   rescanning: [2, "Reading the newly visible controls…"],
 };
 const messages = {
@@ -13,6 +17,7 @@ const messages = {
   offline: "Connect the target device first.",
   browser_busy: "The browser is busy. Try again shortly.",
   multiple_tabs: "Close duplicate tabs for this website and try again.",
+  ai_partial: "AI could not verify the full set of controls. Try manual detection.",
   ai_empty: "No matching controls found. Make the relevant menu, reply or alert visible and try again.",
   ai_changed: "The page changed during detection. Reopen the site and try again.",
   ai_invalid: "AI returned an unusable selection. Try again or use manual detection.",
@@ -40,19 +45,26 @@ export function mountDetection(dialog, request, context, apply, notify) {
     modal.querySelector("button").onclick = cancel;
     modal.oncancel = cancel;
     dialog.addEventListener("close", cancel);
-    let pass = 1;
+    let pass = 1, retry = 0, reason = "";
     function update(stage) {
       if (!Object.hasOwn(stages, stage)) return;
       if (stage === "rescanning") pass++;
       const [step, text] = stages[stage];
-      modal.querySelector("small").textContent = "Pass " + pass + " · Step " + step + " of 6";
+      if (stage.startsWith("retry_")) {
+        retry++;
+        reason = text.split(".")[0];
+      }
+      if (stage === "opening") reason = "";
+      modal.querySelector("small").textContent = (reason ? "Retry " + retry + " of 2" : "Pass " + pass) +
+        " · Step " + step + " of 6";
       modal.querySelector("progress").value = step;
-      modal.querySelector("p").textContent = text;
+      modal.querySelector("p").textContent = reason && !stage.startsWith("retry_") ?
+        reason + ". " + (stage === "sending" ? "Sending updated controls and validation feedback…" : text) : text;
     }
     update("checking");
     modal.showModal();
     try {
-      const result = await request("site-ai-detect", url, {kind}, 320000, task.signal, update);
+      const result = await request("site-ai-detect", url, {kind}, 530000, task.signal, update);
       if (dialog.open && !task.signal.aborted && context().url === url) {
         modal.close();
         apply(result);

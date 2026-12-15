@@ -1,5 +1,5 @@
 // Runs inside menu.js so discovery and replay use the same element references.
-({kind, path, open, documentId}, {origin, control, group, enabled, label, describe, find, power, powerChoices, sliderChoices}) => {
+({kind, path, open, documentId}, {origin, picker, control, group, enabled, label, describe, find, power, powerChoices, sliderChoices}) => {
   const identity = performance.timeOrigin;
   if (location.origin !== origin || (documentId && documentId !== identity)) return {error:'wrong_tab'};
   const candidates = [], nodes = [];
@@ -38,8 +38,14 @@
     const words = [...new Set(tokens.toLowerCase().match(hints) || [])].slice(0,8);
     const info = {id:nodes.length+1,type,tag:el.localName,role:el.role,words,
       composer:!!el.closest('form,[class*=composer],[data-testid*=composer]')};
+    const menu = el.closest('[role=menu],[role=listbox]');
+    const model = label(el).match(/^(?:GPT|Claude|Gemini|DeepSeek|Grok|Qwen|Llama)[- .]?[0-9.]+(?:[- ](?:mini|pro|flash|turbo|nano))?$/i);
+    if (model) info.model = model[0];
+    if (el.matches(picker)) info.opens = 'model list';
+    const detail = {inMenu:!!menu, popup:el.ariaHasPopup, selected:el.ariaChecked,
+      optionCount:local.choices?.length, parentRole:el.parentElement?.role};
     nodes.push(el);
-    candidates.push({info,...local});
+    candidates.push({info,detail,...local});
   }
   if (kind === 'chat' || kind === 'error') {
     const groups = kind === 'error' ?
@@ -73,6 +79,12 @@
       if (!ref) continue;
       const menu = el.closest(group);
       const expanded = el.ariaExpanded === 'true';
+      if (kind === 'models' && el.matches(picker) && menu && find(picker).length === 1) {
+        add(el,'open',{ref:[picker]});
+        continue;
+      }
+      if (kind === 'models' && el.matches(power+',input[type=range]')) continue;
+      if (kind === 'thinking' && el.matches('[role=menuitemradio]') && menu?.querySelector(picker)) continue;
       const opener = !el.matches('[data-model-picker-view-toggle]') && el.matches('button,[role=button],[role=menuitem],summary') &&
         el.matches('[aria-haspopup=menu],[aria-haspopup=listbox],[aria-haspopup=dialog],[aria-expanded],summary') &&
         !el.matches('[type=submit],[formaction],[popovertargetaction=hide]') &&
@@ -88,11 +100,18 @@
         choices = [...el.options].filter(o=>!o.matches(':disabled,[hidden]') && o.label)
           .slice(0,32).map(o=>({name:o.label,steps:[...path,[ref[0],o.label]]}));
       else if (!opener && !expanded && !el.matches('[data-model-picker-view-toggle],[aria-haspopup],[aria-expanded]') && (menu || el.matches('[role=option],[role^=menuitem],[role=radio],[role=tab]'))) {
-        if (!path.length && menu?.id) {
+        if (menu?.id) {
           const trigger = find('[aria-expanded=true]').filter(t=>t.getAttribute('aria-controls')===menu.id);
-          if (trigger.length === 1 && describe(trigger[0])) path = [describe(trigger[0])];
+          if (trigger.length === 1 && (!path.length || path[0][0] === picker)) {
+            const start = describe(trigger[0]);
+            if (start) path = [start,...path];
+          }
         }
-        choices = [{name:label(el),steps:[...path,ref]}];
+        const route = [...path];
+        // An already open picker still needs its intermediate step on a fresh page.
+        if (kind === 'models' && el.matches('[role=menuitemradio]') && menu?.querySelector(picker)
+            && !route.some(step=>step[0]===picker)) route.push([picker]);
+        choices = [{name:label(el),steps:[...route,ref]}];
       }
       if (choices.length) add(el,el.matches(power+',input[type=range]')?'slider':'option',{choices});
     }

@@ -11,6 +11,7 @@ from api.catalog import routes
 from api.protocol import Problem
 from api.service import chat
 from browser_tabs import command, configured_tab
+from trace_log import trace
 from site_choices import MENU, name_of, validate
 from sites import KINDS, action_context, connected_browser, check_signature
 from site_browser_actions import evaluate
@@ -28,11 +29,43 @@ MENU_TASK = ('Return {"ids":[1,2]} for all matching options or the slider. If ne
 FIELDS = dict(zip(("editor", "send", "answer"), KINDS))
 
 
-def prompt(kind, rows, depth):
+FEEDBACK = {
+    "ai_invalid": "Invalid JSON, wrong control type or unknown ID. Use only the allowed IDs below.",
+    "ai_empty": "No usable choice was returned. If options are hidden, select a listed opener.",
+    "ai_changed": "The page changed. Discard old IDs and use this new scan.",
+    "ai_partial": "Some visible controls were missed or failed checks. Include every matching control.",
+}
+MAX_RETRIES = 2
+
+
+def prompt(kind, rows, depth, feedback=""):
     task = PROMPTS[kind] + (MENU_TASK if kind in ("models", "thinking") else "")
+    controls = []
+    allowed = {}
+    for row in rows:
+        info = row["info"]
+        allowed.setdefault(info["type"], []).append(info["id"])
+        controls.append({**info, **(row.get("detail", {}) if feedback else {})})
+    if kind in ("models", "thinking") and set(allowed) == {"open"}:
+        task += ' No options are visible yet. Return only {"open":N} with a listed opener ID.'
+    if feedback:
+        task += " Previous validation: " + feedback + " Current IDs by type: " + json.dumps(allowed)
     return ("Classify UI controls. Use only actual numeric IDs from the data. Reply with one JSON object "
             "on one line, without Markdown, code fences or commentary. " + task + f" Menus already opened: {depth}. Data: "
-            + json.dumps([row["info"] for row in rows], ensure_ascii=False, separators=(",", ":")))
+            + json.dumps(controls, ensure_ascii=False, separators=(",", ":")))
+
+
+def check_selection(kind, rows, selected):
+    if not selected:
+        raise ValueError("ai_empty")
+    if kind == "models":
+        models = {r["info"]["id"] for r in rows if r["info"]["type"] == "option" and r["info"].get("model")}
+        if models and not models.issubset(selected):
+            raise ValueError("ai_partial")
+    if kind == "thinking":
+        sliders = {r["info"]["id"] for r in rows if r["info"]["type"] == "slider"}
+        if sliders and not sliders.intersection(selected):
+            raise ValueError("ai_partial")
 
 
 def decision(answer, rows, kind):
@@ -68,6 +101,15 @@ def decision(answer, rows, kind):
 
 
 async def inspect(browser, url, kind, path, document=None, opener=None, selected=None):
+    # Auto may have just started refilling its idle pages. Wait before attaching,
+    # never retry an operation once the tab has been acquired.
+    if browser.operator_lock.locked():
+        try:
+            async with asyncio.timeout(8):
+                async with browser.operator_lock:
+                    pass
+        except TimeoutError:
+            raise ValueError("browser_busy") from None
     async with configured_tab(browser, url, open_missing=document is None) as tab:
         async def scan():
             args = dict(url=url, scan=dict(kind=kind, path=path, documentId=document, open=opener))
@@ -144,14 +186,16 @@ async def detect(registry, browsers, data, uid, progress):
             raise ValueError("ai_unverified")
         if not any(b.device.id == route[0][0] for _, route in available for b in browsers):
             raise ValueError("ai_offline")
-    browser = connected_browser(browsers, device)
+    browser = connected_browser(browsers, device, shared=True)
     path, document = [], None
-    for depth in range(3):
-        await progress("scanning" if not depth else "rescanning")
+    retries, feedback = 0, ""
+    while True:
+        depth = len(path)
+        await progress("rescanning" if depth or feedback else "scanning")
         snapshot = await inspect(browser, url, kind, path, document)
         document = snapshot["documentId"]
         rows = snapshot["candidates"]
-        body = dict(model="auto", messages=[dict(role="user", content=prompt(kind, rows, depth))])
+        body = dict(model="auto", messages=[dict(role="user", content=prompt(kind, rows, depth, feedback))])
         await progress("sending")
         # No operator lock while Auto uses a separate tab on the same browser.
         try:
@@ -166,41 +210,59 @@ async def detect(registry, browsers, data, uid, progress):
         except Problem:
             raise ValueError("ai_request_failed") from None
         await progress("validating")
-        selected = decision(answer, rows, kind)
-        if not selected:
-            raise ValueError("ai_empty")
-        if "open" in selected:
-            ref = selected["open"]["ref"]
-            if depth == 2 or ref in path:
-                raise ValueError("ai_empty")
-            await progress("opening")
-            await inspect(browser, url, kind, path, document, ref)
-            path.append(ref)
-            await asyncio.sleep(.6)
-            continue
-        rechecked = await inspect(browser, url, kind, path, document, selected=selected)
-        fresh = rechecked["candidates"]
-        def stable(row):
-            return {**row, "info": dict(row["info"], id=None)}
+        selected = {}
+        try:
+            selected = decision(answer, rows, kind)
+            check_selection(kind, rows, selected)
+            if "open" in selected:
+                ref = selected["open"]["ref"]
+                if depth >= 2 or ref in path:
+                    raise ValueError("ai_invalid")
+                await progress("opening")
+                await inspect(browser, url, kind, path, document, ref)
+                path.append(ref)
+                feedback = ""
+                await asyncio.sleep(.6)
+                continue
+            rechecked = await inspect(browser, url, kind, path, document, selected=selected)
+            return verified_result(registry, device, url, kind, selected, rechecked, retries == MAX_RETRIES)
+        except ValueError as exc:
+            reason = str(exc)
+            if reason not in FEEDBACK or retries >= MAX_RETRIES:
+                raise
+            retries += 1
+            previous = [row["info"]["id"] for row in selected.values()]
+            feedback = FEEDBACK[reason] + f" Previous selected IDs: {previous}."
+            trace("ai.retry", uid, reason=reason, retry=retries, depth=depth, candidates=len(rows))
+            await progress("retry_" + reason)
+            await asyncio.sleep(.35)
 
-        current = [stable(item) for item in fresh]
-        if any(stable(row) not in current for row in selected.values()):
-            raise ValueError("ai_changed")
-        if kind == "error":
-            return {"selector": selected["error"]["selector"]}
-        if kind == "chat":
-            selectors = {field: row["selector"] for field, row in selected.items()}
-            expires = int(time()) + 600
-            proofs = {field: f"{expires}." + check_signature(registry, expires, (device, url, field), selectors[field])
-                      for field in rechecked["passed"]}
-            return dict(selectors=selectors, proofs=proofs)
-        items = {}
-        for row in selected.values():
-            for option in row["choices"]:
-                if option["name"].casefold() == "default":
-                    continue
-                name = name_of(option["name"])
-                items[name.casefold()] = dict(name=name, steps=validate(option["steps"]))
-        if not items:
-            raise ValueError("ai_empty")
-        return {"items": list(items.values())[:32]}
+
+def verified_result(registry, device, url, kind, selected, rechecked, last_attempt):
+    def stable(row):
+        return {**row, "info": dict(row["info"], id=None)}
+
+    current = [stable(item) for item in rechecked["candidates"]]
+    if any(stable(row) not in current for row in selected.values()):
+        raise ValueError("ai_changed")
+    if kind == "error":
+        return {"selector": selected["error"]["selector"]}
+    if kind == "chat":
+        visible = {FIELDS[r["info"]["type"]] for r in rechecked["candidates"]}
+        if not last_attempt and visible.difference(rechecked["passed"]):
+            raise ValueError("ai_partial")
+        selectors = {field: row["selector"] for field, row in selected.items()}
+        expires = int(time()) + 600
+        proofs = {field: f"{expires}." + check_signature(registry, expires, (device, url, field), selectors[field])
+                  for field in rechecked["passed"]}
+        return dict(selectors=selectors, proofs=proofs)
+    items = {}
+    for row in selected.values():
+        for option in row["choices"]:
+            if option["name"].casefold() == "default":
+                continue
+            name = name_of(option["name"])
+            items[name.casefold()] = dict(name=name, steps=validate(option["steps"]))
+    if not items:
+        raise ValueError("ai_empty")
+    return {"items": list(items.values())[:32]}

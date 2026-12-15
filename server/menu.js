@@ -9,6 +9,7 @@ async ({url, key, steps, scan}, inspect) => {
     getComputedStyle(el).pointerEvents !== 'none';
   const label = el => (el.getAttribute('aria-label') || el.innerText || el.title || '').trim().split('\n')[0].trim();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const picker = '[data-model-picker-view-toggle="true"][role="menuitem"]';
   const power = '[data-reasoning-slider="true"][role="menuitem"]';
   const powerNames = ['Instant','Medium','High'];
   function powerValue(row) {
@@ -99,7 +100,7 @@ async ({url, key, steps, scan}, inspect) => {
     }
     return false;
   }
-  if (scan && inspect) return inspect(scan, {origin, control, group, enabled, label, describe,
+  if (scan && inspect) return inspect(scan, {origin, picker, control, group, enabled, label, describe,
     find, power, powerChoices, sliderChoices});
   if (steps) {
     let resets = 0;
@@ -109,6 +110,13 @@ async ({url, key, steps, scan}, inspect) => {
         if (location.origin !== origin) return {step:index+1,error:'wrong_tab'};
         let matches;
         try { matches = find(css, text); } catch { return {step:index+1,error:'invalid_selector'}; }
+        // Fastpass may already be showing the model list in an expanded menu.
+        if (css === picker && !matches.length && index < steps.length - 1) {
+          const [next, name] = steps[index+1];
+          const options = find(next, name);
+          if (options.length === 1 && options[0].matches('[role=menuitemradio]') &&
+              options[0].closest('[role=menu]')?.querySelector(picker)) break;
+        }
         if (matches.length === 1) {
           const el = matches[0];
           if (css === power) {

@@ -118,3 +118,51 @@ class DetectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(pick(), "b")
         record(self.site, "ok")
         self.assertEqual(pick(), "a")
+
+    async def test_invalid_and_partial_answer_get_fresh_context(self):
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO verified_site_actions VALUES (?,?)", self.site)
+        rows = [dict(info=dict(id=i,type="option",model=name), detail=dict(inMenu=True),
+                     choices=[dict(name=name,steps=[["#local",name]])])
+                for i,name in enumerate(["GPT-6","GPT-5.6"],1)]
+        snapshot = dict(documentId=5,candidates=rows)
+        with patch.object(ai, "inspect", return_value=snapshot) as scan, patch.object(
+                ai, "chat", side_effect=['{"ids":[9]}','{"ids":[1]}','{"ids":[1,2]}']) as chat:
+            result = await self.detect("models")
+        self.assertEqual(len(result["items"]),2)
+        self.assertEqual(scan.await_count,4)
+        prompts = [call.args[2]["messages"][0]["content"] for call in chat.await_args_list]
+        self.assertNotIn("inMenu",prompts[0])
+        self.assertIn("inMenu",prompts[1])
+        self.assertIn("unknown ID",prompts[1])
+        self.assertIn("Previous selected IDs: [1]",prompts[2])
+        self.assertNotIn("#local",str(prompts))
+
+    async def test_bounded_retries_and_no_resend_on_timeout(self):
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO verified_site_actions VALUES (?,?)", self.site)
+        snapshot = dict(documentId=5,candidates=[dict(info=dict(id=1,type="open"),ref=["#menu"])])
+        with patch.object(ai,"inspect",return_value=snapshot), patch.object(ai,"chat",return_value="{}") as chat:
+            with self.assertRaisesRegex(ValueError,"ai_empty"):
+                await self.detect("models")
+            self.assertEqual(chat.await_count,3)
+            chat.reset_mock()
+            chat.side_effect = TimeoutError()
+            with self.assertRaisesRegex(ValueError,"ai_timeout"):
+                await self.detect("models")
+            self.assertEqual(chat.await_count,1)
+
+    async def test_waits_for_preload_without_repeating_click(self):
+        from contextlib import asynccontextmanager
+        @asynccontextmanager
+        async def tab(*args, **kwargs):
+            self.assertFalse(self.browser.operator_lock.locked())
+            yield None, None
+
+        await self.browser.operator_lock.acquire()
+        asyncio.get_running_loop().call_later(.05, self.browser.operator_lock.release)
+        with patch.object(ai, "configured_tab", tab), patch.object(ai, "command", new_callable=AsyncMock) as command:
+            command.return_value = {"result":{"value":{"opened":True}}}
+            result = await ai.inspect(self.browser, self.site[1], "models", [], 5, ["#open"])
+            self.assertTrue(result["opened"])
+            command.assert_awaited_once()

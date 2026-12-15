@@ -59,6 +59,40 @@ async function inspectMenus(browser) {
   const run = steps => page.evaluate(`(${script})(${JSON.stringify({url,steps})})`);
   assert.deepEqual(await run(choices[1].steps), {ok:true});
   assert.equal(await page.title(), "Pro");
+  // Fastpass shows its slider before the model list in the same popup.
+  await page.setContent(`
+    <button aria-haspopup="menu" aria-label="Select model" aria-controls="picker" aria-expanded="false"
+      onclick="picker.hidden=false;this.ariaExpanded='true'">Medium</button>
+    <div role="menu" id="picker" hidden>
+      <div role="menuitem" data-model-picker-view-toggle="true" aria-label="Select model"
+        onclick="this.hidden=true;models.hidden=false">Medium</div>
+      <div id="models" hidden>
+        <div role="menuitemradio" onclick="document.title='GPT-6'">GPT-6</div>
+        <div role="menuitemradio">GPT-5.6</div>
+      </div>
+    </div>`);
+  const scanScript = fs.readFileSync(path.resolve(__dirname, "../server/ai_scan.js"), "utf8");
+  const discover = (path,open) => page.evaluate(`(${script})(${JSON.stringify({url,scan:{kind:"models",path,open}})},(${scanScript}))`);
+  const route = [];
+  for (let i=0;i<2;i++) {
+    const {candidates} = await discover(route);
+    assert.deepEqual(candidates.map(c=>c.info.type),["open"]);
+    const ref = candidates[0].ref;
+    assert.deepEqual(await discover(route,ref),{opened:true});
+    route.push(ref);
+  }
+  const picked = (await discover(route)).candidates[0].choices[0];
+  assert.equal(picked.steps.length,3);
+  assert.deepEqual(await run(picked.steps),{ok:true});
+  await page.evaluate(() => {
+    document.title = "";
+    document.querySelector("button").ariaExpanded = "false";
+    document.querySelector("[data-model-picker-view-toggle]").hidden = false;
+    document.querySelector("#models").hidden = true;
+    document.querySelector("#picker").hidden = true;
+  });
+  assert.deepEqual(await run(picked.steps),{ok:true});
+  assert.equal(await page.title(),"GPT-6");
   await page.setContent(`
     <button aria-label="Select ChatGPT model" aria-expanded="false" aria-controls="effort"
       onclick="this.ariaExpanded='true';effort.hidden=false;this.innerText='Thinking effort'">Medium</button>
