@@ -6,9 +6,9 @@ const options = {
   memory: ["Conversation memory", "Reuse the same tab for matching conversations and send only new turns."],
   idle_page: ["Idle Page", "Keep blank tabs ready for each verified site on its connected device."],
   keep_alive: ["Keep Alive Page", "Close inactive background chats after the last reply. Turn off to keep them open."],
-  structured: ["JSON replies", "Ask for structured replies and extract the content field."],
+  structured: ["API JSON replies", "Extract content from structured API replies. Playground displays the website’s text directly."],
   live: ["Live streaming", "Send text as it appears. Disable to wait for the full answer."],
-  repair: ["Automatic correction", "Request one correction for invalid JSON. This uses one extra turn."],
+  repair: ["API automatic correction", "Request one correction for invalid JSON. This uses one extra API turn."],
 };
 
 const numbers = {

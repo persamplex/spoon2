@@ -189,7 +189,9 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     answer = decode(raw) if prefs["structured"] else raw
                     if answer:
                         if not prefs.get("contract"):
-                            await output.write(answer,final=True)
+                            # A rendered markdown block may replace an earlier preview.
+                            # Only the panel can replace that preview with the final answer.
+                            await output.write(answer, final=not prefs.get("panel_text"))
                         reply = await prefs["validate_reply"](answer) if prefs.get("validate_reply") else [("assistant",answer)]
                         if prefs["memory"] and reply:
                             remember(browser,target,url,scope,history+reply,raw)

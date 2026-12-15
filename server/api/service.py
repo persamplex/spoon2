@@ -26,8 +26,11 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
                 prefs["tool_prompt"] = tool_guide(data,responses)
                 if prefs["repair"]:
                     prefs["check_reply"] = lambda raw: unpack(raw,data,responses,uid)
-        if owner == "panel" and not prefs["playground"]:
-            raise ValueError("playground_disabled")
+        if owner == "panel":
+            if not prefs["playground"]:
+                raise ValueError("playground_disabled")
+            # Playground displays website text directly and receives a full final frame.
+            prefs.update(structured=False, panel_text=True)
         available = dict(routes(db,site))
         epoch = db.execute("SELECT enabled FROM api_options WHERE name='epoch'").fetchone()
         configs = {}
@@ -49,7 +52,7 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     device,url = config["site"]
     outcome = "failed"
     started = monotonic()
-    diag = dict(stage="queue")
+    diag = dict(stage="queue", structured=prefs["structured"])
     prefs = dict(prefs,diagnostics=diag)
     formatted = None
     if finalize is not None:
