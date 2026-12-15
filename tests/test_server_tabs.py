@@ -264,6 +264,76 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
         close.assert_called_once_with(None,"Target.closeTarget",{"targetId":"chat"})
         self.assertFalse(self.db.managed_tabs(self.browser.device.id))
 
+    def test_still_open_chat_after_retirement_deadline_requires_scope_and_prefix(self):
+        from time import monotonic
+        from api.memory import continuation,remember
+        history = [("user","first"),("assistant","answer")]
+        remember(self.browser,"chat",URL,"scope",history,"answer")
+        self.browser.api_used["chat"] = (URL,monotonic()-197)
+        prefs = dict(self.prefs,keep_seconds=120)
+        turns = history+[("user","second")]
+        self.assertIsNone(continuation(self.browser,"other",turns,prefs)[0])
+        self.assertIsNone(continuation(self.browser,"scope",[("user","changed")]+turns[1:],prefs)[0])
+        self.assertEqual(continuation(self.browser,"scope",turns,prefs)[:2],("chat",2))
+        self.assertIsNone(continuation(self.browser,"scope",turns,prefs)[0])
+
+    async def test_loading_project_rechecks_only_before_typing(self):
+        from api.runner import prepare_editor
+        for state in ("loading","blocked","redirected","different_editor"):
+            diag = {}
+            responses = [{},{"result":{"value":state}}]
+            with patch("api.runner.command",side_effect=responses), patch(
+                "api.runner.wait_control",side_effect=[ValueError("element_missing"),None]
+            ) as wait:
+                work = prepare_editor(None,(None,"session"),"https://chats-ai.fastpass-panel.ir/",True,diag)
+                if state == "loading":
+                    await work
+                    self.assertEqual(wait.await_count,2)
+                    self.assertEqual(diag["editor_state"],"recovered")
+                else:
+                    with self.assertRaisesRegex(ValueError,"element_missing"):
+                        await work
+                    self.assertEqual(wait.await_count,1)
+                    self.assertEqual(diag["editor_state"],state)
+                self.assertTrue(all(call.kwargs["check"] for call in wait.await_args_list))
+
+    async def test_late_fastpass_body_after_thinking_never_sends_again(self):
+        from api.runner import receive
+        from api.reply import Output
+        clock = [0.]
+        async def tick(seconds):
+            clock[0] += seconds
+        async def run(kind,**fields):
+            self.assertEqual(kind,"answer-box")
+            pending = clock[0] < 32
+            return dict(answer="" if pending else "done",busy=pending,waiting_for_body=pending,
+                        count=int(not pending),accepted=True)
+        prefs = dict(self.prefs,live=False,structured=False,diagnostics={})
+        with patch("api.runner.monotonic",side_effect=lambda:clock[0]), patch("api.runner.asyncio.sleep",tick):
+            row = await receive(run,None,None,"https://chats-ai.fastpass-panel.ir/",{},
+                                dict(answer="",count=0),Output(None),prefs)
+        self.assertEqual(row["answer"],"done")
+        self.assertTrue(prefs["diagnostics"]["prompt_accepted"])
+        self.assertGreaterEqual(prefs["diagnostics"]["first_text_ms"],32000)
+
+    async def test_completed_draft_hashes_are_scoped_and_expire(self):
+        from api.page_pool import remember_input, claim_idle
+        from api.keys import digest
+        self.browser.idle_pages["spare"] = URL
+        self.browser.owned_tabs["spare"] = float("inf")
+        self.enterContext(patch("api.page_pool.pages",return_value={"spare":{"url":URL}}))
+        with patch("api.page_pool.monotonic",return_value=0):
+            remember_input(self.browser,URL,"expired")
+        remember_input(self.browser,"https://other.test/","unrelated")
+        with patch("api.page_pool.monotonic",return_value=901):
+            remember_input(self.browser,URL,"complete")
+            with patch("api.page_pool.page_value",side_effect=["echo_cleared","ready"]) as check:
+                diag = {}
+                self.assertEqual(await claim_idle(self.browser,None,URL,"#composer",diag),"spare")
+        self.assertEqual(check.call_args_list[0].kwargs["completed"],[digest("complete")])
+        self.assertFalse(check.call_args_list[1].kwargs["recoverProbe"])
+        self.assertTrue(diag["echo_cleanup"])
+
     def test_responses_tool_identity(self):
         from api.memory import remember, continuation
         from api.protocol import parse, Frames, delivered

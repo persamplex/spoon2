@@ -196,6 +196,9 @@ export function mountPlayground(root) {
       if (signal.aborted) return;
 
       const hints = {
+        no_reply: "No reply appeared after the send attempt. Check the conversation before sending again.",
+        answer_incomplete: "The response did not finish in time. Check the conversation for a late reply.",
+        element_missing: "A saved chat control did not appear. Check that the project loaded and you are signed in.",
         input_not_empty: "The site restored its draft. Sending was stopped to avoid mixing messages.",
         input_failed: "The website editor did not accept the full message. Sending was stopped.",
         wrong_tab: "The browser did not reach the verified site. Check its address and sign-in state.",

@@ -74,7 +74,9 @@ async def exercise(folder, browser):
         service = create_api(SimpleNamespace(registry=registry,native_browsers={bridge}))
         async with TestServer(service) as server, AsyncOpenAI(api_key=record["key"],
                 base_url=str(server.make_url("/v1")),max_retries=0,timeout=40) as sdk:
-            default, pro = (await sdk.models.list()).data
+            models = (await sdk.models.list()).data
+            assert [m.id for m in models].count("auto") == 1
+            default, pro = [m for m in models if m.id != "auto"]
             assert (await sdk.models.retrieve(pro.id)).id == pro.id
             args = dict(model=pro.id,reasoning_effort="high",messages=[dict(role="user",content="hello")])
             answer = await sdk.chat.completions.create(**args)

@@ -61,8 +61,6 @@ def choose(available, browsers, effort, scope_for, history, prefs):
                 used = browser.api_used.get(target)
                 if owner != scope or length >= len(history) or not used:
                     continue
-                if prefs["keep_alive"] and now - used[1] >= prefs["keep_seconds"]:
-                    continue
                 if length not in prefixes:
                     prefixes[length] = signature(history[:length])
                 if prefixes[length] == prefix:

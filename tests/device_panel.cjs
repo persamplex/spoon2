@@ -356,6 +356,7 @@ async function inspectFastpassProject(browser) {
   await page.evaluate(() => {
     Object.defineProperty(document,"hidden",{value:true});
     document.hasFocus = () => false;
+    performance.getEntriesByType = () => [{name:"hidden"}];
   });
   assert.equal(await run(clean, input), "draft");
   for (const extra of ["!", "<img>", "<span contenteditable=false></span>"]) {
@@ -364,6 +365,14 @@ async function inspectFastpassProject(browser) {
   }
   await fill(probe);
   assert.equal(await run(clean, recover), "probe_cleared");
+  assert.equal(await run(clean, input), "ready");
+  const hash = require("node:crypto").createHash("sha256").update("old input").digest("hex");
+  const echoed = {...recover, completed:[hash]};
+  await fill("old input!");
+  assert.equal(await run(clean, echoed), "draft");
+  await fill("old input");
+  assert.equal(await run(clean, recover), "draft");
+  assert.equal(await run(clean, echoed), "echo_cleared");
   assert.equal(await run(clean, input), "ready");
   await page.evaluate(`void (${learn})(${JSON.stringify({url,key:"lesson",challenge:"123456"})})`);
   assert.equal(await page.evaluate(() => window.lesson.probe("input")), editor);
@@ -376,6 +385,20 @@ async function inspectFastpassProject(browser) {
   assert.deepEqual(await run(command, {...send,selector:"#outside"}), {error:"element_missing"});
   assert.deepEqual(await run(command, {...send,selector:"button[aria-label=Send]"}), {ok:true});
   assert.equal(await page.evaluate(() => window.sent), 1);
+  const response = {kind:"answer-box",snapshot:true,selector:"[data-chatgpt-assistant-response] [data-response-body]"};
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend",
+    '<section data-talvt-turn-state="complete"><div data-chatgpt-assistant-response><p data-response-body>Old</p></div></section>' +
+    '<section id="latest" data-talvt-turn-state="thinking"><p data-accepted-prompt-id>New question</p></section>'));
+  const pending = await run(command,response);
+  assert.ok(pending.waitingForBody && pending.accepted && pending.busy);
+  assert.equal(pending.answer,"");
+  await page.locator("#latest").evaluate(el => el.insertAdjacentHTML("beforeend",
+    '<div data-chatgpt-assistant-response><p data-response-body>New</p></div>'));
+  assert.equal((await run(command,response)).busy,true);
+  await page.locator("#latest").evaluate(el => el.dataset.talvtTurnState = "complete");
+  const done = await run(command,response);
+  assert.equal(done.answer,"New");
+  assert.equal(done.busy,false);
   await page.evaluate(() => document.body.append(document.querySelector("form").cloneNode(true)));
   assert.equal(await run(clean, input), "ambiguous");
   assert.deepEqual(await run(command, {...input,check:true}), {error:"ambiguous_selector"});
@@ -384,6 +407,8 @@ async function inspectFastpassProject(browser) {
 
 async function inspectChatVariants(browser) {
   const script = fs.readFileSync(path.resolve(__dirname, "../server/chat_learning.js"), "utf8");
+  const command = execFileSync("python", ["-c", "from site_browser_actions import COMMAND; print(COMMAND)"],
+    {cwd:path.resolve(__dirname,"../server"),encoding:"utf8"});
   const url = "https://example.test/variants";
   for (const variant of ["nested", "stream", "generic", "ambiguous"]) {
     const page = await browser.newPage();
@@ -429,7 +454,7 @@ async function inspectChatVariants(browser) {
     } else {
       await page.waitForFunction(() => !globalThis.stopLearning, null, {timeout:5000});
       const {selectors} = await page.evaluate(() => globalThis.lesson);
-      assert.ok(await page.locator(selectors["send-button"]).isVisible());
+      await page.locator(selectors["send-button"]).waitFor({state:"visible",timeout:3000});
       assert.equal(await page.locator(selectors["send-button"]).getAttribute("class"), "launch");
       assert.equal(await page.locator(selectors["input-box"]).getAttribute("class"), "ProseMirror");
       assert.equal(await page.locator(selectors["answer-box"]).textContent(), "New");
@@ -439,7 +464,8 @@ async function inspectChatVariants(browser) {
         (next.firstElementChild || next).textContent = "Next";
         log.append(next);
       });
-      assert.equal(await page.locator(selectors["answer-box"]).textContent(), "Next");
+      const read = {url, kind:"answer-box", selector:selectors["answer-box"], snapshot:true};
+      assert.equal((await page.evaluate(`(${command})(${JSON.stringify(read)})`)).answer, "Next");
     }
     await page.close();
   }
@@ -584,6 +610,7 @@ async function inspect(browser, width, reducedMotion) {
   await page.locator("#home a[href='#settings']").click();
   const count = page.getByRole("spinbutton",{name:"Pages per site"});
   const seconds = page.getByRole("spinbutton",{name:"Seconds after reply"});
+  await page.waitForFunction(() => document.querySelector('[name=idle_count]')?.disabled);
   assert.ok(await count.isDisabled());
   await page.getByRole("switch",{name:"Idle Page"}).click();
   await page.waitForFunction(() => !document.querySelector('[name=idle_count]').disabled);
@@ -662,10 +689,8 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await page.getByRole("button",{name:"Delete",exact:true}).isVisible(),false);
   await first.press("Enter");
   if (reducedMotion !== "reduce") {
-    await page.waitForFunction(() => {
-      const opacity = Number(getComputedStyle(document.querySelector("#devices")).opacity);
-      return opacity > 0.1 && opacity < 0.9;
-    });
+    await page.waitForFunction(() => window.spoonFrames.some(a =>
+      a.id === "device-detail" && a.frames[0].opacity === 0 && a.frames[1].opacity === 1));
   }
   await page.getByRole("heading",{name:"laptop",exact:true}).waitFor();
   assert.equal(await page.locator("#devices").isVisible(),false);
@@ -717,8 +742,10 @@ async function inspect(browser, width, reducedMotion) {
   assert.deepEqual(sites, ["https://example.net/", "https://example.org/"]);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const site = page.getByRole("button", {name:"Settings for example.org"});
-  assert.ok(await site.evaluate(el => el.getBoundingClientRect().right <
-    document.querySelector(".site-add").getBoundingClientRect().left));
+  assert.ok(await site.evaluate((el, mobile) => {
+    const saved = el.getBoundingClientRect(), plus = document.querySelector(".site-add").getBoundingClientRect();
+    return mobile ? saved.top > plus.bottom : saved.right < plus.left;
+  }, width < 500));
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
@@ -867,7 +894,7 @@ async function inspect(browser, width, reducedMotion) {
   const final = dialog.getByRole("button", {name:"Run final test"});
   assert.equal(await final.isDisabled(), true);
   await dialog.getByRole("button", {name:"Action help"}).click();
-  await dialog.getByText(/Keep one tab open/).waitFor();
+  await dialog.getByText(/Auto Detect opens the saved site and sends one numeric challenge/).waitFor();
   await dialog.getByRole("button", {name:"Action help"}).click();
   for (const [label, selector] of [["Input box", "#input"], ["Send button", "#send"], ["Answer box", "#answer"]]) {
     const field = dialog.getByLabel(label, {exact:true});
@@ -886,10 +913,11 @@ async function inspect(browser, width, reducedMotion) {
   await tile.click();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#latest");
   await dialog.getByRole("button", {name:"Close"}).click();
+  await dialog.waitFor({state:"hidden"});
   assert.equal(await page.getByRole("button", {name:"Auto Detect", exact:true}).count(), 0);
   await tile.click();
   await dialog.getByRole("button", {name:"Auto Detect", exact:true}).click();
-  await dialog.getByText(/Switch to the website on the connected device/).waitFor();
+  await dialog.getByText(/Finding the editor and Send button/).waitFor();
   await dialog.getByText("Selectors detected and saved. Ready for the final test.").waitFor();
   assert.equal(await dialog.getByLabel("Answer box", {exact:true}).inputValue(), "#learned-answer");
   assert.equal(await final.isDisabled(), false);
@@ -926,13 +954,11 @@ async function inspect(browser, width, reducedMotion) {
   if (reducedMotion === "reduce") {
     assert.equal(frames.length, 0);
   } else {
-    for (const id of ["site-editor", "site-settings"]) {
-      assert.ok(frames.some(a => a.id === id && a.frames[0].transform === "translateX(26px)"));
-      assert.ok(frames.some(a => a.id === id && a.frames[1].transform === "translateX(20px)"));
+    for (const id of ["site-editor", "site-settings", "devices", "device-detail"]) {
+      assert.ok(frames.some(a => a.id === id && a.duration === 285 &&
+        a.frames[0].transform?.includes("scale(") && a.frames[0].opacity === 0 &&
+        a.frames[1].transform === "none" && a.frames[1].opacity === 1), id);
     }
-    assert.ok(frames.some(a => a.id === "devices" && a.frames[1].opacity < 0.2));
-    assert.ok(frames.some(a => a.id === "device-detail" && a.duration >= 300
-      && a.frames[0].transform?.includes("scale(")));
     assert.ok(frames.some(a => a.id === "device-open" && a.frames[0].transform?.includes("scale(")));
   }
   assert.deepEqual(errors,[]);
@@ -945,7 +971,7 @@ async function inspectPanelTransition(browser, width) {
     window.sessionMotion = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function(frames, options) {
-      if (this.matches("#unlock, #devices")) window.sessionMotion.push([this.id, frames]);
+      if (this.matches("#unlock, #home, #devices")) window.sessionMotion.push([this.id, frames]);
       return animate.call(this, frames, options);
     };
   });
@@ -976,7 +1002,7 @@ async function inspectPanelTransition(browser, width) {
   await settled();
   assert.equal(await panelWidth(), loginWidth);
   const animations = await page.evaluate(() => window.sessionMotion);
-  assert.ok(animations.some(([id, frames]) => id === "unlock" && frames[1].opacity < 0.2));
+  assert.ok(animations.some(([id, frames]) => id === "home" && frames[0].opacity < frames[1].opacity));
   assert.ok(animations.some(([id, frames]) => id === "unlock" && frames[0].opacity < frames[1].opacity));
   assert.ok(animations.some(([id, frames]) => id === "devices" && frames[0].opacity < frames[1].opacity));
   assert.deepEqual(errors, []);

@@ -1,5 +1,6 @@
 """Independent browser turns shared by the API and Playground."""
 import asyncio
+import json
 from contextlib import nullcontext
 from urllib.parse import urlsplit
 from types import SimpleNamespace
@@ -7,7 +8,7 @@ from time import monotonic
 
 from api.keys import digest
 from api.memory import continuation, remember, request_tab
-from api.page_pool import claim_idle
+from api.page_pool import claim_idle, remember_input
 from api.protocol import render, Problem
 from api.reply import CORRECT, FORMAT, Output, decode, partial
 from browser_tabs import attached, command, pages, web_origin
@@ -15,6 +16,50 @@ from site_browser_actions import evaluate
 from site_choices import apply_steps
 from sites import connected_browser
 from system_rules import REPLY_TIMEOUT, device_guard, trigger
+
+
+FASTPASS = "chats-ai.fastpass-panel.ir"
+
+# Read-only diagnostics after a slow project navigation, before any input.
+EDITOR_STATE = """url => {
+  if (location.href !== new URL(url).href) return 'redirected';
+  if (document.querySelector('input[type=password],dialog[open],[aria-modal=true]')) return 'blocked';
+  if (document.querySelector('[contenteditable=true],textarea')) return 'different_editor';
+  if (document.readyState !== 'complete' || !document.body?.childElementCount ||
+      document.querySelector('main [aria-busy=true],main [role=progressbar]')) return 'loading';
+  return 'absent';
+}"""
+
+
+async def prepare_editor(run, tab, url, fresh, diag):
+    # Keep background rendering active across SPA hydration, menus and streaming.
+    # Chrome drops this override on detach. Never activate the user's tab.
+    if urlsplit(url).hostname in (FASTPASS, "gapgpt.ir"):
+        try:
+            await command(tab[0], "Emulation.setFocusEmulationEnabled", {"enabled": True}, tab[1])
+            diag["focus_emulated"] = True
+        except ValueError as exc:
+            if str(exc) != "browser_command_failed":
+                raise
+            diag["focus_emulated"] = False
+    try:
+        await wait_control(run, "input-box", 22, check=True, fresh=fresh)
+    except ValueError as exc:
+        if str(exc) in ("element_missing", "element_unavailable", "wrong_tab"):
+            diag["missing_control"] = "input-box"
+        if fresh and urlsplit(url).hostname == FASTPASS and str(exc) == "element_missing":
+            result = await command(tab[0],"Runtime.evaluate",{
+                "expression":f"({EDITOR_STATE})({json.dumps(url)})", "returnByValue":True, "timeout":500,
+            }, tab[1])
+            state = result.get("result",{}).get("value")
+            if state in ("loading","blocked","redirected","different_editor","absent"):
+                diag["editor_state"] = state
+            if state == "loading":
+                await wait_control(run, "input-box", 10, check=True, fresh=True)
+                diag["editor_state"] = "recovered"
+                diag.pop("missing_control",None)
+                return
+        raise
 
 
 async def wait_control(run, kind, timeout, *, fresh=False, **fields):
@@ -60,6 +105,7 @@ async def receive(run, tab, context, url, system, before, output, prefs):
     diag = prefs.get("diagnostics",{})
     last, since = "", monotonic()
     gap = urlsplit(url).hostname == "gapgpt.ir"
+    fastpass = urlsplit(url).hostname == FASTPASS
     stopped_at = None
     saw_busy = False
     live = prefs["live"] and output.emit is not None
@@ -69,7 +115,9 @@ async def receive(run, tab, context, url, system, before, output, prefs):
         raw = current["answer"]
         if current.get("waiting_for_body"):
             diag["placeholder_samples"] = diag.get("placeholder_samples",0) + 1
-        if gap:
+            if current.get("accepted"):
+                diag["prompt_accepted"] = True
+        if gap or fastpass:
             if current["busy"]:
                 saw_busy, stopped_at = True, None
             elif saw_busy and stopped_at is None:
@@ -78,6 +126,10 @@ async def receive(run, tab, context, url, system, before, output, prefs):
             diag["busy_samples"] = diag.get("busy_samples",0) + 1
             if urlsplit(url).hostname == "ecogpt.com":
                 deadline = start + max(REPLY_TIMEOUT, 70)
+            elif fastpass:
+                # Only a live generation signal earns a longer wait. Bound it
+                # inside the outer request budget and never re-click Send.
+                deadline = max(deadline, min(start + 65, prefs.get("started_at",start) + 84))
         changed = raw != last
         if changed:
             last, since = raw, monotonic()
@@ -105,7 +157,7 @@ async def receive(run, tab, context, url, system, before, output, prefs):
                 else:
                     await output.write(preview)
             valid = not current["busy"] and prefs["structured"] and decode(raw)
-            # GapGPT pauses between chunks while Stop is still present.
+            # Some sites pause between chunks while Stop is still present.
             # Allow the final render to settle after that control disappears.
             stable = .35 if valid or stopped_at is not None else 1.25
             if not current["busy"] and monotonic() - max(since, stopped_at or since) >= stable:
@@ -164,7 +216,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                 target = await claim_idle(browser,channel,url,selectors["input-box"],diag)
                 diag["preloaded"] = bool(target)
             async with request_tab(browser,url,target,channel) as (target,tab):
-                await wait_control(run,"input-box",22,check=True,fresh=not reuse)
+                await prepare_editor(run,tab,url,not reuse,diag)
                 pending = list(history[offset:]) if reuse else turns
                 diag["history_skipped"] = offset if reuse else 0
                 if reuse and prefs.get("contract"):
@@ -173,16 +225,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                 stage("render")
                 message = render(pending)
                 gap = urlsplit(url).hostname == "gapgpt.ir"
-                if gap:
-                    # Keep rendering active without activating the user's tab.
-                    # Chrome releases the override when request_tab detaches the session.
-                    try:
-                        await command(channel, "Emulation.setFocusEmulationEnabled", {"enabled": True}, tab[1])
-                        diag["focus_emulated"] = True
-                    except ValueError as exc:
-                        if str(exc) != "browser_command_failed":
-                            raise
-                        diag["focus_emulated"] = False
+                fastpass = urlsplit(url).hostname == FASTPASS
                 if prefs["structured"]:
                     # Inline Markdown typography can change JSON quotes. GapGPT
                     # renders a fenced block as a verbatim code node.
@@ -201,12 +244,18 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                                         stage(name)
                                         await apply_steps(tab,url,path,diagnostics=diag)
                             before = await snapshot(run)
+                            if fastpass and before["busy"]:
+                                raise ValueError("browser_busy")
                             if reuse and digest(before["answer"]) != previous:
                                 raise ValueError("conversation_changed")
-                        await submit(run,message,selectors["input-box"],reserved=bool(diag.get("preloaded")))
+                        await submit(run,message,selectors["input-box"],
+                                     reserved=bool(diag.get("preloaded") or fastpass))
+                        stage("sent")
                     before = await receive(run,tab,context,url,system,before,output,prefs)
                     stage("decode")
                     raw = before["answer"]
+                    if fastpass and not reuse and not attempt:
+                        remember_input(browser,url,message)
                     diag["reply_chars"] = len(raw)
                     if not attempt and prefs.get("check_reply"):
                         try:

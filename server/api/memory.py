@@ -18,7 +18,9 @@ def signature(value):
 def continuation(browser, scope, turns, prefs):
     for target, (owner, length, prefix, previous) in list(browser.conversations.items()):
         used = browser.api_used.get(target)
-        if not used or (prefs["keep_alive"] and monotonic()-used[1] >= prefs["keep_seconds"]):
+        # Keep Alive controls guarded retirement. A protected, still-open
+        # target can resume only after the runner verifies its last answer.
+        if not used:
             browser.conversations.pop(target)
         elif owner == scope and len(turns) > length and signature(turns[:length]) == prefix:
             browser.conversations.pop(target)
@@ -35,6 +37,7 @@ def remember(browser, target, url, scope, turns, raw):
 
 @asynccontextmanager
 async def request_tab(browser, url, target, socket):
+    defer_close = False
     if not target:
         created = await command(socket, "Target.createTarget", {"url": url, "background": True})
         target = created["targetId"]
@@ -43,14 +46,22 @@ async def request_tab(browser, url, target, socket):
     try:
         async with attached(socket, target) as tab:
             yield target, tab
+    except (TimeoutError, asyncio.CancelledError):
+        defer_close = True
+        raise
     except ValueError as exc:
         if str(exc) == "input_not_empty":
             # Never close a reserved editor if a draft appeared after the check.
             forget(browser,target)
+        if str(exc) in ("no_reply","answer_incomplete","browser_busy","conversation_changed"):
+            # A late answer may still arrive. Let guarded maintenance decide.
+            defer_close = True
         raise
     finally:
-        if target not in browser.conversations and target in browser.owned_tabs:
-            browser.api_used[target] = (url, float("-inf"))
+        unclaimed = target not in browser.conversations and target in browser.owned_tabs
+        if unclaimed:
+            browser.api_used[target] = (url, monotonic() if defer_close else float("-inf"))
+        if unclaimed and not defer_close:
             with suppress(TimeoutError, ConnectionClosed, ValueError, KeyError):
                 async with asyncio.timeout(3):
                     current = (await pages(browser,channel=socket)).get(target)

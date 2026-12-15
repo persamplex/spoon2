@@ -76,6 +76,21 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     matches = [...matches].filter(el => !el.closest('[inert],[hidden],[aria-hidden=true]'));
   const responseBody = selector === "[data-chatgpt-assistant-response] [data-response-body]";
   if (responseBody && kind === "answer-box") matches = [...matches].filter(usable);
+  let turnBusy = false;
+  if (responseBody && kind === "answer-box" && location.hostname === "chats-ai.fastpass-panel.ir") {
+    const turn = controls('[data-talvt-turn-state]').at(-1);
+    const stopped = controls('form button[data-testid="stop-button"],form button[aria-label^="Stop" i]').length > 0;
+    const state = turn?.getAttribute('data-talvt-turn-state');
+    turnBusy = stopped || ['streaming','pending','thinking','generating','in_progress'].includes(state);
+    // During thinking, the previous turn may still be the last rendered body.
+    // Never present it as the new answer, even when the previous body changes.
+    if (turn?.querySelector('[data-accepted-prompt-id]') && !turn.contains(matches.at(-1) || null)) {
+      turnBusy = turnBusy || !['complete','error','failed','cancelled'].includes(state);
+      matches = [];
+    }
+    if (snapshot && !matches.length) return {ok:true, answer:"", count:0,
+      busy:turnBusy, waitingForBody:true, accepted:!!turn?.querySelector('[data-accepted-prompt-id]')};
+  }
   if ((snapshot || responseBody || selector === ".ds-markdown") && kind === "answer-box" && matches.length)
     matches = [matches[matches.length-1]];
   if (matches.length !== 1) return {error: matches.length ? "ambiguous_selector" : "element_missing"};
@@ -219,7 +234,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   const gapBusy = gap && [...document.querySelectorAll(".composer-trailing button.submit-btn-v2")].some(
     button => usable(button) && (button.querySelector("i")?.textContent.trim() === "stop" ||
       /توقف پاسخ|stop (generating|response)/i.test(button.getAttribute("aria-label") || "")));
-  const generating = gapBusy || pending || !!(eco && document.querySelector('[data-testid="composer-stop"]')) ||
+  const generating = turnBusy || gapBusy || pending || !!(eco && document.querySelector('[data-testid="composer-stop"]')) ||
     !!(content.closest(busy) || content.querySelector(busy));
   if (final && generating) return {ok:true};
   if (pending) return snapshot ? {ok:true,answer:"",count,
@@ -324,6 +339,7 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
     answer = result.get("answer")
     if fields.get("snapshot") and isinstance(answer,str):
         return dict(answer=answer[:32000],busy=result.get("busy",False),count=result.get("count",1),
+                    accepted=result.get("accepted") is True,
                     waiting_for_body=result.get("waitingForBody") is True)
     return {"ok": True, **({"answer": answer[:32000]} if
             fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
@@ -381,7 +397,12 @@ async def verify_chat(browser, url, selectors, *, rules=(), system=None):
                                   browser=browser, rules=rules, system=system)
 
         await run("input-box", check=True)
-        baseline = (await run("answer-box")).get("answer", "").strip()
+        try:
+            baseline = (await run("answer-box")).get("answer", "").strip()
+        except ValueError as exc:
+            if str(exc) != "element_missing":
+                raise
+            baseline = ""
         number = str(100000 + secrets.randbelow(900000))
         if number == baseline:
             number = str(100000 + (int(number) - 99999) % 900000)

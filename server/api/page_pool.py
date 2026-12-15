@@ -9,13 +9,14 @@ from time import monotonic
 from websockets.exceptions import ConnectionClosed
 
 from api.catalog import options
+from api.keys import digest
 from browser_tabs import IDLE_CHECK, attached, command, forget, pages, web_origin
 from site_browser_actions import challenge_message
 from trace_log import trace
 
 
 # A preloaded target must still be a clean start page, not a chat or a user draft.
-CLEAN = r"""({url, selector, recoverProbe=false}) => {
+CLEAN = r"""async ({url, selector, recoverProbe=false, completed=[]}) => {
   const expected = new URL(url);
   if (location.origin !== expected.origin || location.pathname !== expected.pathname ||
       location.search !== expected.search || location.hash !== expected.hash) return 'navigated';
@@ -26,28 +27,49 @@ CLEAN = r"""({url, selector, recoverProbe=false}) => {
   if (boxes.length !== 1) return 'ambiguous';
   const box = boxes[0];
   if (box.matches(':disabled,[readonly],[aria-disabled=true]')) return 'loading';
-  if (document.querySelector('[data-role=assistant],[data-message-author-role=assistant],.ds-markdown,.markdown-container,[data-streaming=true]'))
+  const turns = '[data-role=assistant],[data-message-author-role=assistant],.ds-markdown,.markdown-container,[data-streaming=true],[data-chatgpt-assistant-response],[data-accepted-prompt-id]';
+  if (document.querySelector(turns))
     return 'conversation';
   if (box.querySelector('img,video,audio,[contenteditable=false],[data-composer-pasted-text]') ||
       [...document.querySelectorAll('input[type=file]')].some(el => el.files.length)) return 'draft';
   const text = (box.value ?? box.innerText ?? '').trim();
   if (!text) return 'ready';
-  // Fastpass restores an old verification prompt on every new project tab.
-  // Only an owned, hidden spare may discard that exact, plain-text probe.
+  // Fastpass can mirror a completed first turn into the next project tab.
+  // Never send its text to the server or clear a changed/visible editor.
   const prefix = __PROBE_PREFIX__;
   const number = text.slice(-6);
+  const probe = /^[1-9]\d{5}$/.test(number) && text === prefix + '\n\n' + number;
   const intact = () => document.hidden && box.isConnected && box.innerText.trim() === text &&
-    box.textContent === prefix + number &&
+    location.href === expected.href && !document.querySelector(turns) &&
+    ![...document.querySelectorAll('input[type=file]')].some(el => el.files.length) &&
+    box.textContent === text.replace(/\n/g,'') &&
     !box.querySelector(':not(p,br,span[data-prompt-literal-paste]),[contenteditable=false]');
   if (!recoverProbe || location.hostname !== 'chats-ai.fastpass-panel.ir' ||
       document.hasFocus() || !box.isContentEditable ||
-      !box.matches('form [data-composer-input] .ProseMirror') ||
-      !/^[1-9]\d{5}$/.test(number) || text !== prefix + '\n\n' + number || !intact()) return 'draft';
+      !box.matches('form [data-composer-input] .ProseMirror') || !intact()) return 'draft';
+  if (!probe) {
+    const history = performance.getEntriesByType('visibility-state');
+    if (!completed.length || !crypto.subtle || !history.length || history.some(e => e.name !== 'hidden') ||
+        document.querySelector('dialog[open],[aria-modal=true]'))
+      return 'draft';
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const hash = Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,'0')).join('');
+    if (!completed.includes(hash) || document.hasFocus() || !intact()) return 'draft';
+  }
   box.focus({preventScroll:true});
   if (document.activeElement !== box || !intact()) return 'draft';
   getSelection().selectAllChildren(box);
-  return document.execCommand('delete', false) ? 'probe_cleared' : 'draft';
+  if (!document.execCommand('delete', false)) return 'draft';
+  return probe ? 'probe_cleared' : 'echo_cleared';
 }""".replace("__PROBE_PREFIX__", json.dumps(challenge_message("").rstrip()))
+
+
+def remember_input(browser, url, message):
+    """Keep only recent completed project inputs on this connection."""
+    now = monotonic()
+    recent = [(stamp, value) for stamp, value in browser.completed_inputs.get(url, ())
+              if now - stamp < 900]
+    browser.completed_inputs[url] = [*recent[-3:], (now, digest(message.replace("\r\n","\n").strip()))]
 
 
 def track(browser, target, url, kind):
@@ -65,7 +87,8 @@ def track(browser, target, url, kind):
 async def page_value(channel, target, script, **fields):
     async with attached(channel,target) as (socket,session):
         reply = await command(socket,"Runtime.evaluate",{
-            "expression":f"({script})({json.dumps(fields)})", "returnByValue":True, "timeout":500,
+            "expression":f"({script})({json.dumps(fields)})", "returnByValue":True,
+            "awaitPromise":True, "timeout":500,
         },session)
     return reply.get("result",{}).get("value")
 
@@ -93,12 +116,15 @@ async def claim_idle(browser, channel, url, selector, diagnostics=None):
                 if info.get("attached"):
                     state = "attached"
                     continue
+                completed = [value for stamp, value in browser.completed_inputs.get(url, ())
+                             if monotonic() - stamp < 900]
                 for _ in range(6):
                     state = await page_value(channel,target,CLEAN,url=url,selector=selector,
-                                             recoverProbe=not diag.get("probe_cleanup"))
-                    if state == "probe_cleared":
+                                             completed=completed,
+                                             recoverProbe=not (diag.get("probe_cleanup") or diag.get("echo_cleanup")))
+                    if state in ("probe_cleared","echo_cleared"):
                         # Re-read after the framework has settled. Never delete twice.
-                        diag["probe_cleanup"] = True
+                        diag["echo_cleanup" if state == "echo_cleared" else "probe_cleanup"] = True
                         state = "loading"
                     if state != "loading":
                         break
@@ -132,7 +158,7 @@ async def preload(browser, channel, sites, wanted):
             break
 
 
-async def maintain(browser, prefs, sites, *, audit=False):
+async def maintain(browser, prefs, sites, *, audit=False, retire=True):
     """The maintenance pass runs with exclusive CDP access between user operations."""
     now = monotonic()
     wanted = prefs["idle_count"] if prefs["idle_page"] else 0
@@ -158,6 +184,8 @@ async def maintain(browser, prefs, sites, *, audit=False):
             warm.add(url)
     # Completed conversations cannot serve as clean start pages.
     missing = any(counts[url] < wanted for url in sites)
+    if not retire:
+        due.clear()
     if browser.operator_lock.locked():
         # Wait until requests finish before deciding whether a spare is needed.
         return
@@ -203,7 +231,9 @@ async def supervise(browser):
                 sites = [row[0] for row in db.execute(
                     "SELECT url FROM verified_site_actions WHERE device_id=?", (browser.device.id,))]
             audit = monotonic() >= audit_at
-            await maintain(browser,prefs,sites,audit=audit)
+            # Protected chats (e.g. active media) may stay open past the timer.
+            # Do not keep taking the exclusive connection every second for them.
+            await maintain(browser,prefs,sites,audit=audit,retire=audit)
             if audit:
                 audit_at = monotonic()+15
         except ConnectionClosed:

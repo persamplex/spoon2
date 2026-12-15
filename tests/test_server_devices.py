@@ -362,11 +362,14 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 patch("site_browser_actions.secrets.randbelow", return_value=23456), \
                 patch("site_browser_actions.ANSWER_STABLE_SECONDS", 0):
             await verify_chat(object(), "https://example.test/chat", selectors)
-        self.assertEqual([row["kind"] for row in called[:3]], list(selectors))
+        self.assertEqual([row["kind"] for row in called], [
+            "input-box","answer-box","input-box","send-button","answer-box","answer-box"])
+        self.assertTrue(called[0]["check"])
         sent = [row for row in called if row["kind"] == "send-button" and not row.get("check")]
         self.assertEqual(len(sent), 1)
-        self.assertTrue(called[3]["message"].endswith("123456"))
-        self.assertEqual(len(called), 7)
+        self.assertEqual(called[2]["message"], "Reply with exactly the number below and nothing else.\n\n123456")
+        self.assertEqual(sent[0]["message"],called[2]["message"])
+        self.assertEqual(sent[0]["composer"],selectors["input-box"])
 
     async def test_learning_returns_checked_selectors_without_saving_them(self):
         await self.login()
@@ -412,8 +415,10 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(await asyncio.wait_for(panel.recv(), 2)), {"progress": "auto_detect_ready"})
             await reply("Runtime.evaluate", {"result": {"value": {"selectors": selectors}}})
             await reply("Runtime.evaluate", {"result": {}})
-            for _ in selectors:
-                await reply("Runtime.evaluate", {"result": {"value": {"ok": True}}})
+            # Send can disappear immediately after the user clicks it.
+            for kind in ("input-box", "answer-box"):
+                check = await reply("Runtime.evaluate", {"result": {"value": {"ok": True}}})
+                self.assertIn(json.dumps(selectors[kind]),check["expression"])
             await reply("Target.detachFromTarget", {})
             result = json.loads(await asyncio.wait_for(panel.recv(), 2))
             self.assertEqual(result["selectors"], selectors)

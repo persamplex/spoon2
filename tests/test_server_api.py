@@ -48,7 +48,8 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.http.get("/v1/models")).status,401)
         _, other = provision(self.db,"https://other.test/")
         response = await self.http.get("/v1/models",headers=self.headers)
-        self.assertEqual(len((await response.json())["data"]),2)
+        ids = [row["id"] for row in (await response.json())["data"]]
+        self.assertCountEqual(ids, [*self.created["sites"][0]["models"], "auto"])
         foreign = next(iter(other["sites"][-1]["models"]))
         self.assertEqual((await self.http.get("/v1/models/"+foreign, headers=self.headers)).status,404)
         listed = administer(self.db,{"action":"api-list"})
@@ -228,9 +229,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         headers = {"Authorization":"Bearer "+key}
         r = await self.http.get("/v1/models",headers=headers)
         models = (await r.json())["data"]
-        self.assertEqual(len(models),4)
+        self.assertEqual([m["id"] for m in models].count("auto"),1)
+        self.assertEqual(len(models),5)
         for model in models:
             r = await self.http.post("/v1/responses",headers=headers,json=dict(model=model["id"],input="hi"))
+            if model["id"] == "auto":
+                # This fixture has no online browsers available to Auto.
+                self.assertEqual(r.status,503)
+                continue
             self.assertEqual(r.status,200)
         self.assertEqual(len({plan["site"] for _,plan in self.calls}),2)
         administer(self.db,dict(action="api-settings",name="global_keys",enabled=False))

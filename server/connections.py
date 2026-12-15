@@ -61,6 +61,7 @@ class NativeBrowser:
     api_pool: ApiPool = field(default_factory=ApiPool)
     conversations: dict = field(default_factory=dict)
     idle_pages: dict = field(default_factory=dict)
+    completed_inputs: dict = field(default_factory=dict)
     api_used: dict = field(default_factory=dict)
     registry: DeviceRegistry | None = None
 
