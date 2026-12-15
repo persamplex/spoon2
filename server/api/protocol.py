@@ -1,22 +1,33 @@
 """Text subset of Chat Completions and Responses."""
+
 import json
 from time import time
 
-
-class Problem(Exception):
-    def __init__(self, code, message, param=None, status=400):
-        self.status = status
-        kind = {401:"authentication_error", 429:"rate_limit_error"}.get(
-            status, "server_error" if status >= 500 else "invalid_request_error")
-        self.body = {"error":dict(message=message, type=kind, param=param, code=code)}
+from api.options import (
+    Problem,
+    cap,
+    compact,
+    instructions,
+    limit,
+    require,
+    tokens,
+    unpack,
+    validate,
+)
 
 
 def content(value, param):
     if isinstance(value, str) and value.strip():
         return value
-    if isinstance(value, list) and value and all(
-        isinstance(p, dict) and p.get("type") in ("text","input_text","output_text")
-        and isinstance(p.get("text"), str) for p in value
+    if (
+        isinstance(value, list)
+        and value
+        and all(
+            isinstance(p, dict)
+            and p.get("type") in ("text", "input_text", "output_text")
+            and isinstance(p.get("text"), str)
+            for p in value
+        )
     ):
         return content("".join(p["text"] for p in value), param)
     raise Problem("invalid_content", "Expected non-empty text.", param)
@@ -25,12 +36,7 @@ def content(value, param):
 def parse(data, responses):
     if not isinstance(data, dict):
         raise Problem("invalid_request", "Expected a JSON object.")
-    fields = {"model","stream","store","user"}
-    fields |= {"input","instructions","reasoning"} if responses else {"messages","reasoning_effort","n"}
-    for key in data.keys() - fields:
-        raise Problem("unsupported_parameter", f"Unsupported parameter: {key}", key)
-    if data.get("store", False) is not False:
-        raise Problem("unsupported_parameter", "Storage is not supported.", "store")
+    validate(data, responses)
     if data.get("n", 1) != 1 or type(data.get("n", 1)) is not int:
         raise Problem("invalid_value", "Only one answer is supported.", "n")
     if not isinstance(data.get("stream", False), bool):
@@ -38,96 +44,324 @@ def parse(data, responses):
     if not isinstance(data.get("model"), str) or not data["model"]:
         raise Problem("missing_required_parameter", "Specify a model.", "model")
     reasoning = data.get("reasoning", {})
-    if not isinstance(reasoning, dict) or reasoning.keys() - {"effort"}:
-        raise Problem("invalid_value", "Only reasoning.effort is supported.", "reasoning")
+    if not isinstance(reasoning, dict) or reasoning.keys() - {
+        "effort",
+        "summary",
+        "generate_summary",
+    }:
+        raise Problem("invalid_value", "Invalid reasoning settings.", "reasoning")
     param = "input" if responses else "messages"
     items = data.get(param)
     if responses and isinstance(items, str):
-        items = [{"role":"user", "content":items}]
+        items = [{"role": "user", "content": items}]
     if not isinstance(items, list) or not 1 <= len(items) <= 128:
         raise Problem("invalid_value", "Provide 1 to 128 messages.", param)
     turns = []
     if data.get("instructions") is not None:
         turns.append(("developer", content(data["instructions"], "instructions")))
     for item in items:
-        if (not isinstance(item, dict) or item.get("role") not in ("system","developer","user","assistant")
-                or item.get("type","message") != "message" or item.keys() - {"type","role","content"}):
-            raise Problem("invalid_message", "Expected a text message with a supported role.", param)
-        turns.append((item["role"], content(item.get("content"), param)))
-    if turns[-1][0] != "user":
-        raise Problem("invalid_message", "The final message must be from the user.", param)
+        require(isinstance(item, dict), param)
+        role = item.get("role")
+        kind = item.get("type", "message")
+        if responses and kind == "function_call":
+            require(
+                all(
+                    isinstance(item.get(k), str)
+                    for k in ("name", "arguments", "call_id")
+                ),
+                param,
+            )
+            turns.append(("assistant", compact(item)))
+        elif (responses and kind == "function_call_output") or (
+            not responses and role == "tool"
+        ):
+            key = "call_id" if responses else "tool_call_id"
+            value = item.get("output" if responses else "content")
+            require(isinstance(item.get(key), str), param)
+            turns.append(
+                (
+                    "tool",
+                    compact(
+                        dict(
+                            call_id=item[key],
+                            output=value
+                            if isinstance(value, str)
+                            else content(value, param),
+                        )
+                    ),
+                )
+            )
+        elif not responses and role == "assistant" and item.get("tool_calls"):
+            calls = item["tool_calls"]
+            require(
+                isinstance(calls, list)
+                and all(
+                    isinstance(c, dict)
+                    and isinstance(c.get("id"), str)
+                    and isinstance(c.get("function"), dict)
+                    and all(
+                        isinstance(c["function"].get(k), str)
+                        for k in ("name", "arguments")
+                    )
+                    for c in calls
+                ),
+                param,
+            )
+            turns.append(
+                (
+                    "assistant",
+                    compact(dict(content=item.get("content"), tool_calls=calls)),
+                )
+            )
+        else:
+            require(
+                role in ("system", "developer", "user", "assistant")
+                and kind == "message"
+                and not item.keys()
+                - {
+                    "type",
+                    "role",
+                    "content",
+                    "name",
+                    "id",
+                    "status",
+                    "refusal",
+                    "annotations",
+                    "tool_calls",
+                    "phase",
+                },
+                param,
+            )
+            turns.append((role, content(item.get("content"), param)))
+    if turns[-1][0] not in ("user", "tool"):
+        raise Problem(
+            "invalid_message", "Expected a user message or tool result.", param
+        )
+    extra = instructions(data)
+    if extra:
+        turns.append(("developer", extra))
     return turns, reasoning.get("effort", data.get("reasoning_effort"))
 
 
 def render(turns):
-    prompt = turns[0][1] if len(turns) == 1 else "\n\n".join(f"{r}: {v}" for r,v in turns)
-    if len(prompt) > 16000:
-        raise Problem("context_length_exceeded", "Text exceeds 16,000 characters.", "messages")
+    prompt = (
+        turns[0][1] if len(turns) == 1 else "\n\n".join(f"{r}: {v}" for r, v in turns)
+    )
+    if len(prompt) > 131072:
+        raise Problem(
+            "context_length_exceeded", "Text exceeds 131,072 characters.", "messages"
+        )
     return prompt
-
-
-def completion(uid, model, answer):
-    message = dict(role="assistant",content=answer,refusal=None)
-    return dict(id="chatcmpl-"+uid, object="chat.completion", created=int(time()), model=model,
-                choices=[dict(index=0, message=message, finish_reason="stop", logprobs=None)])
-
-
-def response(uid, model, answer, data):
-    part = dict(type="output_text",text=answer,annotations=[])
-    item = dict(type="message",id="msg_"+uid,role="assistant",status="completed",content=[part])
-    return dict(id="resp_"+uid, object="response",created_at=int(time()),status="completed",
-                model=model,output=[item],error=None,incomplete_details=None,store=False,
-                instructions=data.get("instructions"),tools=[],tool_choice="none",parallel_tool_calls=False,
-                metadata={},usage=None,temperature=None,top_p=None,reasoning=data.get("reasoning"))
-
-
-def events(result):
-    if result["object"] == "chat.completion":
-        answer = result["choices"][0]["message"]["content"]
-        for delta in [{"role":"assistant","content":""},{"content":answer},{}]:
-            choice = dict(index=0,delta=delta,finish_reason=None if delta else "stop",logprobs=None)
-            yield None, dict(result, object="chat.completion.chunk", choices=[choice])
-        yield None, None
-        return
-    item = result["output"][0]
-    part = item["content"][0]
-    running = dict(result, status="in_progress",output=[])
-    index = dict(output_index=0, content_index=0, item_id=item["id"])
-    frames = [
-        ("created",dict(response=running)),
-        ("in_progress",dict(response=running)),
-        ("output_item.added",dict(output_index=0,item=dict(item,content=[],status="in_progress"))),
-        ("content_part.added",dict(index,part=dict(part,text=""))),
-        ("output_text.delta",dict(index,delta=part["text"],logprobs=[])),
-        ("output_text.done",dict(index,text=part["text"],logprobs=[])),
-        ("content_part.done",dict(index,part=part)),
-        ("output_item.done",dict(output_index=0,item=item)),
-        ("completed",dict(response=result)),
-    ]
-    for seq,(name,payload) in enumerate(frames):
-        event = "response." + name
-        yield event, dict(payload,type=event,sequence_number=seq)
 
 
 class Frames:
     def __init__(self, uid, data, responses):
         self.uid, self.data, self.responses = uid, data, responses
         self.sequence = 0
+        self.created = int(time())
 
-    def result(self, text):
-        model = self.data["model"]
-        if self.responses:
-            return response(self.uid,model,text,self.data)
-        return completion(self.uid,model,text)
+    def result(self, answer):
+        data = self.data
+        text, calls = unpack(answer, data, self.responses, self.uid)
+        if calls:
+            count = len(tokens(compact([c["function"] for c in calls])))
+            reason = "tool_calls"
+            if cap(data) and count > cap(data):
+                calls, text, reason, count = [], "", "length", 0
+        else:
+            text, reason = limit(text, data)
+            count = len(tokens(text))
+        prompt = len(
+            tokens(
+                compact(
+                    {
+                        k: data[k]
+                        for k in (
+                            "messages",
+                            "instructions",
+                            "input",
+                            "tools",
+                            "text",
+                            "response_format",
+                        )
+                        if k in data
+                    }
+                )
+            )
+        )
+        base = dict(model=data["model"])
+        if not self.responses:
+            msg = dict(role="assistant", content=text, refusal=None)
+            if calls:
+                msg["tool_calls"] = calls
+            return dict(
+                base,
+                id="chatcmpl-" + self.uid,
+                object="chat.completion",
+                created=self.created,
+                choices=[
+                    dict(index=0, message=msg, finish_reason=reason, logprobs=None)
+                ],
+                usage=dict(
+                    prompt_tokens=prompt,
+                    completion_tokens=count,
+                    total_tokens=prompt + count,
+                ),
+            )
+        status = "incomplete" if reason == "length" else "completed"
+        items = [
+            dict(
+                id=f"fc_{self.uid}_{i}",
+                call_id=c["id"],
+                type="function_call",
+                status="completed",
+                **c["function"],
+            )
+            for i, c in enumerate(calls)
+        ]
+        if not items:
+            part = dict(type="output_text", text=text, annotations=[], logprobs=[])
+            items = [
+                dict(
+                    type="message",
+                    id="msg_" + self.uid,
+                    role="assistant",
+                    status=status,
+                    content=[part],
+                )
+            ]
+        return dict(
+            base,
+            id="resp_" + self.uid,
+            object="response",
+            created_at=self.created,
+            status=status,
+            output=items,
+            error=None,
+            incomplete_details=dict(reason="max_output_tokens")
+            if status == "incomplete"
+            else None,
+            store=False,
+            instructions=data.get("instructions"),
+            tools=data.get("tools", []),
+            tool_choice=data.get("tool_choice", "auto"),
+            parallel_tool_calls=data.get("parallel_tool_calls", True),
+            metadata=data.get("metadata", {}),
+            max_output_tokens=cap(data),
+            usage=dict(
+                input_tokens=prompt,
+                output_tokens=count,
+                total_tokens=prompt + count,
+                input_tokens_details=dict(cached_tokens=0),
+                output_tokens_details=dict(reasoning_tokens=0),
+            ),
+            temperature=None,
+            top_p=None,
+            reasoning=data.get("reasoning"),
+            text=data.get("text", {"format": {"type": "text"}}),
+        )
 
-    def blocks(self, text, done=False):
-        frames = list(events(self.result(text)))
-        index = 4 if self.responses else 1
-        start = index + 1 if done else index if self.sequence else 0
-        for event, body in frames[start:None if done else index+1]:
+    def chat_events(self, delta, result):
+        include = self.data.get("stream_options", {}).get("include_usage", False)
+
+        def chunk(change, finish=None):
+            choice = dict(index=0, delta=change, finish_reason=finish, logprobs=None)
+            body = dict(
+                id="chatcmpl-" + self.uid,
+                object="chat.completion.chunk",
+                created=self.created,
+                model=self.data["model"],
+                choices=[choice],
+            )
+            if include:
+                body["usage"] = None
+            return body
+
+        if not self.sequence:
+            yield None, chunk(dict(role="assistant", content=""))
+        if delta:
+            yield None, chunk(dict(content=delta))
+        if result:
+            choice = result["choices"][0]
+            for i, call in enumerate(choice["message"].get("tool_calls", [])):
+                yield None, chunk(dict(tool_calls=[dict(call, index=i)]))
+            yield None, chunk({}, choice["finish_reason"])
+            if include:
+                yield None, dict(chunk({}), choices=[], usage=result["usage"])
+            yield None, None
+
+    def response_events(self, delta, result):
+        opening = not self.sequence
+        if opening:
+            running = dict(
+                result or self.result(""),
+                status="in_progress",
+                output=[],
+                usage=None,
+                incomplete_details=None,
+            )
+            yield "created", dict(response=running)
+            yield "in_progress", dict(response=running)
+        items = (
+            result["output"]
+            if result
+            else [dict(type="message", id="msg_" + self.uid, role="assistant")]
+        )
+        for i, item in enumerate(items):
+            idx = dict(output_index=i, item_id=item["id"])
+            if item["type"] == "function_call":
+                yield (
+                    "output_item.added",
+                    dict(
+                        output_index=i,
+                        item=dict(item, arguments="", status="in_progress"),
+                    ),
+                )
+                yield (
+                    "function_call_arguments.delta",
+                    dict(idx, delta=item["arguments"]),
+                )
+                yield (
+                    "function_call_arguments.done",
+                    dict(idx, arguments=item["arguments"], name=item["name"]),
+                )
+            else:
+                idx["content_index"] = 0
+                if opening:
+                    yield (
+                        "output_item.added",
+                        dict(
+                            output_index=i,
+                            item=dict(item, content=[], status="in_progress"),
+                        ),
+                    )
+                    yield (
+                        "content_part.added",
+                        dict(
+                            idx,
+                            part=dict(
+                                type="output_text", text="", annotations=[], logprobs=[]
+                            ),
+                        ),
+                    )
+                if delta:
+                    yield "output_text.delta", dict(idx, delta=delta, logprobs=[])
+                if result:
+                    part = item["content"][0]
+                    yield "output_text.done", dict(idx, text=part["text"], logprobs=[])
+                    yield "content_part.done", dict(idx, part=part)
+            if result:
+                yield "output_item.done", dict(output_index=i, item=item)
+        if result:
+            yield result["status"], dict(response=result)
+
+    def blocks(self, delta="", result=None):
+        events = self.response_events if self.responses else self.chat_events
+        for event, body in events(delta, result):
             if event:
-                body["sequence_number"] = self.sequence
+                event = "response." + event
+                body.update(type=event, sequence_number=self.sequence)
             self.sequence += 1
             prefix = f"event: {event}\n" if event else ""
-            data = "[DONE]" if body is None else json.dumps(body,ensure_ascii=False)
-            yield (prefix + "data: " + data + "\n\n").encode()
+            payload = "[DONE]" if body is None else compact(body)
+            yield (prefix + "data: " + payload + "\n\n").encode()

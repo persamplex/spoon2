@@ -84,7 +84,7 @@ and a Chrome for Testing executable. Use the versions and setup in
 `.github/workflows/windows-bridge-test.yml`.
 
 ```sh
-python -m pip install websockets==16.0 aiohttp==3.14.5 "openai>=2,<3"
+python -m pip install websockets==16.0 aiohttp==3.14.5 "openai>=2,<3" tiktoken==0.14.0 jsonschema==4.25.1
 python -m unittest discover -s tests -p 'test_server*.py' -v
 node tests/device_panel.cjs "$CHROME"
 python tests/api_browser.py "$CHROME"

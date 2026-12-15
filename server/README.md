@@ -269,7 +269,7 @@ expired memory or divergent history starts a new chat. Single messages start
 new chats. Conversation hashes live in RAM for up to 15 idle minutes, with
 12 retained conversations per device. Restarting loses continuity.
 
-Settings applies to Playground and both HTTP endpoints. JSON mode requests
+For ordinary text, settings apply to Playground and both HTTP endpoints. JSON mode requests
 a content string followed by a tool_calls array. Only content is delivered.
 Live SSE follows visible text changes. Disable live updates to validate the
 whole reply before sending. Invalid formatting allows one corrective turn,
@@ -277,8 +277,38 @@ never an automatic resend after an ambiguous send. Correction cannot detect
 factual errors. Incompatible edits after streaming starts terminate the
 stream with an error. Disabled JSON mode returns raw text without correction.
 
-Limits are 128 turns, 16,000 new input characters, 32,000 output characters,
+Limits are 128 turns, 131,072 new input characters, 32,000 output characters,
 256 KiB HTTP bodies and 90 seconds per transaction. Each answer has 28 seconds.
-DOM timing can lead to incomplete answers. Tool execution, files, images,
-logprobs, generation parameters and previous_response_id are unsupported.
+DOM timing can lead to incomplete answers.
 Inspect site Logs with the request ID without its req_ prefix.
+
+### OpenCode and OpenAI-compatible clients
+
+Use the OpenAI-compatible provider with the /v1 base URL and a model ID
+from GET /v1/models. Use one choice, store=false and full message history.
+Server installations outside Docker need tiktoken==0.14.0 and jsonschema==4.25.1
+in addition to the HTTP dependencies. Docker caches o200k_base at build time.
+
+- Chat accepts max_completion_tokens or its legacy alias max_tokens, stop
+  and stream_options.include_usage. Responses accepts max_output_tokens.
+  Limits apply to visible output using o200k_base. A truncated answer ends
+  with length or response.incomplete. An oversized tool call is withheld.
+  Usage estimates count serialized input and visible output locally. The
+  website controls actual generation, hidden reasoning and billing.
+- Function tools support auto, none, required, named choices and multiple
+  calls. The website receives the supplied descriptions and schemas. Spoon2
+  validates the returned names and JSON arguments. Only the client can
+  execute a call. Review client permissions before allowing actions. Send
+  tool results as tool messages or function_call_output with matching IDs.
+- Use response_format or Responses text.format for json_object and
+  json_schema. Output schemas and strict function schemas are validated
+  locally. References, schema IDs and regex keywords are rejected.
+  Invalid structured replies return 502. Website compliance varies.
+- Tool and JSON requests use a fresh tab and their own format instructions.
+  SSE for tools, formats, stop sequences and token limits is buffered until
+  validation. Ordinary text supports live deltas.
+- Sampling fields (temperature, top_p, penalties, seed), metadata, cache,
+  service tier and verbosity hints are accepted for compatibility. They
+  do not control the website. Reasoning effort uses configured site menus.
+  Storage, previous_response_id, built-in hosted tools, logprobs, media
+  and non-text endpoints are unavailable.

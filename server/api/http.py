@@ -10,6 +10,7 @@ from websockets.exceptions import ConnectionClosed
 from api.keys import authenticate
 from api.catalog import routes, verified
 from api.protocol import Problem, Frames
+from api.options import cap
 from api.service import chat
 from api.runner import execute
 from site_rules import RuleHit
@@ -58,6 +59,8 @@ def create_api(connections, runner=execute):
                 if model not in records:
                     raise Problem("model_not_found","Model unavailable.","model",404)
                 return records[model]
+        if isinstance(data,dict):
+            data = {k:v for k,v in data.items() if v is not None}
         frames = Frames(uid,data,responses)
         stream = web.StreamResponse(headers={**headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"})
 
@@ -68,9 +71,11 @@ def create_api(connections, runner=execute):
                 await stream.write(block)
 
         streaming = isinstance(data,dict) and data.get("stream")
+        live = streaming and not (cap(data) or data.get("stop") or data.get("tools") or data.get("response_format") or data.get("text"))
         try:
             answer = await chat(registry,connections.native_browsers,data,identity,uid,
-                                emit if streaming else None,responses,runner)
+                                emit if live else None,responses,runner)
+            result = await asyncio.to_thread(frames.result,answer)
         except Exception as exc:
             if stream.prepared:
                 error = {"error":{"message":"Website response interrupted.","code":"stream_interrupted",
@@ -82,10 +87,15 @@ def create_api(connections, runner=execute):
                 raise Problem("site_rule","Website rule stopped the request.",status=502) from exc
             raise
         if not streaming:
-            return frames.result(answer)
+            return result
+        delta = ""
         if not stream.prepared:
-            await emit(answer)
-        for block in frames.blocks(answer,done=True):
+            await stream.prepare(request)
+            if responses:
+                delta = result["output"][0].get("content",[{"text":""}])[0]["text"]
+            else:
+                delta = result["choices"][0]["message"]["content"]
+        for block in frames.blocks(delta,result):
             await stream.write(block)
         await stream.write_eof()
         return stream

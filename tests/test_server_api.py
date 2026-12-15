@@ -67,8 +67,74 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(marker, await r.text())
         self.assertEqual(len(self.calls),3)
 
+    async def test_opencode_options(self):
+        data = dict(model=self.model, messages=[dict(role="user",content="hello")],
+                    max_completion_tokens=50, temperature=0, top_p=1, tools=[],
+                    stop=["ام"], stream=True, stream_options={"include_usage":True})
+        r = await self.http.post("/v1/chat/completions",headers=self.headers,json=data)
+        self.assertEqual(r.status,200)
+        lines = (await r.text()).strip().split("\n\n")
+        self.assertEqual(lines[-1],"data: [DONE]")
+        chunks = [json.loads(line[6:]) for line in lines[:-1]]
+        self.assertEqual(chunks[1]["choices"][0]["delta"]["content"],"سل")
+        self.assertEqual(chunks[-1]["choices"],[])
+        self.assertGreater(chunks[-1]["usage"]["completion_tokens"],0)
+        self.assertEqual(len(self.calls),1)
+
+    async def test_invalid_budget_and_schema(self):
+        data = dict(model=self.model,messages=[dict(role="user",content="x")])
+        for option in [dict(max_completion_tokens=v) for v in (0,-1,True,0.2,"5")] + [
+            dict(max_tokens=2,max_completion_tokens=1),dict(temperature=3),dict(tool_choice="required"),
+            dict(response_format={"type":"json_schema","json_schema":{"schema":{"$ref":"https://example.test/"}}})]:
+            r = await self.http.post("/v1/chat/completions",headers=self.headers,json=data|option)
+            self.assertEqual(r.status,400,option)
+        self.assertFalse(self.calls)
+
+    def test_limit_and_incomplete(self):
+        from api.protocol import Frames
+        for responses,key in [(False,"max_tokens"),(False,"max_completion_tokens"),(True,"max_output_tokens")]:
+            frames = Frames("abc",{"model":"test",key:1},responses)
+            result = frames.result("Hello world!")
+            if responses:
+                self.assertEqual(result["status"],"incomplete")
+                self.assertEqual(result["output"][0]["content"][0]["text"],"Hello")
+                blocks = b"".join(frames.blocks("Hello",result))
+                self.assertIn(b"event: response.incomplete",blocks)
+                self.assertNotIn(b"world",blocks)
+            else:
+                self.assertEqual(result["choices"][0]["finish_reason"],"length")
+                self.assertEqual(result["choices"][0]["message"]["content"],"Hello")
+
+    def test_function_roundtrip(self):
+        from api.protocol import Frames, parse, Problem
+        fn = dict(name="lookup",strict=True,parameters={"type":"object","required":["id"]})
+        data = dict(model="test",tools=[dict(type="function",function=fn)],
+                    messages=[dict(role="user",content="look")],tool_choice="required")
+        parse(data,False)
+        frames = Frames("test",data,False)
+        for bad in [{"name":"other","arguments":{"id":1}},{"name":"lookup","arguments":{}}]:
+            with self.assertRaises(Problem):
+                frames.result(json.dumps(dict(tool_calls=[bad])))
+        result = frames.result(json.dumps(dict(tool_calls=[dict(name="lookup",arguments={"id":1})])))
+        msg = result["choices"][0]["message"]
+        self.assertIn(b'"finish_reason":"tool_calls"',b"".join(frames.blocks(result=result)))
+        data["messages"].extend([msg,dict(role="tool",tool_call_id=msg["tool_calls"][0]["id"],content="found")])
+        turns,_ = parse(data,False)
+        self.assertIn("found",turns[-2][1])
+        self.assertIn("call_test_0",turns[-2][1])
+
+    def test_structured_output(self):
+        from api.protocol import Frames, parse, Problem
+        fmt = dict(type="json_schema",name="data",schema={"type":"object","required":["ok"]})
+        data = dict(model="test",input="answer",text=dict(format=fmt))
+        parse(data,True)
+        frames = Frames("test",data,True)
+        with self.assertRaises(Problem):
+            frames.result("{}")
+        self.assertEqual(frames.result('{"ok":true}')["output"][0]["content"][0]["text"],'{"ok":true}')
+
     async def test_no_send_on_bad_input(self):
-        for fields, status in [({"tools":[]},400),({"input":[]},400),({"model":"missing"},404),
+        for fields, status in [({"tools":[{"type":"bad"}]},400),({"input":[]},400),({"model":"missing"},404),
                                ({"reasoning":{"effort":"unknown"}},400),({"stream":"true"},400)]:
             data = dict(model=self.model,input="x")
             r = await self.http.post("/v1/responses",headers=self.headers,json=data | fields)

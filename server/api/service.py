@@ -6,6 +6,7 @@ from api.catalog import options, resolve, routes
 from api.memory import signature
 from api.protocol import parse, Problem
 from api.runner import execute
+from api.options import uses_tools, output_format
 from site_logs import activity
 
 
@@ -14,6 +15,8 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     owner, site = identity
     with closing(registry.connect()) as db:
         prefs = options(db)
+        if uses_tools(data) or output_format(data)["type"] != "text":
+            prefs = dict(prefs, structured=False, memory=False, live=False)
         if owner == "panel" and not prefs["playground"]:
             raise ValueError("playground_disabled")
         config = resolve(db,dict(routes(db,site)),data["model"],effort)

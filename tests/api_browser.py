@@ -35,6 +35,9 @@ function submitTurn() {
      content:prompt.startsWith('Your previous response') ? 'fixed' : answer,
      tool_calls:[{name:"never-stream-this"}]
    });
+   if(prompt==='user: weather') a.textContent=JSON.stringify({
+     content:null,tool_calls:[{name:"weather",arguments:{city:"Tehran"}}]
+   });
    a.ariaBusy='false';
  },450);
 }
@@ -68,6 +71,23 @@ async def exercise(folder, browser):
             for target in list(bridge.conversations):
                 await command(bridge.socket,"Target.closeTarget",{"targetId":target})
             administer(registry,dict(action="api-settings",name="memory",enabled=False))
+            limited = await sdk.chat.completions.create(model=default.id,max_completion_tokens=1,
+                messages=[dict(role="user",content="limit")],temperature=0,stream=True,
+                stream_options={"include_usage":True})
+            chunks = [c async for c in limited]
+            assert chunks[-2].choices[0].finish_reason == "length"
+            assert chunks[-1].usage.completion_tokens == 1 and not chunks[-1].choices
+            fn = dict(name="weather",parameters={"type":"object"})
+            tools = [dict(type="function",function=fn)]
+            result = await sdk.chat.completions.create(model=default.id,tools=tools,tool_choice="auto",
+                messages=[dict(role="user",content="weather")],max_completion_tokens=2048)
+            call = result.choices[0].message.tool_calls[0]
+            assert call.function.name == "weather" and result.choices[0].finish_reason == "tool_calls"
+            stream = await sdk.responses.create(model=default.id,input="weather",
+                tools=[dict(type="function",**fn)],stream=True)
+            events = [e async for e in stream]
+            assert events[-1].response.output[0].name == "weather"
+            assert any(e.type=="response.function_call_arguments.delta" for e in events)
             repaired = await sdk.responses.create(model=default.id,input="broken")
             assert repaired.output_text == "fixed"
             prompts = [f"parallel-{i}" for i in range(6)]
