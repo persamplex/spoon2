@@ -51,9 +51,28 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   }
   const failed = (reason,el) => ({error:"input_failed", reason,
     actual:el ? (pastedText(el) ?? el.value ?? el.innerText ?? "").length : 0});
+  const usable = el => el instanceof HTMLElement && !el.closest('[inert],[hidden],[aria-hidden=true]') &&
+    el.checkVisibility({checkVisibilityCSS:true, checkOpacity:true});
+  const controls = css => [...document.querySelectorAll(css)].filter(usable);
+  const gap = location.hostname === "gapgpt.ir";
+  // Older learned styles match the voice button while GapGPT's composer is empty.
+  if (gap && kind === "send-button" && selector === "button.q-btn--standard")
+    selector = ".composer-surface .composer-trailing button.submit-btn-v2";
   let matches;
-  try { matches = document.querySelectorAll(selector); }
+  try {
+    matches = kind === "answer-box" ? document.querySelectorAll(selector) : controls(selector);
+    if (kind === "send-button" && composer && !check) {
+      const inputs = controls(composer);
+      if (inputs.length !== 1) return inputs.length ? {error:"ambiguous_selector"} : {error:"element_missing"};
+      const input = inputs[0];
+      if (!sameInput(input)) return failed("before_click",input);
+      const group = input.closest(gap ? ".composer-surface" : "form,[data-composer],.composer-surface");
+      if (group && (gap || matches.length > 1)) matches = matches.filter(el => group.contains(el));
+    }
+  }
   catch { return {error: "invalid_selector"}; }
+  if (kind === "answer-box" && matches.length > 1 && gap)
+    matches = [...matches].filter(el => !el.closest('[inert],[hidden],[aria-hidden=true]'));
   if ((snapshot || selector === ".ds-markdown") && kind === "answer-box" && matches.length) matches = [matches[matches.length-1]];
   if (matches.length !== 1) return {error: matches.length ? "ambiguous_selector" : "element_missing"};
   const element = matches[0];
@@ -176,12 +195,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
           getComputedStyle(element).pointerEvents === "none" ||
           /(?:^|[-_ ])disabled(?:$| )/i.test(element.className) ||
           /stop generating|stop response|توقف|停止生成/i.test([element.title,element.getAttribute("aria-label"),element.dataset.testid].join(" "))))) return {error: "element_unavailable"};
-    if (composer && !check) {
-      const inputs = document.querySelectorAll(composer);
-      if (inputs.length !== 1) return failed("composer_count");
-      const input = inputs[0];
-      if (!sameInput(input)) return failed("before_click",input);
-    }
+    if (!check && gap && element.matches(".voice-mode-btn-v2")) return {error:"element_unavailable"};
     if (!check) element.click();
     return {ok: true};
   }

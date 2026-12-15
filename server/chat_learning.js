@@ -14,11 +14,11 @@
   const transcript = '[role=log],main,[role=main],[class*=conversation i],[class*=messages i]';
   const exclude = 'form,nav,aside,button,[role=button],[role=status],[role=alert],[role=dialog],pre,code,' +
     '[data-role=user],[data-message-author-role=user],[data-author=user],.user-message,[aria-hidden=true],[inert]';
-  const visible = el => el instanceof HTMLElement && el.checkVisibility({checkVisibilityCSS:true, checkOpacity:true});
+  const visible = el => el instanceof HTMLElement && !el.closest('[inert],[hidden],[aria-hidden=true]') && el.checkVisibility({checkVisibilityCSS:true, checkOpacity:true});
   const all = (css, root = document) => [...root.querySelectorAll(css)];
   const unique = (css, el) => {
     if (css.length > 500) return false;
-    const matches = document.querySelectorAll(css);
+    const matches = all(css).filter(visible);
     return matches.length === 1 && matches[0] === el;
   };
 
@@ -63,6 +63,11 @@
   }
 
   function controlSelector(el) {
+    if (field && el !== field && location.hostname === 'gapgpt.ir') {
+      const submit = '.composer-surface .composer-trailing button.submit-btn-v2';
+      return unique(submit, el) && el.closest('.composer-surface') === field.closest('.composer-surface')
+        ? submit : undefined;
+    }
     const choices = bases(el);
     for (const css of choices) if (css !== el.localName && !css.includes("--primary") && unique(css, el)) return css;
     const scoped = anchored(el);
