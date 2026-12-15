@@ -9,7 +9,7 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft, toolPrompt, undoProbe}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft, toolPrompt, undoProbe, readBack}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
   // EcoGPT renders a long paste as a card. Never compare its preview or
@@ -67,6 +67,10 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     const editable = element.isContentEditable && !element.parentElement?.isContentEditable;
     if ((!field && !editable) || element.matches(":disabled, [readonly], [aria-disabled=true]")) {
       return {error: "element_unavailable"};
+    }
+    if (readBack) {
+      // A framework may replace the editor or normalize line breaks after the input event.
+      return sameInput(element) ? {ok:true} : failed("readback_mismatch",element);
     }
     if (undoProbe) {
       if ((field ? element.value : element.innerText).trim() !== undoProbe) return {ok:true};
@@ -246,6 +250,19 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
         if code == "input_failed":
             error = ValueError(code)
             reason = result.get("reason")
+            if (fields["kind"] == "input-box" and fields.get("message") and not fields.get("readBack")
+                    and reason in ("paste_mismatch", "insert_mismatch", "field_changed")):
+                # Read only. Retyping here could append a second copy to a pending update.
+                for delay in (.04, .1, .2):
+                    await asyncio.sleep(delay)
+                    try:
+                        return await evaluate(tab, dict(fields, readBack=True), browser=browser,
+                                              rules=rules, system=system)
+                    except ValueError as exc:
+                        if str(exc) not in ("element_missing", "element_unavailable", "input_failed"):
+                            raise
+                        if hasattr(exc, "actual"):
+                            result["actual"] = exc.actual
             if reason in ("protected_draft","draft_clear","field_changed","paste_mismatch",
                           "insert_mismatch","composer_count","before_click"):
                 error.reason = reason
@@ -307,6 +324,11 @@ async def run_on_tab(browser, fields, rules=(), *, system=None, answer_selector=
         return result
 
 
+def challenge_message(number):
+    # Exercise the double newline used between the prompt and the API response contract.
+    return "Reply with exactly the number below and nothing else.\n\n" + number
+
+
 async def verify_chat(browser, url, selectors, *, rules=(), system=None):
     async with configured_tab(browser, url) as tab:
         async def run(kind, **fields):
@@ -318,12 +340,13 @@ async def verify_chat(browser, url, selectors, *, rules=(), system=None):
         number = str(100000 + secrets.randbelow(900000))
         if number == baseline:
             number = str(100000 + (int(number) - 99999) % 900000)
-        await run("input-box", requireEmpty=True, message="Reply with exactly this number and nothing else: " + number)
+        message = challenge_message(number)
+        await run("input-box", requireEmpty=True, message=message)
         loop = asyncio.get_running_loop()
         ready_until = loop.time() + 3
         while True:
             try:
-                await run("send-button")
+                await run("send-button", composer=selectors["input-box"], message=message)
                 break
             except ValueError as error:
                 if str(error) not in ("element_unavailable", "element_missing") or loop.time() >= ready_until:

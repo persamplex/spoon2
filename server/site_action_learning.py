@@ -7,7 +7,7 @@ from pathlib import Path
 from websockets.exceptions import ConnectionClosed
 
 from browser_tabs import command, configured_tab
-from site_browser_actions import KINDS, evaluate, validate_selector
+from site_browser_actions import KINDS, challenge_message, evaluate, validate_selector
 
 LEARN = Path(__file__).with_name("chat_learning.js").read_text(encoding="utf-8").strip()
 
@@ -54,7 +54,7 @@ async def probe(tab, url, key, challenge, browser, rules, system):
                               browser=browser, rules=rules, system=system)
 
     editor = await find("input", 9)
-    message = "Reply with exactly this number and nothing else: " + challenge
+    message = challenge_message(challenge)
     await run("input-box", editor, message=message, requireEmpty=True)
     await asyncio.sleep(.25)
     try:
