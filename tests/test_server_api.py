@@ -1,0 +1,80 @@
+"""Contract tests for the HTTP service without touching a live device."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from contextlib import closing
+
+from aiohttp.test_utils import TestClient, TestServer
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+from api_catalog import administer
+from api_http import create_api
+from device_registry import DeviceRegistry
+
+
+def provision(registry, url):
+    device = registry.add("Fixture")
+    with closing(registry.connect()) as db, db:
+        db.execute("INSERT INTO sites VALUES (?,?)", (device,url))
+        db.execute("INSERT INTO verified_site_actions VALUES (?,?)", (device,url))
+        for kind, css in [("input-box","#input"),("send-button","#send"),("answer-box","#answer")]:
+            db.execute("INSERT INTO site_action_selectors VALUES (?,?,?,?)", (device,url,kind,css))
+        for kind, name, steps in [("models","Pro",[["#pro"]]),("thinking","Hard",[["#power","2"]])]:
+            db.execute("INSERT INTO site_choices VALUES (?,?,?,?,?)", (device,url,kind,name,json.dumps(steps)))
+    return device, administer(registry, {"action":"api-create","id":device,"url":url})
+
+
+class ApiTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.db = DeviceRegistry(str(Path(folder)/"site.db"), "fixture")
+        self.device, self.created = provision(self.db,"https://example.test/")
+        self.model = next(iter(self.created["sites"][0]["models"]))
+        self.calls = []
+        async def run(browsers, prompt, **plan):
+            self.calls.append((prompt,plan))
+            if prompt == "busy":
+                raise ValueError("browser_busy")
+            return "سلام"
+        self.http = TestClient(TestServer(create_api(SimpleNamespace(registry=self.db,native_browsers=[]),run)))
+        await self.http.start_server()
+        self.addAsyncCleanup(self.http.close)
+        self.headers = {"Authorization":"Bearer "+self.created["key"]}
+
+    async def test_scope_and_revocation(self):
+        self.assertEqual((await self.http.get("/v1/models")).status,401)
+        _, other = provision(self.db,"https://other.test/")
+        response = await self.http.get("/v1/models",headers=self.headers)
+        self.assertEqual(len((await response.json())["data"]),2)
+        foreign = next(iter(other["sites"][-1]["models"]))
+        self.assertEqual((await self.http.get("/v1/models/"+foreign, headers=self.headers)).status,404)
+        listed = administer(self.db,{"action":"api-list"})
+        self.assertNotIn(self.created["key"],json.dumps(listed))
+        administer(self.db,{"action":"api-revoke","key_id":self.created["keys"][0]["id"]})
+        self.assertEqual((await self.http.get("/v1/models",headers=self.headers)).status,401)
+
+    async def test_chat_and_responses(self):
+        data = dict(model=self.model, messages=[dict(role="user",content="hello")])
+        r = await self.http.post("/v1/chat/completions",headers=self.headers,json=data)
+        self.assertEqual((await r.json())["choices"][0]["message"]["content"], "سلام")
+        self.assertTrue(r.headers["x-request-id"].startswith("req_"))
+        for path, body, marker in [("chat/completions",data,"data: [DONE]"),
+                                   ("responses",dict(model=self.model,input="hi"),"response.completed")]:
+            r = await self.http.post("/v1/"+path,headers=self.headers,json=dict(body,stream=True))
+            self.assertIn(marker, await r.text())
+        self.assertEqual(len(self.calls),3)
+
+    async def test_no_send_on_bad_input(self):
+        for fields, status in [({"tools":[]},400),({"input":[]},400),({"model":"missing"},404),
+                               ({"reasoning":{"effort":"unknown"}},400),({"stream":"true"},400)]:
+            data = dict(model=self.model,input="x")
+            r = await self.http.post("/v1/responses",headers=self.headers,json=data | fields)
+            self.assertEqual(r.status,status)
+            self.assertIn("error", await r.json())
+        self.assertFalse(self.calls)
+        r = await self.http.post("/v1/responses",headers=self.headers,json=dict(model=self.model,input="busy"))
+        self.assertEqual(r.status,429)
+        self.assertEqual(r.headers["x-should-retry"],"false")

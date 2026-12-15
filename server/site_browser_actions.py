@@ -72,7 +72,8 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final}) => {
   const content = bodies.length === 1 ? bodies[0] : element;
   const busy = '[aria-busy=true],[data-streaming=true]';
   if (final && (content.closest(busy) || content.querySelector(busy))) return {ok: true};
-  return {ok: true, answer: content.innerText.slice(0, 32000)};
+  if (content.innerText.length > 32000) return {error:"answer_too_long"};
+  return {ok: true, answer: content.innerText};
 }"""
 
 
@@ -123,7 +124,7 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
     if "error" in result:
         code = result["error"]
         if code in ("wrong_tab", "invalid_selector", "ambiguous_selector",
-                    "element_missing", "element_unavailable", "input_failed", "input_not_empty"):
+                    "element_missing", "element_unavailable", "input_failed", "input_not_empty", "answer_too_long"):
             raise ValueError(code)
         raise ValueError("browser_command_failed")
     if result.get("ok") is not True:

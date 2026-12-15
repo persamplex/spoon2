@@ -79,3 +79,14 @@ body:has(#dock:not([hidden])) { padding-bottom: calc(4rem + env(safe-area-inset-
   #device-detail .device-summary time { font-size: .7rem; }
   #device-detail .card-symbol { display: none; }
 }
+
+#api { grid-template-columns: minmax(0, 1fr); }
+#api summary { cursor: pointer; color: var(--accent); }
+#api details > :not(summary), #api [data-secret] pre { margin-block: .75rem; }
+#api [data-secret] { border-color: var(--accent); }
+#api .api-row {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .35rem 1rem;
+  padding: .8rem 0; border-top: 1px solid var(--rim); overflow-wrap: anywhere;
+}
+.api-row code { grid-column: 1; color: var(--muted); user-select: all; }
+.api-row button { grid-column: 2; grid-row: 1 / 3; align-self: center; }

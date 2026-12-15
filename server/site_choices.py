@@ -78,13 +78,17 @@ async def manage_choices(registry, browsers, data, ready):
                 raise ValueError("menu_timeout" if result.get("error") == "menu_timeout" else "ambiguous_selector")
             return {"items": [{"name": name_of(c.get("name")), "steps": validate(c.get("steps"))}
                               for c in choices if isinstance(c, dict) and str(c.get("name")).casefold() != "default"]}
-        socket, session = tab
-        args = json.dumps({"url": url, "steps": steps})
-        async with asyncio.timeout(18):
-            reply = await command(socket, "Runtime.evaluate", {
-                "expression": f"({MENU})({args})", "awaitPromise": True, "returnByValue": True,
-            }, session)
-        result = reply.get("result", {}).get("value")
-        if not isinstance(result, dict) or result.get("ok") is not True:
-            raise ValueError("option_missing")
-        return {"ok": True}
+        return await apply_steps(tab, url, steps)
+
+
+async def apply_steps(tab, url, steps):
+    socket, session = tab
+    args = json.dumps({"url": url, "steps": steps})
+    async with asyncio.timeout(18):
+        reply = await command(socket, "Runtime.evaluate", {
+            "expression": f"({MENU})({args})", "awaitPromise": True, "returnByValue": True,
+        }, session)
+    result = reply.get("result", {}).get("value")
+    if not isinstance(result, dict) or result.get("ok") is not True:
+        raise ValueError("option_missing")
+    return {"ok": True}

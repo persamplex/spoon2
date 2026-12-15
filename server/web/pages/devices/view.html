@@ -31,17 +31,42 @@
   <button type="button" disabled>Copy JSON</button>
 </form>
 <section data-section id="api" class="scroll-card workspace" aria-label="API guide" tabindex="0" hidden>
-  <h2>WebSocket endpoint</h2>
+  <h2>OpenAI-compatible text API</h2>
   <pre id="api-endpoint"></pre>
-  <p>Use your operator key in the handshake header. Keep it on your server.</p>
-  <pre>Authorization: Bearer OPERATOR_KEY</pre>
-  <p>Open a separate connection for each action. Send one JSON request and read one response.</p>
-  <ol>
-    <li><code>input-box</code> fills the message field.</li>
-    <li><code>send-button</code> submits the message.</li>
-    <li><code>answer-box</code> reads the available answer.</li>
-  </ol>
-  <a class="button-link" href="#playground">Build a request →</a>
+  <p>Each key can use one verified site. Requests use the connected browser’s signed-in profile and the site’s own usage limits.</p>
+  <label>Device and website<select data-site></select></label>
+  <div class="button-group">
+    <button type="button" class="button-primary" data-create disabled>Create API key</button>
+    <button type="button" data-refresh>Refresh</button>
+  </div>
+  <p role="status"></p>
+  <div class="card" data-secret hidden>
+    <strong>Copy now. The key is shown once.</strong>
+    <pre></pre>
+    <div class="button-group">
+      <button type="button" data-copy>Copy key</button>
+      <button type="button" data-hide>Hide</button>
+    </div>
+  </div>
+  <div data-keys></div>
+  <h2>Models</h2>
+  <div data-models></div>
+  <p data-levels></p>
+  <details open>
+    <summary>Python example</summary>
+    <pre data-example></pre>
+  </details>
+  <details>
+    <summary>Endpoints and limits</summary>
+    <p>Use Bearer authentication. List models with GET /models. Send text with POST /chat/completions or /responses. Streaming returns the completed answer as SSE. Send history on each request. Tools, files, images and token controls are unsupported.</p>
+    <p>One request per device at a time. Check the site before retrying a failed send.</p>
+  </details>
+  <details>
+    <summary>Legacy operator WebSocket</summary>
+    <pre data-legacy></pre>
+    <p>Use the operator key for this endpoint only. Build individual browser actions in Playground.</p>
+    <a class="button-link" href="#playground">Preview an action →</a>
+  </details>
 </section>
 <ul hidden id="devices" class="card-grid scroll-card" aria-label="Devices" tabindex="0"></ul>
 <template id="device-template">

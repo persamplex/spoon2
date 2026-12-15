@@ -5,6 +5,7 @@ import json
 
 from websockets.exceptions import ConnectionClosed
 
+from api_catalog import ADMIN, administer
 from site_rules import RuleHit
 from site_logs import activity, recent
 from site_choices import manage_choices, CHOICE_ACTIONS
@@ -46,6 +47,11 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         action = data.get("action")
         if len(raw) > 2304 and action not in CHOICE_ACTIONS and action not in ("rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
             raise ValueError("invalid_request")
+        if action in ADMIN:
+            event = action
+            await socket.send(json.dumps(administer(registry, data)))
+            outcome = "ok"
+            return
         if action == "site-logs":
             event = action
             await socket.send(json.dumps(recent(registry, data)))

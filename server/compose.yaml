@@ -6,6 +6,7 @@ services:
     env_file: .env
     ports:
       - "127.0.0.1:19512:8765"
+      - "127.0.0.1:19513:8766"
     volumes:
       - device-data:/data
     read_only: true

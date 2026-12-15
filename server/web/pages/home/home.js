@@ -1,3 +1,4 @@
+import { mountApi } from "./api.js";
 import { decorateButtons } from "../../shared/components/icons.js";
 import { mountPlayground } from "./playground.js";
 
@@ -5,7 +6,7 @@ const sections = {
   home: ["Home"],
   devices: ["Devices", "Manage connected browsers and sites"],
   playground: ["Playground", "Build and preview a request"],
-  api: ["API", "WebSocket connection guide"],
+  api: ["API", "Manage keys and explore models"],
 };
 
 function link(id, card = false) {
@@ -44,7 +45,7 @@ export function mountHome(root, lifetime, trail, navigate) {
     const current = event.target.closest("a[aria-current]");
     if (current && current.hash === "#devices") go();
   }, {signal:lifetime});
-  root.querySelector("#api-endpoint").textContent = "wss://" + location.host + "/spoon2/manage";
+  const showApi = mountApi(root.querySelector("#api"));
 
   function show(id, devices) {
     dock.hidden = !id;
@@ -53,6 +54,7 @@ export function mountHome(root, lifetime, trail, navigate) {
       else anchor.removeAttribute("aria-current");
     }
     for (const page of pages) page.hidden = page.id !== id;
+    showApi(id === "api");
     playground.show(id === "playground" ? devices : null);
     if (!id || id === "devices") return;
     const [title] = sections[id];

@@ -6,6 +6,7 @@ import signal
 
 from websockets.asyncio.server import serve
 
+from api_http import api_listener
 from config import Settings
 from connections import Connections
 from device_registry import DeviceRegistry
@@ -25,7 +26,7 @@ async def main():
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(signum, stopped.set)
-    async with serve(router.websocket, "0.0.0.0", 8765, process_request=router.request,
+    async with api_listener(router.connections), serve(router.websocket, "0.0.0.0", 8765, process_request=router.request,
                      max_size=64 * 1024 * 1024, max_queue=4,
                      compression=None, open_timeout=15, close_timeout=3):
         print("Spoon2 listening on port 8765", flush=True)
