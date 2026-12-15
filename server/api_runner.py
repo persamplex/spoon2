@@ -72,8 +72,8 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
     device, url = site
     output = Output(emit)
     with device_guard(system):
-        browser = connected_browser(browsers, device)
-        async with browser.operator_lock:
+        browser = connected_browser(browsers, device, shared=True)
+        async with browser.api_pool.acquire(browser) as channel:
             context = SimpleNamespace(action_tabs={url.split("#",1)[0]:"api:"+url},
                                       recovery_until=browser.recovery_until)
 
@@ -83,16 +83,16 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
 
             target, offset, previous = continuation(browser,scope,turns) if prefs["memory"] else (None,0,None)
             if target:
-                page = (await pages(browser)).get(target)
+                page = (await pages(browser,channel=channel)).get(target)
                 if page and web_origin(page["url"]) == web_origin(url):
-                    async with attached(browser.socket,target) as tab:
+                    async with attached(channel,target) as tab:
                         check = await snapshot(run)
                         if check["busy"] or digest(check["answer"]) != previous:
                             target = None
                 else:
                     target = None
             reuse = bool(target)
-            async with request_tab(browser,url,target) as (target,tab):
+            async with request_tab(browser,url,target,channel) as (target,tab):
                 await wait_control(run,"input-box",22,check=True,fresh=not reuse)
                 if not reuse:
                     for path in paths:

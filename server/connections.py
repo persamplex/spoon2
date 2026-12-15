@@ -8,6 +8,7 @@ import re
 import secrets
 from uuid import UUID
 
+from api_parallel import ApiPool
 from browser_tabs import retire_idle_tab, restore_tabs
 from device_registry import DeviceRegistry
 from sites import site_browser_action
@@ -56,6 +57,7 @@ class NativeBrowser:
     pending_replies: dict[str, tuple] = field(default_factory=dict)
     recovery_until: dict[str, float] = field(default_factory=dict)
     owned_tabs: dict[str, float] = field(default_factory=dict)
+    api_pool: ApiPool = field(default_factory=ApiPool)
     conversations: dict = field(default_factory=dict)
     registry: DeviceRegistry | None = None
 

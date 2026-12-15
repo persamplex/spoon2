@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 
+from api_parallel import Channel
+
 IDLE_SECONDS = 15 * 60
 
 
@@ -15,13 +17,17 @@ async def command(socket, method, params=None, session=None):
     request = {"id": secrets.randbelow(2**30) + 1, "method": method, "params": params or {}}
     if session:
         request["sessionId"] = session
-    await socket.send(json.dumps(request))
-    while True:
-        response = json.loads(await socket.recv())
-        if isinstance(response, dict) and response.get("id") == request["id"]:
-            if "error" in response:
-                raise ValueError("browser_command_failed")
-            return response["result"]
+    if isinstance(socket, Channel):
+        response = await socket.request(request)
+    else:
+        await socket.send(json.dumps(request))
+        while True:
+            response = json.loads(await socket.recv())
+            if isinstance(response, dict) and response.get("id") == request["id"]:
+                break
+    if "error" in response:
+        raise ValueError("browser_command_failed")
+    return response["result"]
 
 
 def web_origin(url):
@@ -35,8 +41,8 @@ def web_origin(url):
     return None
 
 
-async def pages(browser):
-    result = await command(browser.socket, "Target.getTargets")
+async def pages(browser, *, channel=None):
+    result = await command(channel or browser.socket, "Target.getTargets")
     return {t["targetId"]: t for t in result["targetInfos"] if t["type"] == "page"}
 
 

@@ -19,6 +19,7 @@ def continuation(browser, scope, turns):
         if browser.owned_tabs.get(target,0) <= monotonic():
             browser.conversations.pop(target)
         elif owner == scope and len(turns) > length and signature(turns[:length]) == prefix:
+            browser.conversations.pop(target)
             return target, length, previous
     return None, 0, None
 
@@ -33,13 +34,10 @@ def remember(browser, target, url, scope, turns, raw):
 
 
 @asynccontextmanager
-async def request_tab(browser, url, target):
-    socket = browser.socket
+async def request_tab(browser, url, target, socket):
     if not target:
         created = await command(socket, "Target.createTarget", {"url": url, "background": True})
         target = created["targetId"]
-    else:
-        browser.conversations.pop(target,None)
     try:
         async with attached(socket, target) as tab:
             yield target, tab
@@ -47,7 +45,7 @@ async def request_tab(browser, url, target):
         if target not in browser.conversations:
             with suppress(TimeoutError, ConnectionClosed, ValueError, KeyError):
                 async with asyncio.timeout(3):
-                    current = (await pages(browser)).get(target)
+                    current = (await pages(browser,channel=socket)).get(target)
                     if current and web_origin(current["url"]) == web_origin(url):
                         await command(socket, "Target.closeTarget", {"targetId":target})
                     forget(browser,target)

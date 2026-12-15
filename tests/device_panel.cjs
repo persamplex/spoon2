@@ -336,7 +336,10 @@ async function inspect(browser, width, reducedMotion) {
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("api-")) {
-      if (action === "api-playground") return ws.send(JSON.stringify({answer:"Fixture reply"}));
+      if (action === "api-playground") {
+        const input = JSON.parse(raw).messages.at(-1).content;
+        return void setTimeout(() => ws.send(JSON.stringify({answer:"Reply to " + input})), input === "Preview" ? 600 : 5);
+      }
       const settings = {global_keys:true,playground:true,memory:true,structured:true,repair:true,live:true};
       if (action === "api-settings") settings[JSON.parse(raw).name] = JSON.parse(raw).enabled;
       const site = {id:"laptop-id", name:"Laptop", url:"https://example.net/", levels:["high"], models:{"sample-default":"Default"}};
@@ -420,7 +423,11 @@ async function inspect(browser, width, reducedMotion) {
   await dock.getByRole("link",{name:"Playground"}).click();
   await page.locator("#playground input").fill("Preview");
   await page.locator("#playground [type=submit]").click();
-  await page.getByText("Fixture reply").waitFor();
+  await page.locator("#playground input").fill("Second");
+  await page.locator("#playground [type=submit]").click();
+  await page.getByText("Reply to Second").waitFor();
+  await page.getByText("Reply to Preview").waitFor();
+  assert.deepEqual(await page.locator("[data-chat] .assistant").allTextContents(), ["Reply to Preview","Reply to Second"]);
   await dock.getByRole("link",{name:"API"}).click();
   await page.locator("#api-endpoint").waitFor();
   const api = page.locator("#api");

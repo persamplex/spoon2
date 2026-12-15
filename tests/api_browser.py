@@ -70,8 +70,14 @@ async def exercise(folder, browser):
             administer(registry,dict(action="api-settings",name="memory",enabled=False))
             repaired = await sdk.responses.create(model=default.id,input="broken")
             assert repaired.output_text == "fixed"
-            reply = await sdk.responses.create(model=default.id,input="again")
-            assert reply.output_text == "default/0/again"
+            prompts = [f"parallel-{i}" for i in range(6)]
+            batch = asyncio.gather(*(sdk.responses.create(model=default.id,input=text) for text in prompts))
+            peak = 0
+            while not batch.done():
+                peak = max(peak,bridge.api_pool.active)
+                await asyncio.sleep(.05)
+            assert [r.output_text for r in await batch] == ["default/0/"+p for p in prompts]
+            assert peak == 4 and not bridge.operator_lock.locked(), peak
             stream = await sdk.responses.create(model=default.id,input="test",stream=True)
             assert "".join([e.delta async for e in stream if e.type=="response.output_text.delta"]) == "default/0/test"
         await asyncio.sleep(.2)

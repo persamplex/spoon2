@@ -103,3 +103,30 @@ class BrowserTabsTest(unittest.IsolatedAsyncioTestCase):
         await retire_idle_tab(self.browser)
         self.assertFalse(self.closed)
         self.assertFalse(self.browser.owned_tabs)
+
+
+class ParallelTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reverse_order_and_cancel(self):
+        import asyncio
+        import json
+        from types import SimpleNamespace
+        from browser_tabs import command
+
+        incoming, outgoing = asyncio.Queue(), asyncio.Queue()
+        browser = NativeBrowser(SimpleNamespace(send=outgoing.put,recv=incoming.get))
+
+        async def submit(label):
+            async with browser.api_pool.acquire(browser) as channel:
+                return await command(channel,"Runtime.evaluate",{"label":label})
+
+        tasks = [asyncio.create_task(submit(i)) for i in range(3)]
+        requests = [json.loads(await asyncio.wait_for(outgoing.get(),1)) for _ in tasks]
+        tasks[1].cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await tasks[1]
+        await incoming.put('{"method":"Target.targetCreated"}')
+        for req in reversed(requests):
+            await incoming.put(json.dumps(dict(id=req["id"],result=req["params"]["label"])))
+        self.assertEqual(await asyncio.wait_for(asyncio.gather(tasks[0],tasks[2]),1),[0,2])
+        self.assertFalse(browser.operator_lock.locked())
+        self.assertTrue(browser.api_pool.channel.reader.done())

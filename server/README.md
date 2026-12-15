@@ -251,7 +251,10 @@ map to high. Default skips the model picker. The API cannot discover the
 actual site default. Model IDs change if a choice is renamed.
 
 The HTTP server and browser bridge share an event loop and device lock.
-Only verified sites are routable. A busy device returns 429. Use dedicated
+Only verified sites are routable. Up to four API or Playground requests run concurrently per device.
+Extra requests wait within the 90-second deadline. One reader routes replies
+by command ID. Only one request can claim a retained tab. Overlapping requests
+with the same history branch into separate tabs. Raw CDP and setup are exclusive. Use dedicated
 browser profiles with fresh-chat URLs. All tabs on a device share cookies
 and site storage. Websites may retain prompts or charge for extra turns.
 

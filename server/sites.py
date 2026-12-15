@@ -152,11 +152,11 @@ def valid_proof(registry, proof, fields, selector):
             hmac.compare_digest(signature, check_signature(registry, int(expires), fields, selector)))
 
 
-def connected_browser(browsers, identifier):
+def connected_browser(browsers, identifier, *, shared=False):
     browser = next((b for b in browsers if b.device.id == identifier), None)
     if browser is None:
         raise ValueError("offline")
-    if browser.operator_lock.locked():
+    if not shared and browser.operator_lock.locked():
         raise ValueError("browser_busy")
     return browser
 
