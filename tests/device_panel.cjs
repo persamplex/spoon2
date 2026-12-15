@@ -474,15 +474,25 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await page.locator("#site-settings [data-action-autostart]").count(), 0);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const measure = () => page.locator(".site-action-slots").evaluate(grid => {
-    const [first, second] = grid.children;
     const cards = [...grid.children];
+    const [first, second] = cards;
+    const logs = grid.parentElement.querySelector("[data-logs]").getBoundingClientRect();
+    const bounds = grid.getBoundingClientRect();
     const result = {
       square: cards.every(el => Math.abs(el.offsetWidth - el.offsetHeight) <= 1),
       firstRow: cards.filter(el => el.offsetTop === second.offsetTop).length,
       fits: cards.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1),
     };
     const last = cards.at(-1).getBoundingClientRect();
-    result.fits &&= Math.abs(last.right - grid.getBoundingClientRect().right) < 1;
+    result.fits &&= logs.bottom <= bounds.top && Math.abs(logs.right - bounds.right) < 1;
+    result.fits &&= Math.abs(last.right - bounds.right) < 1;
+    result.fits &&= cards.every(card => {
+      const box = card.getBoundingClientRect();
+      return [...card.children].every(child => {
+        const rect = child.getBoundingClientRect();
+        return Math.abs(rect.left + rect.width / 2 - box.left - box.width / 2) < 1;
+      });
+    });
     result.fits &&= Math.abs(last.width - first.getBoundingClientRect().width) < 1;
     return result;
   });
