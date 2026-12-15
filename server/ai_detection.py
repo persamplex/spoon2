@@ -2,6 +2,8 @@
 import asyncio
 from contextlib import closing
 import json
+import secrets
+from time import time
 from pathlib import Path
 
 from api.catalog import routes
@@ -9,7 +11,8 @@ from api.protocol import Problem
 from api.service import chat
 from browser_tabs import command, configured_tab
 from site_choices import MENU, name_of, validate
-from sites import KINDS, action_context, connected_browser, site_browser_action
+from sites import KINDS, action_context, connected_browser, check_signature
+from site_browser_actions import evaluate
 
 SCAN = Path(__file__).with_name("ai_scan.js").read_text()
 PROMPTS = {
@@ -61,22 +64,69 @@ def decision(answer, rows, kind):
     return {i: get(i, ["option", "slider"] if kind == "thinking" else ["option"]) for i in ids}
 
 
-async def inspect(browser, url, kind, path, document=None, opener=None):
-    async with configured_tab(browser, url, open_missing=document is None) as (socket, session):
-        for attempt in range(12):
+async def inspect(browser, url, kind, path, document=None, opener=None, selected=None):
+    async with configured_tab(browser, url, open_missing=document is None) as tab:
+        async def scan():
             args = dict(url=url, scan=dict(kind=kind, path=path, documentId=document, open=opener))
-            reply = await command(socket, "Runtime.evaluate", {
+            reply = await command(tab[0], "Runtime.evaluate", {
                 "expression": f"({MENU})({json.dumps(args)},({SCAN}))",
-                "returnByValue": True, "awaitPromise": True}, session)
+                "returnByValue": True, "awaitPromise": True}, tab[1])
             result = reply.get("result", {}).get("value")
             if not isinstance(result, dict):
                 raise ValueError("ai_scan_failed")
+            return result
+
+        for attempt in range(12):
+            result = await scan()
             if result.get("opened") or result.get("candidates"):
-                return result
+                if kind != "chat":
+                    return result
+                return await inspect_chat(tab, url, result, scan, selected)
             if document or kind == "error" and attempt >= 4:
                 break
             await asyncio.sleep(.35)
         raise ValueError("ai_changed" if document else "ai_empty")
+
+
+async def inspect_chat(tab, url, result, scan, selected):
+    rows = result["candidates"]
+    editors = [r for r in rows if r["info"]["type"] == "editor"]
+    probe = None
+    try:
+        # Some composers replace Voice with Send only while text is present.
+        if len(editors) == 1 and not any(r["info"]["type"] == "send" for r in rows):
+            editor = editors[0]
+            info = editor["info"]
+            if info["composer"] or {"prompt", "composer", "chat"} & set(info["words"]):
+                fields = dict(url=url, kind="input-box", selector=editor["selector"])
+                marker = "Spoon2-" + secrets.token_hex(5)
+                try:
+                    probe = dict(fields, undoProbe=marker)
+                    await evaluate(tab, dict(fields, requireEmpty=True, message=marker))
+                except ValueError as exc:
+                    if str(exc) != "input_not_empty":
+                        raise
+                    probe = None
+                if probe:
+                    for delay in (.2, .35, .55):
+                        await asyncio.sleep(delay)
+                        updated = await scan()
+                        if any(r["info"]["type"] == "send" for r in updated.get("candidates", [])):
+                            result = updated
+                            break
+        if selected:
+            result["passed"] = []
+            for field, row in selected.items():
+                try:
+                    await evaluate(tab, dict(url=url, kind=field, selector=row["selector"], check=True))
+                    result["passed"].append(field)
+                except ValueError as exc:
+                    if str(exc) not in ("ambiguous_selector", "element_missing", "element_unavailable"):
+                        raise
+        return result
+    finally:
+        if probe:
+            await evaluate(tab, probe)
 
 
 async def detect(registry, browsers, data, uid, progress):
@@ -119,7 +169,8 @@ async def detect(registry, browsers, data, uid, progress):
             path.append(ref)
             await asyncio.sleep(.6)
             continue
-        fresh = (await inspect(browser, url, kind, path, document))["candidates"]
+        rechecked = await inspect(browser, url, kind, path, document, selected=selected)
+        fresh = rechecked["candidates"]
         def stable(row):
             return {**row, "info": dict(row["info"], id=None)}
 
@@ -129,16 +180,10 @@ async def detect(registry, browsers, data, uid, progress):
         if kind == "error":
             return {"selector": selected["error"]["selector"]}
         if kind == "chat":
-            selectors, proofs = {}, {}
-            for field, row in selected.items():
-                selectors[field] = row["selector"]
-                try:
-                    check = await site_browser_action(registry, browsers,
-                        dict(data, kind=field, selector=row["selector"]), check=True)
-                    proofs[field] = check["proof"]
-                except ValueError as exc:
-                    if str(exc) not in ("ambiguous_selector", "element_missing", "element_unavailable"):
-                        raise
+            selectors = {field: row["selector"] for field, row in selected.items()}
+            expires = int(time()) + 600
+            proofs = {field: f"{expires}." + check_signature(registry, expires, (device, url, field), selectors[field])
+                      for field in rechecked["passed"]}
             return dict(selectors=selectors, proofs=proofs)
         items = {}
         for row in selected.values():

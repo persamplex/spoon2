@@ -76,3 +76,14 @@ class DetectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["items"][0]["steps"], new)
             with self.assertRaisesRegex(ValueError, "choice_changed"):
                 library(db, site, update)
+
+    async def test_cancel_during_temporary_input_cleans_only_probe(self):
+        row = dict(info=dict(type="editor", composer=True), selector="#prompt")
+        async def cancel():
+            raise asyncio.CancelledError
+        with patch.object(ai, "evaluate", new_callable=AsyncMock) as run:
+            with self.assertRaises(asyncio.CancelledError):
+                await ai.inspect_chat(None, "https://example.test/", {"candidates":[row]}, cancel, None)
+            inserted, removed = [call.args[1] for call in run.await_args_list]
+            self.assertTrue(inserted["requireEmpty"])
+            self.assertEqual(removed["undoProbe"], inserted["message"])

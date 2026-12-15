@@ -8,7 +8,10 @@
   const hints = /send|submit|composer|prompt|message|editor|input|chat|assistant|answer|markdown|response|prose|output|error|alert|warning|toast|limit|quota|model|gpt|reasoning|thinking|effort|power|instant|medium|high|low|deep|fast|standard|extended|auto|ارسال|پاسخ|مدل|تفکر|خطا/gi;
   const risky = /delete|remove|sign.?out|log.?out|purchase|subscribe|confirm|upgrade|حذف|خروج|خرید/i;
   const caption = el => [el.ariaLabel,el.title,el.dataset.testid,el.id,el.innerText?.slice(0,100)].join(' ');
+  const responseBody = '[data-chatgpt-assistant-response] [data-response-body]';
   function describeNode(el) {
+    if (el.matches(responseBody)) return responseBody;
+    if (el.matches('.ds-markdown')) return '.ds-markdown';
     for (const attr of ['data-testid','data-message-author-role','data-role','role','aria-label','id','type']) {
       const value = el.getAttribute(attr);
       if (!value || value.length > 80 || /radix-|^:r|^_r_/.test(value)) continue;
@@ -30,6 +33,7 @@
     if (nodes.includes(el) || candidates.length >= 70) return;
     const tokens = [el.id,el.className,el.ariaLabel,el.title,el.dataset.testid,el.dataset.role,
       el.dataset.messageAuthorRole,el.dataset.composerNavigationTarget,
+      el.matches(responseBody) ? 'assistant response' : '',
       el.matches('button,[role^=menuitem],[role=option]') ? el.innerText.slice(0,70) : ''].join(' ');
     const words = [...new Set(tokens.toLowerCase().match(hints) || [])].slice(0,8);
     const info = {id:nodes.length+1,type,tag:el.localName,role:el.role,words,
@@ -41,9 +45,16 @@
     const groups = kind === 'error' ?
       {error:'[role=alert],[aria-live=assertive],[class*=error i],[class*=warning i],[class*=toast i],[data-testid*=error i],[role=status]'} :
       {editor:'textarea,[contenteditable=true],[contenteditable=plaintext-only],input[type=text],[role=textbox]',
-       answer:'[data-message-author-role=assistant],[data-role=assistant],[data-prose],[class*=markdown i],[class*=assistant i],[class*=response i],[class*=answer i],[class*=prose i],article',
+       answer:responseBody + ',[data-message-author-role=assistant],[data-author=assistant],[data-role=bot],[data-sender=bot],[data-author=model],[data-testid*=assistant i],[data-message-content],model-response,[data-role=assistant],[data-prose],[class*=markdown i],[class*=assistant i],[class*=response i],[class*=answer i],[class*=prose i],article',
        send:'button,[role=button],input[type=submit]'};
     for (const [type,css] of Object.entries(groups)) {
+      if (type === 'answer') {
+        const latest = [...document.querySelectorAll(responseBody + ',.ds-markdown')].filter(visible).at(-1);
+        if (latest) {
+          add(latest,type,{selector:describeNode(latest)});
+          continue;
+        }
+      }
       let count = 0;
       for (const el of [...document.querySelectorAll(css)].reverse()) {
         if (!visible(el) || el.closest('nav,aside,[data-message-author-role=user]') || el.matches('input[type=password]')) continue;
