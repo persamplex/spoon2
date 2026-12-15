@@ -470,26 +470,26 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
-  assert.equal(await page.locator(".site-action-slots .card").count(), 5);
+  assert.equal(await page.locator(".site-action-slots .card").count(), 4);
   assert.equal(await page.locator("#site-settings [data-action-autostart]").count(), 0);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const measure = () => page.locator(".site-action-slots").evaluate(grid => {
     const [first, second] = grid.children;
-    const copies = Array.from({length:3}, () => first.cloneNode(true));
-    grid.append(...copies);
     const cards = [...grid.children];
     const result = {
       square: cards.every(el => Math.abs(el.offsetWidth - el.offsetHeight) <= 1),
       firstRow: cards.filter(el => el.offsetTop === second.offsetTop).length,
       fits: cards.every(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1),
     };
-    copies.forEach(el => el.remove());
+    const last = cards.at(-1).getBoundingClientRect();
+    result.fits &&= Math.abs(last.right - grid.getBoundingClientRect().right) < 1;
+    result.fits &&= Math.abs(last.width - first.getBoundingClientRect().width) < 1;
     return result;
   });
   assert.deepEqual(await measure(), {square:true, firstRow:width < 500 ? 2 : 4, fits:true});
   if (width > 1000) {
     const original = page.viewportSize();
-    for (const viewport of [{width:1987, height:975}, {width:994, height:488}]) {
+    for (const viewport of [{width:1987, height:975}, {width:994, height:488}, {width:665, height:720}]) {
       await page.setViewportSize(viewport);
       assert.deepEqual(await measure(), {square:true, firstRow:4, fits:true});
     }
