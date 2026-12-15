@@ -509,7 +509,10 @@ async function inspect(browser, width, reducedMotion) {
   await handler.getByRole("button", {name:"Confirm delete"}).click();
   await handler.getByText(/No errors yet/).waitFor();
   await handler.getByRole("button", {name:"Close",exact:true}).click();
-  assert.equal(await addRule.isDisabled(), true);
+  await addRule.click();
+  assert.deepEqual(await editor.locator("[name=code] option").evaluateAll(
+    options => options.map(option => option.value)), ["no_reply", "site_unavailable", "device_offline"]);
+  await editor.locator("[data-close-editor]").click();
   assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
     [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
   await page.waitForFunction(() => document.getAnimations().length === 0);
