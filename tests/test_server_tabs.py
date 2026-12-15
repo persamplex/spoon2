@@ -209,6 +209,7 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
             tabs.pop(params["targetId"])
             return {"success":True}
         self.enterContext(patch("api.page_pool.test_page",return_value=True))
+        self.enterContext(patch("api.page_pool.page_value",return_value="ready"))
         self.enterContext(patch("api.page_pool.command",side_effect=command))
         self.enterContext(patch("api.page_pool.pages",side_effect=lambda *a,**kw:dict(tabs)))
         prefs = dict(self.prefs,idle_page=True,idle_count=2)
@@ -227,6 +228,20 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
         await maintain(other,self.prefs,sites)
         self.assertFalse(other.idle_pages)
         self.assertEqual(set(tabs),{"personal",one,two})
+
+    async def test_probe_recovery_rechecks_before_claiming_and_never_repeats(self):
+        from api.page_pool import claim_idle
+        self.browser.idle_pages["spare"] = URL
+        self.browser.owned_tabs["spare"] = float("inf")
+        self.enterContext(patch("api.page_pool.pages",return_value={"spare":{"url":URL}}))
+        for result in ("draft","ready"):
+            diag = {}
+            with patch("api.page_pool.page_value",side_effect=["probe_cleared",result]) as check:
+                target = await claim_idle(self.browser,None,URL,"#composer",diag)
+            self.assertEqual(target,"spare" if result == "ready" else None)
+            self.assertEqual([c.kwargs["recoverProbe"] for c in check.call_args_list],[True,False])
+            self.assertTrue(diag["probe_cleanup"])
+            self.assertEqual(diag["idle_result"], result)
 
     async def test_guarded_retirement(self):
         from time import monotonic

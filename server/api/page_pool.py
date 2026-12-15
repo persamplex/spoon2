@@ -10,11 +10,12 @@ from websockets.exceptions import ConnectionClosed
 
 from api.catalog import options
 from browser_tabs import IDLE_CHECK, attached, command, forget, pages, web_origin
+from site_browser_actions import challenge_message
 from trace_log import trace
 
 
 # A preloaded target must still be a clean start page, not a chat or a user draft.
-CLEAN = """({url, selector}) => {
+CLEAN = r"""({url, selector, recoverProbe=false}) => {
   const expected = new URL(url);
   if (location.origin !== expected.origin || location.pathname !== expected.pathname ||
       location.search !== expected.search || location.hash !== expected.hash) return 'navigated';
@@ -27,11 +28,26 @@ CLEAN = """({url, selector}) => {
   if (box.matches(':disabled,[readonly],[aria-disabled=true]')) return 'loading';
   if (document.querySelector('[data-role=assistant],[data-message-author-role=assistant],.ds-markdown,.markdown-container,[data-streaming=true]'))
     return 'conversation';
-  if ((box.value ?? box.innerText ?? '').trim() ||
-      box.querySelector('img,video,audio,[contenteditable=false]') ||
+  if (box.querySelector('img,video,audio,[contenteditable=false],[data-composer-pasted-text]') ||
       [...document.querySelectorAll('input[type=file]')].some(el => el.files.length)) return 'draft';
-  return 'ready';
-}"""
+  const text = (box.value ?? box.innerText ?? '').trim();
+  if (!text) return 'ready';
+  // Fastpass restores an old verification prompt on every new project tab.
+  // Only an owned, hidden spare may discard that exact, plain-text probe.
+  const prefix = __PROBE_PREFIX__;
+  const number = text.slice(-6);
+  const intact = () => document.hidden && box.isConnected && box.innerText.trim() === text &&
+    box.textContent === prefix + number &&
+    !box.querySelector(':not(p,br,span[data-prompt-literal-paste]),[contenteditable=false]');
+  if (!recoverProbe || location.hostname !== 'chats-ai.fastpass-panel.ir' ||
+      document.hasFocus() || !box.isContentEditable ||
+      !box.matches('form [data-composer-input] .ProseMirror') ||
+      !/^[1-9]\d{5}$/.test(number) || text !== prefix + '\n\n' + number || !intact()) return 'draft';
+  box.focus({preventScroll:true});
+  if (document.activeElement !== box || !intact()) return 'draft';
+  getSelection().selectAllChildren(box);
+  return document.execCommand('delete', false) ? 'probe_cleared' : 'draft';
+}""".replace("__PROBE_PREFIX__", json.dumps(challenge_message("").rstrip()))
 
 
 def track(browser, target, url, kind):
@@ -78,7 +94,12 @@ async def claim_idle(browser, channel, url, selector, diagnostics=None):
                     state = "attached"
                     continue
                 for _ in range(6):
-                    state = await page_value(channel,target,CLEAN,url=url,selector=selector)
+                    state = await page_value(channel,target,CLEAN,url=url,selector=selector,
+                                             recoverProbe=not diag.get("probe_cleanup"))
+                    if state == "probe_cleared":
+                        # Re-read after the framework has settled. Never delete twice.
+                        diag["probe_cleanup"] = True
+                        state = "loading"
                     if state != "loading":
                         break
                     await asyncio.sleep(.15)

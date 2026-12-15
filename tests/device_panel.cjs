@@ -340,6 +340,31 @@ async function inspectFastpassProject(browser) {
   const run = (script, args) => page.evaluate(`(${script})(${JSON.stringify({url,...args})})`);
   const input = {kind:"input-box",selector:editor};
   assert.equal(await run(clean, input), "ready");
+  const menu = fs.readFileSync(path.resolve(__dirname, "../server/menu.js"), "utf8");
+  const steps = [['[aria-label="Select\\ ChatGPT\\ model"]'],
+    ['[data-model-picker-view-toggle="true"][role="menuitem"]'], ['[role="menuitemradio"]', "GPT-6.2"]];
+  await page.evaluate(() => {
+    document.querySelector("form").insertAdjacentHTML("beforeend",
+      '<button type="button" aria-label="Select ChatGPT model" aria-expanded="false">GPT-6.2</button>');
+  });
+  assert.deepEqual(await run(menu, {steps}), {ok:true, modelAlreadySelected:true});
+  const recover = {...input, recoverProbe:true};
+  const probe = "<span data-prompt-literal-paste>Reply with exactly the number below and nothing else.<br><br>123456</span>";
+  const fill = html => page.locator(editor).evaluate((box, html) => box.innerHTML = "<p>" + html + "</p>", html);
+  await fill(probe);
+  assert.equal(await run(clean, recover), "draft");
+  await page.evaluate(() => {
+    Object.defineProperty(document,"hidden",{value:true});
+    document.hasFocus = () => false;
+  });
+  assert.equal(await run(clean, input), "draft");
+  for (const extra of ["!", "<img>", "<span contenteditable=false></span>"]) {
+    await fill(probe + extra);
+    assert.equal(await run(clean, recover), "draft");
+  }
+  await fill(probe);
+  assert.equal(await run(clean, recover), "probe_cleared");
+  assert.equal(await run(clean, input), "ready");
   await page.evaluate(`void (${learn})(${JSON.stringify({url,key:"lesson",challenge:"123456"})})`);
   assert.equal(await page.evaluate(() => window.lesson.probe("input")), editor);
   await page.evaluate(() => { window.lesson(); window.sent = 0; });

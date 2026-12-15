@@ -48,6 +48,16 @@ async ({url, key, steps}) => {
   }
   if (steps) {
     let resets = 0;
+    // The closed project picker sometimes displays effort instead of the model.
+    // Only skip the recorded model path when its exact name is already visible.
+    if (location.origin === origin && location.hostname === 'chats-ai.fastpass-panel.ir' &&
+        steps.length === 3 && steps[1][0] === '[data-model-picker-view-toggle="true"][role="menuitem"]' &&
+        steps[2][0] === '[role="menuitemradio"]' && /^GPT-\d/.test(steps[2][1])) {
+      const buttons = find('form button[aria-label="Select ChatGPT model"][aria-expanded=false]');
+      if (buttons.length === 1 && buttons[0].innerText.trim() === steps[2][1] &&
+          steps[0][0] === '[aria-label="Select\\ ChatGPT\\ model"]' && steps[0].length === 1)
+        return {ok:true, modelAlreadySelected:true};
+    }
     for (const [index, [css, text]] of steps.entries()) {
       const deadline = performance.now() + 3500;
       while (true) {

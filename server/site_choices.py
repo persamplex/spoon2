@@ -105,6 +105,8 @@ async def apply_steps(tab, url, steps, *, diagnostics=None):
         }, session)
     result = reply.get("result", {}).get("value")
     if diagnostics is not None and isinstance(result,dict):
+        if result.get("modelAlreadySelected") is True:
+            diagnostics["model_already_selected"] = True
         resets = result.get("resets")
         if type(resets) is int and 0 <= resets <= 4:
             diagnostics["range_resets"] = resets
