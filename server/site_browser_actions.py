@@ -167,16 +167,19 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   // EcoGPT renders a separate Thinking placeholder before the prose exists.
   // Its stop control stays active across pauses even without aria-busy.
   const eco = location.hostname === "ecogpt.com" && element.matches('[data-role=assistant]');
+  // The recorded selector can match only the last assistant. Count actual
+  // turns so two consecutive identical replies are still distinguishable.
+  const count = document.querySelectorAll(eco ? '[data-role=assistant]' : selector).length;
   const pending = eco && bodies.length !== 1;
   const generating = pending || !!(eco && document.querySelector('[data-testid="composer-stop"]')) ||
     !!(content.closest(busy) || content.querySelector(busy));
   if (final && generating) return {ok:true};
-  if (pending) return snapshot ? {ok:true,answer:"",count:document.querySelectorAll(selector).length,
+  if (pending) return snapshot ? {ok:true,answer:"",count,
     busy:true,waitingForBody:true} : {ok:true,answer:""};
   if ((snapshot || final) && content.innerText.length > 32000) return {error:"answer_too_long"};
   if (!snapshot) return {ok:true, answer:content.innerText.slice(0,32000)};
   return {ok: true, answer: content.innerText.slice(0,32000),
-          count: document.querySelectorAll(selector).length, busy: generating};
+          count, busy: generating};
 }"""
 
 

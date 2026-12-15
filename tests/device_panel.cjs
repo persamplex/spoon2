@@ -216,6 +216,10 @@ async function inspectBrowserActions(browser) {
   assert.deepEqual(await readEco(),{ok:true,answer:"Thinking",count:1,busy:true});
   await page.locator("button").evaluate(el => el.remove());
   assert.deepEqual(await readEco(),{ok:true,answer:"Thinking",count:1,busy:false});
+  await page.evaluate(() => document.body.append(document.querySelector('[data-role=assistant]').cloneNode(true)));
+  const lastOnly = await execute({url:eco,kind:"answer-box",snapshot:true,
+    selector:":nth-last-child(1 of [data-role=assistant])"});
+  assert.deepEqual(lastOnly,{ok:true,answer:"Thinking",count:2,busy:false});
   await page.setContent('<div id="card" contenteditable="true"></div><button id="submit">Send</button>');
   await page.evaluate(() => {
     const editor = document.querySelector("#card");
