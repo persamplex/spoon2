@@ -133,6 +133,15 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       };
       // A rich editor may treat newlines in insertText as separate Enter presses.
       const multiline = /[\r\n]/.test(message) && !original.trim();
+      if (multiline && location.hostname === "gapgpt.ir" && element.matches(".app-composer-editor") &&
+          !element.querySelector(":not(br)")) {
+        // GapGPT restores a single text node. Chrome's insertText creates
+        // div/br blocks whose rendered blank lines gain an extra newline.
+        const text = message.replace(/\r\n?/g, "\n");
+        element.replaceChildren(document.createTextNode(text));
+        element.dispatchEvent(new InputEvent("input", {bubbles:true, inputType:"insertText", data:text}));
+        return matchesMessage() ? {ok:true} : failed("insert_mismatch",element);
+      }
       if (multiline) {
         const handled = paste();
         if (guide && pastedText(element)?.replace(/\r\n?/g,"\n") === message.replace(/\r\n?/g,"\n")) {
