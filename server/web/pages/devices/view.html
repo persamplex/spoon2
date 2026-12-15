@@ -15,15 +15,31 @@
 </form>
 <p id="status" role="status"></p>
 <section data-section id="home" class="scroll-card" aria-label="Shortcuts" hidden></section>
-<form data-section id="playground" class="scroll-card workspace" hidden>
-  <label>Model<select name="model" disabled></select></label>
-  <div data-chat role="log" aria-label="Conversation"></div>
-  <label>Message<input name="message" maxlength="16000" autocomplete="off" placeholder="Type a message" required></label>
-  <div class="button-group">
-    <button class="button-primary" type="submit" disabled>Send</button>
-    <button type="button" data-reset>New chat</button>
+<form data-section id="playground" hidden>
+  <div class="chat-tools">
+    <label data-icon="models"><select aria-label="Model" name="model" disabled></select></label>
+    <button type="button" data-reset data-icon="add">New chat</button>
   </div>
-  <p role="status"></p>
+  <div class="chat-stage">
+    <div class="chat-empty">
+      <span data-icon="chat" aria-hidden="true"></span>
+      <h2>What’s on your mind?</h2>
+      <div class="chat-prompts">
+        <button type="button" data-prompt="Give me three ideas for ">Brainstorm</button>
+        <button type="button" data-prompt="Explain this in simple terms&#10;">Explain</button>
+        <button type="button" data-prompt="Summarize this text&#10;">Summarize</button>
+      </div>
+    </div>
+    <div data-chat class="scroll-card" role="log" tabindex="0" aria-label="Conversation"></div>
+    <button type="button" data-jump data-icon="down" aria-label="Latest message" hidden></button>
+  </div>
+  <div class="chat-footer">
+    <p role="status"></p>
+    <div class="composer">
+      <textarea name="message" rows="1" dir="auto" aria-label="Message" maxlength="16000" autocomplete="off" placeholder="Type a message…" required disabled></textarea>
+      <button class="button-primary" type="submit" data-icon="send" aria-label="Send" disabled></button>
+    </div>
+  </div>
 </form>
 <section data-section id="settings" class="scroll-card workspace" tabindex="0" hidden>
   <p>Changes apply to new requests across all devices.</p>

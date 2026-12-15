@@ -92,7 +92,7 @@ body:has(#dock:not([hidden])) { padding-bottom: calc(4rem + env(safe-area-inset-
 
 #home [data-icon=settings] { --tone: #ffd495; }
 @media (42rem < width <= 64rem) { #home { grid-template-columns: repeat(2,minmax(0,1fr)); } }
-#settings, #playground { grid-template-columns: minmax(0,1fr); align-content: start; }
+#settings { grid-template-columns: minmax(0,1fr); align-content: start; }
 [data-options] { display: grid; gap: .75rem; }
 #settings label { grid-template-columns: 1fr auto; padding: 1rem; cursor: pointer; column-gap: 1rem; }
 #settings span { color: var(--muted); font-size: .88rem; }
@@ -106,7 +106,3 @@ body:has(#dock:not([hidden])) { padding-bottom: calc(4rem + env(safe-area-inset-
 #settings input:checked::before { translate: 1.2rem; background: #0c3036; }
 #settings label:has(input:disabled) { opacity: .48; }
 @media (prefers-reduced-motion:no-preference) { #settings input::before { transition: translate .18s; } }
-[data-chat] { display: grid; gap: .8rem; max-height: 33dvh; overflow-y: auto; scrollbar-width: none; }
-[data-chat]:empty, [data-chat] div:empty { display: none; }
-[data-chat] div { justify-self: start; padding: .8rem 1rem; border-radius: 1rem; background: #183541; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 90%; }
-[data-chat] .user { justify-self: end; background: #214e51; color: var(--accent); }

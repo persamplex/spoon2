@@ -1,3 +1,4 @@
+import { decorateButtons } from "../../shared/components/icons.js";
 import { manageDevice } from "../devices/device-api.js";
 
 export function mountPlayground(root) {
@@ -7,13 +8,22 @@ export function mountPlayground(root) {
   const status = form.querySelector("[role=status]");
   const reset = form.querySelector("[data-reset]");
   const send = form.querySelector("[type=submit]");
+  const jump = form.querySelector("[data-jump]");
+  const prompts = form.querySelectorAll("[data-prompt]");
+  const clock = new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit"});
   let task, messages, user, latest;
+  const nearEnd = () => log.scrollHeight - log.clientHeight - log.scrollTop < 48;
+  const scroll = () => { log.scrollTop = log.scrollHeight; jump.hidden = true; };
+  jump.onclick = scroll;
+  log.onscroll = () => { jump.hidden = nearEnd(); };
+  const observer = new ResizeObserver(() => {
+    if (jump.hidden) scroll();
+  });
   const pending = new Set();
 
   function update() {
     const count = pending.size;
-    status.textContent = count > 1 ? count + " requests in progress · Each replies independently" :
-      count ? "Waiting for reply…" : "";
+    status.textContent = count > 1 ? count + " replies in progress" : "";
     reset.disabled = model.disabled = count > 0;
   }
 
@@ -24,20 +34,71 @@ export function mountPlayground(root) {
     user = crypto.randomUUID();
     log.replaceChildren();
     message.value = status.textContent = "";
+    jump.hidden = true;
+    resize();
+  }
+
+  function resize() {
+    message.style.height = "auto";
+    message.style.height = message.scrollHeight + "px";
+    send.disabled = message.disabled || !message.value.trim();
+  }
+
+  function copyButton(body) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.icon = "copy";
+    button.setAttribute("aria-label","Copy reply");
+    button.onclick = async () => {
+      button.disabled = true;
+      try {
+        await navigator.clipboard.writeText(body.textContent);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select text to copy";
+      }
+      setTimeout(() => {
+        button.disabled = false;
+        button.replaceChildren();
+        decorateButtons(button.parentElement);
+      },1600);
+    };
+    return button;
   }
 
   function bubble(role,text) {
-    const item = document.createElement("div");
-    item.dir = "auto";
-    item.className = role;
-    item.textContent = text;
-    log.append(item);
-    log.scrollTop = log.scrollHeight;
-    return item;
+    const row = document.createElement("article");
+    row.className = "chat-turn " + role + "-turn";
+    const meta = document.createElement("header");
+    const time = document.createElement("time");
+    time.textContent = clock.format(new Date());
+    meta.append(role === "user" ? "You" : model.selectedOptions[0].dataset.name, time);
+    const body = document.createElement("div");
+    body.dir = "auto";
+    body.className = role;
+    body.textContent = text;
+    row.append(meta,body);
+    if (role === "assistant") {
+      row.classList.add("typing");
+      meta.append(copyButton(body));
+      decorateButtons(meta);
+    }
+    log.append(row);
+    scroll();
+    return (value, state = "streaming") => {
+      const follow = nearEnd();
+      row.classList.remove("typing","streaming");
+      row.classList.add(state);
+      body.textContent = value;
+      if (follow) scroll();
+      else jump.hidden = false;
+    };
   }
 
   function busy(value) {
-    message.disabled = model.disabled = send.disabled = reset.disabled = value;
+    message.disabled = model.disabled = reset.disabled = value;
+    for (const prompt of prompts) prompt.disabled = value;
+    resize();
   }
 
   async function load() {
@@ -49,7 +110,10 @@ export function mountPlayground(root) {
       if (!settings.playground) return void (status.textContent = "Enable Playground in Settings.");
       for (const site of sites) {
         for (const [id,label] of Object.entries(site.models)) {
-          model.add(new Option([label,new URL(site.url).host,site.name].join(" · "),id));
+          const host = new URL(site.url).host;
+          const option = new Option([label,host,site.name].join(" · "),id);
+          option.dataset.name = label === "Default" ? host : label;
+          model.add(option);
         }
       }
       status.textContent = model.length ? "" : "Verify a site in Devices first.";
@@ -59,7 +123,19 @@ export function mountPlayground(root) {
     }
   }
 
-  reset.onclick = model.onchange = clear;
+  reset.onclick = model.onchange = () => { clear(); message.focus(); };
+  message.oninput = resize;
+  message.onkeydown = event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      if (!send.disabled) form.requestSubmit();
+    }
+  };
+  for (const prompt of prompts) prompt.onclick = () => {
+    message.value = prompt.dataset.prompt;
+    resize();
+    message.focus();
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     if (send.disabled || !message.value.trim()) return;
@@ -68,8 +144,9 @@ export function mountPlayground(root) {
     pending.add(requestTask);
     const turns = [...messages,{role:"user",content:message.value}];
     bubble("user",message.value);
-    const reply = bubble("assistant","…");
+    const reply = bubble("assistant","");
     message.value = "";
+    resize();
     message.focus();
     update();
     let received = "";
@@ -77,14 +154,12 @@ export function mountPlayground(root) {
       const request = {action:"api-playground",model:model.value,user,messages:turns};
       const result = await manageDevice(request,signal,95000,delta => {
         received += delta;
-        reply.textContent = received;
-        log.scrollTop = log.scrollHeight;
+        reply(received);
       });
       if (signal.aborted) return;
       if (result.error || !result.answer) throw Error(result.error || "Missing answer");
-      reply.textContent = result.answer;
+      reply(result.answer,"done");
       if (requestTask === latest) messages = [...turns,{role:"assistant",content:result.answer}];
-      log.scrollTop = log.scrollHeight;
     } catch (error) {
       if (signal.aborted) return;
 
@@ -93,7 +168,7 @@ export function mountPlayground(root) {
         input_failed: "The website editor did not accept the full message. Sending was stopped.",
         wrong_tab: "The browser did not reach the verified site. Check its address and sign-in state.",
       };
-      reply.textContent = hints[error.message] || error.message.replaceAll("_"," ") + ". Check the site before retrying.";
+      reply(hints[error.message] || error.message.replaceAll("_"," ") + ". Check the site before retrying.","failed");
     } finally {
       if (pending.delete(requestTask)) update();
     }
@@ -104,6 +179,7 @@ export function mountPlayground(root) {
     clear();
     busy(true);
     model.replaceChildren();
-    if (visible) load();
+    observer.disconnect();
+    if (visible) { observer.observe(log); load(); }
   }};
 }
