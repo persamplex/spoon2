@@ -43,8 +43,13 @@ async def request_tab(browser, url, target, socket):
     try:
         async with attached(socket, target) as tab:
             yield target, tab
+    except ValueError as exc:
+        if str(exc) == "input_not_empty":
+            # Never close a reserved editor if a draft appeared after the check.
+            forget(browser,target)
+        raise
     finally:
-        if target not in browser.conversations:
+        if target not in browser.conversations and target in browser.owned_tabs:
             browser.api_used[target] = (url, float("-inf"))
             with suppress(TimeoutError, ConnectionClosed, ValueError, KeyError):
                 async with asyncio.timeout(3):

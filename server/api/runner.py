@@ -42,11 +42,11 @@ async def snapshot(run):
         return dict(answer="",count=0,busy=False)
 
 
-async def submit(run, message, composer):
+async def submit(run, message, composer, *, reserved=False):
     try:
-        await run("input-box", message=message, requireEmpty=True, verifyInput=True)
+        await run("input-box", message=message, requireEmpty=True, verifyInput=not reserved)
     except ValueError as exc:
-        if str(exc) != "input_not_empty":
+        if reserved or str(exc) != "input_not_empty":
             raise
         await run("input-box", clearDraft=True,apiDraft=True)
         await asyncio.sleep(.2)
@@ -161,7 +161,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
             reuse = bool(target)
             diag["reused"] = reuse
             if not reuse and prefs.get("idle_page"):
-                target = await claim_idle(browser,channel,url,selectors["input-box"])
+                target = await claim_idle(browser,channel,url,selectors["input-box"],diag)
                 diag["preloaded"] = bool(target)
             async with request_tab(browser,url,target,channel) as (target,tab):
                 await wait_control(run,"input-box",22,check=True,fresh=not reuse)
@@ -203,7 +203,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                             before = await snapshot(run)
                             if reuse and digest(before["answer"]) != previous:
                                 raise ValueError("conversation_changed")
-                        await submit(run,message,selectors["input-box"])
+                        await submit(run,message,selectors["input-box"],reserved=bool(diag.get("preloaded")))
                     before = await receive(run,tab,context,url,system,before,output,prefs)
                     stage("decode")
                     raw = before["answer"]

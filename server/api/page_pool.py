@@ -9,17 +9,28 @@ from time import monotonic
 from websockets.exceptions import ConnectionClosed
 
 from api.catalog import options
-from browser_tabs import IDLE_CHECK, IDLE_SECONDS, attached, command, forget, pages, web_origin
+from browser_tabs import IDLE_CHECK, attached, command, forget, pages, web_origin
 from trace_log import trace
 
 
 # A preloaded target must still be a clean start page, not a chat or a user draft.
 CLEAN = """({url, selector}) => {
-  const box = document.querySelector(selector);
-  return location.href === new URL(url).href && document.hidden && !document.hasFocus() &&
-    document.readyState !== 'loading' && !!box && !document.querySelector('[data-role=assistant]') &&
-    !(box.value ?? box.innerText ?? '').trim() &&
-    !box.querySelector('img,video,audio,[contenteditable=false]');
+  const expected = new URL(url);
+  if (location.origin !== expected.origin || location.pathname !== expected.pathname ||
+      location.search !== expected.search || location.hash !== expected.hash) return 'navigated';
+  const boxes = [...document.querySelectorAll(selector)].filter(el =>
+    !el.closest('[inert],[hidden],[aria-hidden=true]') &&
+    el.checkVisibility({checkVisibilityCSS:true, checkOpacity:true}));
+  if (document.readyState === 'loading' || !boxes.length) return 'loading';
+  if (boxes.length !== 1) return 'ambiguous';
+  const box = boxes[0];
+  if (box.matches(':disabled,[readonly],[aria-disabled=true]')) return 'loading';
+  if (document.querySelector('[data-role=assistant],[data-message-author-role=assistant],.ds-markdown,.markdown-container,[data-streaming=true]'))
+    return 'conversation';
+  if ((box.value ?? box.innerText ?? '').trim() ||
+      box.querySelector('img,video,audio,[contenteditable=false]') ||
+      [...document.querySelectorAll('input[type=file]')].some(el => el.files.length)) return 'draft';
+  return 'ready';
 }"""
 
 
@@ -35,39 +46,63 @@ def track(browser, target, url, kind):
     browser.owned_tabs[target] = float("inf")
 
 
-async def test_page(channel, target, script, **fields):
+async def page_value(channel, target, script, **fields):
     async with attached(channel,target) as (socket,session):
         reply = await command(socket,"Runtime.evaluate",{
             "expression":f"({script})({json.dumps(fields)})", "returnByValue":True, "timeout":500,
         },session)
-    return reply.get("result",{}).get("value") is True
+    return reply.get("result",{}).get("value")
 
 
-async def claim_idle(browser, channel, url, selector):
+async def test_page(channel, target, script, **fields):
+    return await page_value(channel, target, script, **fields) is True
+
+
+async def claim_idle(browser, channel, url, selector, diagnostics=None):
+    diag = diagnostics if diagnostics is not None else {}
+    diag["idle_result"] = "empty"
     for target, site in list(browser.idle_pages.items()):
+        # Reserve synchronously before any CDP round trip.
         if site != url or browser.idle_pages.pop(target,None) != url:
             continue
+        claimed = False
+        state = "unavailable"
         try:
-            async with asyncio.timeout(2):
+            async with asyncio.timeout(3):
                 info = (await pages(browser,channel=channel)).get(target)
-                if info and not info.get("attached") and web_origin(info["url"]) == web_origin(url):
-                    if await test_page(channel,target,CLEAN,url=url,selector=selector):
-                        return target
-        except (ValueError, KeyError, TimeoutError):
-            pass
-        # A person may have taken over this target. Never clear or close their tab.
-        # Leave it to the guarded panel cleanup if it is still loading.
-        browser.owned_tabs[target] = monotonic()+IDLE_SECONDS
+                if not info or web_origin(info["url"]) != web_origin(url):
+                    state = "gone"
+                    forget(browser,target)
+                    continue
+                if info.get("attached"):
+                    state = "attached"
+                    continue
+                for _ in range(6):
+                    state = await page_value(channel,target,CLEAN,url=url,selector=selector)
+                    if state != "loading":
+                        break
+                    await asyncio.sleep(.15)
+                if state == "ready":
+                    claimed = True
+                    return target
+                if state in ("navigated","conversation"):
+                    # Relinquish a page taken over by a user, including on reconnect.
+                    forget(browser,target)
+                    continue
+        except (ValueError, KeyError, TimeoutError) as exc:
+            state = type(exc).__name__
+        finally:
+            diag["idle_result"] = state if state in ("ready","gone","attached","loading","ambiguous",
+                "navigated","conversation","draft","TimeoutError","ValueError","KeyError") else "unavailable"
+            if not claimed and target in browser.owned_tabs:
+                browser.idle_pages[target] = site
     return None
 
 
 async def preload(browser, channel, sites, wanted):
     # Create one page per pass and reserve the target before the next request.
     counts = Counter(browser.idle_pages.values())
-    occupied = {url for url, _ in browser.api_used.values()}
     for url in sites:
-        if url in occupied:
-            continue
         if counts[url] < wanted:
             target = (await command(channel,"Target.createTarget",{"url":url,"background":True}))["targetId"]
             track(browser,target,url,"idle")
@@ -100,8 +135,8 @@ async def maintain(browser, prefs, sites, *, audit=False):
             due[target] = (url,0)
         else:
             warm.add(url)
-    occupied = {url for url, _ in browser.api_used.values()}
-    missing = any(counts[url] < wanted and url not in occupied for url in sites)
+    # Completed conversations cannot serve as clean start pages.
+    missing = any(counts[url] < wanted for url in sites)
     if browser.operator_lock.locked():
         # Wait until requests finish before deciding whether a spare is needed.
         return
