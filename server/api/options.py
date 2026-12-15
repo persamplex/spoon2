@@ -276,22 +276,28 @@ def unpack(answer, data, responses, uid):
         raw = answer.strip()
         if raw.startswith("```") and raw.endswith("```"):
             raw = raw.split("\n", 1)[-1][:-3]
+        reason = "invalid_json"
         obj = json.loads(raw)
         compact(obj).encode()
         if uses_tools(data):
             tools = definitions(data, responses)
             mode = choice(data)
+            reason = "invalid_envelope"
             items = obj.get("tool_calls", [])
             if not isinstance(items, list) or len(items) > (
                 128 if data.get("parallel_tool_calls", True) else 1
             ):
                 raise ValueError
             for i, item in enumerate(items):
+                reason = "invalid_call"
                 fn = item.get("function", item)
                 name = fn["name"]
+                reason = "unknown_tool"
                 spec = tools[name]
+                reason = "wrong_tool"
                 if isinstance(data.get("tool_choice"), dict) and mode != name:
                     raise ValueError
+                reason = "invalid_arguments"
                 args = fn["arguments"]
                 if isinstance(args, str):
                     args = json.loads(args)
@@ -310,9 +316,12 @@ def unpack(answer, data, responses, uid):
             compact(calls).encode()
             if calls:
                 return None, calls
+            reason = "required_call_missing"
             if mode != "auto" or isinstance(data.get("tool_choice"), dict):
                 raise ValueError
+            reason = "missing_content"
             obj = obj["content"]
+        reason = "invalid_content"
         fmt = output_format(data)
         if fmt["type"] == "text":
             if not isinstance(obj, str) or not obj.strip():
@@ -322,14 +331,17 @@ def unpack(answer, data, responses, uid):
             obj = json.loads(obj)
         if fmt["type"] == "json_object" and not isinstance(obj, dict):
             raise ValueError
+        reason = "schema_mismatch"
         if fmt["type"] == "json_schema" and not Draft202012Validator(
             fmt.get("json_schema", fmt)["schema"]
         ).is_valid(obj):
             raise ValueError
         return compact(obj), calls
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
-        raise Problem(
+        error = Problem(
             "invalid_model_json",
-            "Website returned an invalid structured reply.",
+            f"Website returned an invalid structured reply ({reason}). Request ID: req_{uid}",
             status=502,
-        ) from None
+        )
+        error.reason = reason
+        raise error from None

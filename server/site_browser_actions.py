@@ -157,11 +157,19 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   const bodies = element.querySelectorAll(':scope > .answer-measure, :scope > [data-prose]');
   const content = bodies.length === 1 ? bodies[0] : element;
   const busy = '[aria-busy=true],[data-streaming=true]';
-  if (final && (content.closest(busy) || content.querySelector(busy))) return {ok: true};
+  // EcoGPT renders a separate Thinking placeholder before the prose exists.
+  // Its stop control stays active across pauses even without aria-busy.
+  const eco = location.hostname === "ecogpt.com" && element.matches('[data-role=assistant]');
+  const pending = eco && bodies.length !== 1;
+  const generating = pending || !!(eco && document.querySelector('[data-testid="composer-stop"]')) ||
+    !!(content.closest(busy) || content.querySelector(busy));
+  if (final && generating) return {ok:true};
+  if (pending) return snapshot ? {ok:true,answer:"",count:document.querySelectorAll(selector).length,
+    busy:true,waitingForBody:true} : {ok:true,answer:""};
   if ((snapshot || final) && content.innerText.length > 32000) return {error:"answer_too_long"};
   if (!snapshot) return {ok:true, answer:content.innerText.slice(0,32000)};
   return {ok: true, answer: content.innerText.slice(0,32000),
-          count: document.querySelectorAll(selector).length, busy: !!(content.closest(busy) || content.querySelector(busy))};
+          count: document.querySelectorAll(selector).length, busy: generating};
 }"""
 
 
@@ -229,7 +237,8 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
         raise ValueError("browser_command_failed")
     answer = result.get("answer")
     if fields.get("snapshot") and isinstance(answer,str):
-        return dict(answer=answer[:32000],busy=result.get("busy",False),count=result.get("count",1))
+        return dict(answer=answer[:32000],busy=result.get("busy",False),count=result.get("count",1),
+                    waiting_for_body=result.get("waitingForBody") is True)
     return {"ok": True, **({"answer": answer[:32000]} if
             fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
 

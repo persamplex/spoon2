@@ -204,6 +204,19 @@ async function inspectBrowserActions(browser) {
   });
   assert.equal((await reply(true)).answer, undefined);
   assert.match((await reply()).answer, /More text/);
+  const eco = "https://ecogpt.com/";
+  await page.route(eco, route => route.fulfill({contentType:"text/html", body:
+    '<div data-role="assistant"><div>Thinking</div></div><button data-testid="composer-stop">Stop</button>'}));
+  await page.goto(eco);
+  const readEco = () => execute({url:eco,kind:"answer-box",selector:"[data-role=assistant]",snapshot:true});
+  assert.deepEqual(await readEco(),{ok:true,answer:"",count:1,busy:true,waitingForBody:true});
+  await page.locator("[data-role=assistant]").evaluate(el => {
+    el.innerHTML = '<div data-prose>Thinking</div><div>Copy</div>';
+  });
+  assert.deepEqual(await readEco(),{ok:true,answer:"Thinking",count:1,busy:true});
+  await page.locator("button").evaluate(el => el.remove());
+  assert.deepEqual(await readEco(),{ok:true,answer:"Thinking",count:1,busy:false});
+  await page.goto(url);
   await page.setContent(`<div contenteditable="true" id="editor"><p><br></p></div>
     <button id="submit" disabled>Send</button><dialog><input value="untouched"></dialog>`);
   await page.evaluate(() => {

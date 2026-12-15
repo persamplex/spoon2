@@ -75,9 +75,8 @@ def create_api(connections, runner=execute):
         streaming = isinstance(data,dict) and data.get("stream")
         live = streaming and not (cap(data) or data.get("stop") or data.get("tools") or data.get("response_format") or data.get("text"))
         try:
-            answer = await chat(registry,connections.native_browsers,data,identity,uid,
-                                emit if live else None,responses,runner)
-            result = await asyncio.to_thread(frames.result,answer)
+            result = await chat(registry,connections.native_browsers,data,identity,uid,
+                                emit if live else None,responses,runner,finalize=frames.result)
         except Exception as exc:
             if stream.prepared:
                 request[OUTCOME] = "stream_interrupted"

@@ -12,7 +12,7 @@ from trace_log import trace
 from time import monotonic
 
 
-async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute):
+async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None):
     turns, effort = parse(data,responses)
     owner, site = identity
     with closing(registry.connect()) as db:
@@ -36,6 +36,9 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     try:
         async with asyncio.timeout(90):
             result = await runner(browsers,turns[-1][1],**config,turns=turns,prefs=prefs,scope=scope,emit=emit)
+            if finalize is not None:
+                diag["stage"] = "format"
+                result = await asyncio.to_thread(finalize,result)
             outcome = "ok"
             return result
     except ValueError as exc:
@@ -49,6 +52,9 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
         raise
     except Problem as exc:
         outcome = exc.body["error"]["code"]
+        if hasattr(exc,"reason"):
+            diag["reason"] = exc.reason
+            outcome = "reply_" + exc.reason
         raise
     except asyncio.CancelledError:
         outcome = "cancelled"

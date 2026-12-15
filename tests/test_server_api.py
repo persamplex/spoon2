@@ -121,6 +121,23 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result["choices"][0]["finish_reason"],"length")
                 self.assertEqual(result["choices"][0]["message"]["content"],"Hello")
 
+    async def test_invalid_structured_reply_is_not_logged_as_success(self):
+        data = dict(model=self.model, messages=[dict(role="user",content="hello")],
+                    tools=[dict(type="function",function=dict(name="weather"))],stream=True)
+        with self.assertLogs("spoon2",level="INFO") as logs:
+            r = await self.http.post("/v1/chat/completions",headers=self.headers,json=data)
+        self.assertEqual(r.status,502)
+        error = (await r.json())["error"]
+        self.assertEqual(error["code"],"invalid_model_json")
+        self.assertIn(r.headers["x-request-id"],error["message"])
+        records = [json.loads(entry.getMessage()) for entry in logs.records]
+        self.assertEqual(records[1]["reason"],"invalid_json")
+        self.assertNotIn("سلام",json.dumps(records,ensure_ascii=False))
+        with closing(self.db.connect()) as db:
+            row = db.execute("SELECT outcome FROM site_logs WHERE trace_id=?",
+                             (r.headers["x-request-id"][4:],)).fetchone()
+            self.assertEqual(row[0],"reply_invalid_json")
+
     def test_function_roundtrip(self):
         from api.protocol import Frames, parse, Problem
         fn = dict(name="lookup",strict=True,parameters={"type":"object","required":["id"]})

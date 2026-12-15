@@ -278,7 +278,12 @@ factual errors. Incompatible edits after streaming starts terminate the
 stream with an error. Disabled JSON mode returns raw text without correction.
 
 Limits are 128 turns, 131,072 new input characters, 32,000 output characters,
-256 KiB HTTP bodies and 90 seconds per transaction. Each answer has 28 seconds.
+256 KiB HTTP bodies and 90 seconds per transaction. The normal reply timeout is
+28 seconds. EcoGPT generation indicators extend this to 70 seconds within
+the same transaction deadline. The Thinking placeholder is excluded from
+the answer. Only the prose body can supply a reply. The browser trace counts
+busy and placeholder samples and records first_text_ms after submission.
+Structured response validation failures appear in Site Logs as reply_* outcomes.
 DOM timing can lead to incomplete answers.
 Inspect site Logs with the request ID without its req_ prefix.
 

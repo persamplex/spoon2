@@ -54,16 +54,25 @@ async def submit(run, message, composer):
 
 
 async def receive(run, tab, context, url, system, before, output, prefs):
-    deadline = monotonic() + REPLY_TIMEOUT
+    start = monotonic()
+    deadline = start + REPLY_TIMEOUT
+    diag = prefs.get("diagnostics",{})
     last, since = "", monotonic()
     live = prefs["live"] and output.emit is not None
     while monotonic() < deadline:
         started = monotonic()
         current = await snapshot(run)
         raw = current["answer"]
+        if current.get("waiting_for_body"):
+            diag["placeholder_samples"] = diag.get("placeholder_samples",0) + 1
+        if current["busy"]:
+            diag["busy_samples"] = diag.get("busy_samples",0) + 1
+            if urlsplit(url).hostname == "ecogpt.com":
+                deadline = start + max(REPLY_TIMEOUT, 70)
         if raw != last:
             last, since = raw, monotonic()
         if raw.strip() and (raw != before["answer"] or current["count"] > before["count"]):
+            diag.setdefault("first_text_ms",int(1000*(monotonic()-start)))
             if live:
                 await output.write(partial(raw) if prefs["structured"] else raw)
             valid = prefs["structured"] and decode(raw)
@@ -72,7 +81,7 @@ async def receive(run, tab, context, url, system, before, output, prefs):
         # Include the CDP round trip in the live sampling budget.
         interval = .04 if live else .15
         await asyncio.sleep(max(0, interval - (monotonic() - started)))
-    if last and last != before["answer"]:
+    if current["busy"] or (last and last != before["answer"]):
         raise ValueError("answer_incomplete")
     await trigger("no_reply",system,tab,context,url)
 
