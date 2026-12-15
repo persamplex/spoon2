@@ -296,3 +296,21 @@
 #choice-editor :is(strong,label) { overflow-wrap: anywhere; }
 #choice-editor [data-progress] { color: var(--accent); line-height: 1.6; }
 #choice-editor .button-group { flex-wrap: wrap; }
+
+.site-action-slots [data-logs] { --tone: #8edbe9; }
+#site-logs { width: min(40rem, 94vw); }
+#site-logs[open] { display: grid; grid-template-rows: auto auto minmax(0,1fr); }
+#site-logs p, #site-logs time, #site-logs code { color: var(--muted); font-size: .79rem; }
+#site-logs ol { margin: 0; padding: 0; max-height: 58dvh; }
+#site-logs li {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .4rem .8rem;
+  padding: .9rem .25rem; border-top: 1px solid var(--rim); font-size: .88rem;
+}
+#site-logs strong { text-transform: capitalize; }
+#site-logs :is(code,time) { text-align: right; }
+#site-logs li span { color: #ffba97; overflow-wrap: anywhere; }
+#site-logs [data-ok=true] span { color: var(--accent); }
+@media (max-width: 32rem) {
+  #site-logs li { grid-template-columns: minmax(0,1fr); }
+  #site-logs :is(code,time) { text-align: left; }
+}

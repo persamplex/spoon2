@@ -5,6 +5,7 @@ from contextlib import closing
 import sqlite3
 
 from site_rules import install_rules
+from site_logs import install_logs
 from trace_log import trace_id
 
 
@@ -44,6 +45,7 @@ class DeviceRegistry:
                 PRIMARY KEY (device_id, url, kind, name),
                 FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
             install_rules(db)
+            install_logs(db)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=1)

@@ -6,6 +6,7 @@ import json
 from websockets.exceptions import ConnectionClosed
 
 from site_rules import RuleHit
+from site_logs import activity, recent
 from site_choices import manage_choices, CHOICE_ACTIONS
 from sites import learn_site_flow, manage_sites, site_browser_action, site_flow
 from trace_log import trace, trace_id
@@ -31,6 +32,7 @@ async def learn_until_closed(socket, learner):
 
 async def manage_device(socket, registry, delete_device, browsers=()):
     identifier = trace_id()
+    data = {}
     event = "device.admin"
     outcome = "invalid_request"
     try:
@@ -44,6 +46,11 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         action = data.get("action")
         if len(raw) > 2304 and action not in CHOICE_ACTIONS and action not in ("rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
             raise ValueError("invalid_request")
+        if action == "site-logs":
+            event = action
+            await socket.send(json.dumps(recent(registry, data)))
+            outcome = "ok"
+            return
         if action in CHOICE_ACTIONS:
             event = action
 
@@ -104,4 +111,5 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         outcome = error.args[0] if type(error) is ValueError else "invalid_request"
         await socket.send(json.dumps({"error": outcome}))
     finally:
+        activity(registry, data, event, outcome, identifier)
         trace(event, identifier, outcome=outcome)

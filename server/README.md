@@ -202,3 +202,13 @@ click("[role=option]", "Fast");
 Test performs real clicks on the saved origin. Success confirms dispatch,
 not the site's final selection. The server stores structured steps and never
 evaluates editor text. Saved options are independent per site, device and tile.
+
+Thinking also records native range controls. Choose a level or drag the
+slider during recording. Small discrete sliders suggest all levels. Large
+or continuous sliders record the selected value only. A second argument
+on a range step is its numeric value as a string.
+
+Logs shows the newest 50 action outcomes for the selected site and device.
+Opening the card and Refresh both read the current history. Read-only list
+requests are excluded. Entries contain a timestamp, event, kind, outcome
+and trace ID. Request bodies, selectors, credentials and chat text are excluded.

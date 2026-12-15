@@ -420,6 +420,25 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await reply("Target.getTargets", {"targetInfos": [original, moved]})
             self.assertEqual(await task, {"error": "wrong_tab"})
 
+    async def test_site_log_limit_scope_and_redaction(self):
+        await self.login()
+        device = await self.manage("add", name="Logs")
+        first = {"id":device["id"], "url":"https://example.test/"}
+        second = dict(first, url="https://other.test/")
+        for site in [first, second]:
+            await self.manage("site-save", **site)
+        for i in range(51):
+            await self.manage("choice-save", **first, kind="thinking", items=[
+                {"name":f"private-{i}", "steps":[["#private"]]}])
+        await self.manage("choice-test", **first, kind="thinking", steps=[["#private"]])
+        data = await self.manage("site-logs", **first)
+        self.assertEqual(len(data["logs"]), 50)
+        self.assertEqual(data["logs"][0]["outcome"], "offline")
+        self.assertEqual(data["logs"][0]["kind"], "thinking")
+        self.assertNotIn("private", json.dumps(data))
+        self.assertEqual(await self.manage("site-logs", **first), data)
+        self.assertEqual(len((await self.manage("site-logs", **second))["logs"]), 1)
+
     async def test_menu_choices(self):
         await self.login()
         device = await self.manage("add", name="Menus")

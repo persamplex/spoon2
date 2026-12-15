@@ -101,7 +101,7 @@ export function mountChoices(root, request) {
       const result = await request("choice-" + action, url, {kind, ...fields}, recording ? 67000 : 28000,
         task.signal, () => {
           progress.textContent = "On the connected device, open the " +
-            (kind === "models" ? "model" : "thinking") + " menu and choose an option within 45 seconds.";
+            (kind === "models" ? "model menu and choose an option" : "thinking menu and move the slider or choose a level") + " within 45 seconds.";
         });
       if (!task.signal.aborted) done(result);
     } catch (error) {

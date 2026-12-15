@@ -110,6 +110,9 @@
       <button type="button" class="card" data-choices="thinking" data-icon="thinking">
         <strong>Thinking</strong><span>Default</span>
       </button>
+      <button type="button" class="card" data-logs data-icon="logs">
+        <strong>Logs</strong><span>Latest 50</span>
+      </button>
     </div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
@@ -124,6 +127,18 @@
     </template>
   </section>
 </section>
+<dialog id="site-logs" class="panel-dialog" aria-labelledby="logs-title">
+  <header class="card-heading">
+    <h2 id="logs-title">Logs</h2>
+    <div class="button-group">
+      <button type="button" data-refresh>Refresh</button>
+      <button type="button" data-close>Close</button>
+    </div>
+  </header>
+  <p role="status"></p>
+  <ol class="scroll-card" tabindex="0" aria-label="Recent activity"></ol>
+  <template><li><strong></strong><time></time><span></span><code></code></li></template>
+</dialog>
 <dialog id="choice-editor" class="panel-dialog rule-dialog" aria-labelledby="choice-title">
   <header class="card-heading"><h2 id="choice-title"></h2>
     <button type="button" data-exit>Close</button>
@@ -146,7 +161,7 @@
     <label>Menu steps · JavaScript helpers
       <textarea name="source" required rows="6" spellcheck="false" dir="ltr" placeholder='click("#picker");&#10;click("[role=option]", "Fast");'></textarea>
     </label>
-    <small>One click per line. Use a CSS selector and optional exact label. Test runs these clicks on the device.</small>
+    <small>One click per line. Use a CSS selector and optional exact label or slider value. Test runs these clicks on the device.</small>
     <div class="button-group">
       <button type="button" data-test>Test</button>
       <button type="submit" class="button-primary">Save</button>

@@ -59,6 +59,19 @@ async function inspectMenus(browser) {
   const run = steps => page.evaluate(`(${script})(${JSON.stringify({url,steps})})`);
   assert.deepEqual(await run(choices[1].steps), {ok:true});
   assert.equal(await page.title(), "Pro");
+  await page.setContent(`<button aria-label="Reasoning effort" aria-expanded="false"
+    onclick="this.ariaExpanded='true';document.querySelector('div').hidden=false">Medium</button>
+    <div role="dialog" aria-label="Reasoning effort" hidden>
+      <input type="range" min="0" max="2" step="1" value="1" aria-label="Power" style="opacity:0">
+    </div>`);
+  await page.evaluate(`window.recording = (${script})({url:location.href,key:"stop"});true`);
+  await page.locator("button").click();
+  await page.locator("input").press("ArrowRight");
+  const levels = await page.evaluate(() => window.recording);
+  assert.deepEqual(levels.choices.map(c => c.steps.at(-1)[1]), ["0","1","2"]);
+  assert.equal(levels.choices[0].steps.length, 2);
+  assert.deepEqual(await run(levels.choices[0].steps), {ok:true});
+  assert.equal(await page.locator("input").inputValue(), "0");
   await page.close();
 }
 
@@ -294,6 +307,7 @@ async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const sites = ["https://example.net/"];
   const actions = new Map();
+  let logReads = 0;
   const menus = {models:[], thinking:[]};
   const rules = new Map(), detectors = new Map();
   const system = [
@@ -303,6 +317,12 @@ async function inspect(browser, width, reducedMotion) {
   ];
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
+    if (action === "site-logs") {
+      logReads++;
+      return ws.send(JSON.stringify({logs:Array.from({length:50}, (_,i) => ({
+        time:now, kind:"thinking", event:"choice-record", outcome:"menu_timeout", trace_id:logReads + "-" + i,
+      }))}));
+    }
     if (action.startsWith("choice-")) {
       const data = JSON.parse(raw);
       if (action === "choice-save") menus[kind].push(...data.items);
@@ -450,7 +470,7 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
-  assert.equal(await page.locator(".site-action-slots .card").count(), 4);
+  assert.equal(await page.locator(".site-action-slots .card").count(), 5);
   assert.equal(await page.locator("#site-settings [data-action-autostart]").count(), 0);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const measure = () => page.locator(".site-action-slots").evaluate(grid => {
@@ -475,6 +495,13 @@ async function inspect(browser, width, reducedMotion) {
     }
     await page.setViewportSize(original);
   }
+  const history = page.locator("#site-logs");
+  await page.locator("[data-logs]").click();
+  await history.getByText("1-0",{exact:true}).waitFor();
+  assert.equal(await history.locator("li").count(), 50);
+  await history.locator("[data-refresh]").click();
+  await history.getByText("2-0",{exact:true}).waitFor();
+  await history.locator("[data-close]").click();
   const defaults = page.locator("#site-rules");
   const editor = page.locator("#rule-editor");
   const addRule = page.getByRole("button", {name:"Add site rule"});

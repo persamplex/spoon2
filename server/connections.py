@@ -17,7 +17,8 @@ from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
 from device_presence import Device, record_presence
-from trace_log import timestamp
+from site_logs import activity
+from trace_log import timestamp, trace_id
 
 PROOF = re.compile(r"[0-9a-f]{64}")
 MAX_SESSIONS = 128
@@ -234,10 +235,14 @@ class Connections:
             try:
                 result = await site_browser_action(self.registry, self.native_browsers, request, check=False)
                 response = {"result": result}
+                outcome = "ok"
             except RuleHit as error:
                 response = {"error": error.details}
+                outcome = "site_rule_" + error.details["outcome"]
             except ValueError as error:
                 response = {"error": {"code": str(error)}}
+                outcome = str(error)
+            activity(self.registry, request, "api-action", outcome, trace_id())
             await socket.send(json.dumps(response))
             return
         group = request.get("group")

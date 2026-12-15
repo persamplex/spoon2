@@ -1,16 +1,16 @@
 async ({url, key, steps}) => {
   const origin = new URL(url).origin;
-  const control = 'button,[role=button],[role=combobox],[role=option],[role^=menuitem],[role=radio],[role=tab],[aria-haspopup],summary,select';
+  const control = 'button,[role=button],[role=combobox],[role=option],[role^=menuitem],[role=radio],[role=tab],[aria-haspopup],summary,select,input[type=range]';
   const group = '[role=menu],[role=listbox],[role=radiogroup],[role=tablist],[popover],ul,[data-radix-menu-content]';
   const enabled = el => el.matches(control) && !el.closest(
     ':disabled,[disabled],[aria-disabled=true],[inert],[hidden],[data-disabled]:not([data-disabled=false]),.disabled,[aria-hidden=true]') &&
     !el.matches('button[type=submit],form button:not([type])') &&
-    el.getClientRects().length && el.checkVisibility({checkOpacity:true, checkVisibilityCSS:true}) &&
+    el.getClientRects().length && el.checkVisibility({checkOpacity:!el.matches("input[type=range]"), checkVisibilityCSS:true}) &&
     getComputedStyle(el).pointerEvents !== 'none';
   const label = el => (el.getAttribute('aria-label') || el.innerText || el.title || '').trim().split('\n')[0].trim();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const find = (css, text) => [...document.querySelectorAll(css)].filter(el =>
-    enabled(el) && (!text || el.matches('select') || label(el) === text));
+    enabled(el) && (!text || el.matches('select,input[type=range]') || label(el) === text));
   function describe(el) {
     for (const attr of ['data-testid','data-value','aria-label','id']) {
       const value = el.getAttribute(attr);
@@ -23,6 +23,29 @@ async ({url, key, steps}) => {
     const css = el.role ? '[role="' + CSS.escape(el.role) + '"]' : el.localName;
     return find(css, text).length === 1 ? [css, text] : null;
   }
+  function levels(el) {
+    const min = Number(el.min || 0), max = Number(el.max || 100), step = Number(el.step || 1);
+    const count = Math.floor((max - min) / step + 1e-8) + 1;
+    if (!(step > 0 && count >= 2 && count <= 32)) return [el.value];
+    return Array.from({length:count}, (_, i) => String(Number((min + step * i).toPrecision(12))));
+  }
+  function sliderChoices(el, path) {
+    const ref = describe(el);
+    if (!ref || ref.length !== 1) return [];
+    const dialog = el.closest('[role=dialog]');
+    if (!path.length && dialog?.ariaLabel) {
+      const open = find('[aria-expanded=true]', dialog.ariaLabel);
+      if (open.length === 1 && describe(open[0])) path.push(describe(open[0]));
+    }
+    const values = levels(el);
+    const eco = location.hostname === 'ecogpt.com' && el.ariaLabel === 'Power' && values.join() === '0,1,2';
+    return values.map(value => {
+      const tick = [...(el.list?.options || [])].find(o => o.value === value);
+      const current = value === el.value && el.getAttribute('aria-valuetext');
+      const name = tick?.label || current || (eco && ['Instant','Medium','Thinking'][value]) || 'Level ' + value;
+      return {name, steps:[...path, [ref[0],value]]};
+    });
+  }
   if (steps) {
     for (const [index, [css, text]] of steps.entries()) {
       const deadline = performance.now() + 1800;
@@ -32,7 +55,16 @@ async ({url, key, steps}) => {
         try { matches = find(css, text); } catch { return {error:'invalid_selector'}; }
         if (matches.length === 1) {
           const el = matches[0];
-          if (el instanceof HTMLSelectElement) {
+          if (el.matches('input[type=range]')) {
+            if (!text || !Number.isFinite(Number(text)) || !text.trim()) return {error:'option_missing'};
+            const probe = el.cloneNode();
+            probe.value = text;
+            if (Number(probe.value) !== Number(text) || !probe.checkValidity()) return {error:'option_missing'};
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el, text);
+            for (const type of ['input','change']) el.dispatchEvent(new Event(type, {bubbles:true}));
+            await wait(120);
+            if (el.isConnected && Number(el.value) !== Number(text)) return {error:'option_missing'};
+          } else if (el instanceof HTMLSelectElement) {
             const options = [...el.options].filter(o => !o.matches(':disabled,[hidden]') && o.label === text);
             if (options.length !== 1) return {error:'option_missing'};
             el.selectedIndex = options[0].index;
@@ -55,11 +87,21 @@ async ({url, key, steps}) => {
     function finish(result) {
       events.abort();
       clearTimeout(timeout);
+      clearTimeout(sliderTimer);
       delete globalThis[key];
       resolve(result);
     }
     globalThis[key] = () => finish({error:'cancelled'});
     const listen = {capture:true, signal:events.signal};
+    let sliderTimer;
+    function recordSlider(event) {
+      const el = event.target;
+      if (!event.isTrusted || !el.matches?.('input[type=range]') || !enabled(el) || location.origin !== origin) return;
+      clearTimeout(sliderTimer);
+      const choices = sliderChoices(el, path);
+      sliderTimer = setTimeout(() => finish({choices}), event.type === 'input' ? 800 : 0);
+    }
+    for (const type of ['input','change','click']) document.addEventListener(type, recordSlider, listen);
     document.addEventListener('change', event => {
       const el = event.target;
       if (!event.isTrusted || !(el instanceof HTMLSelectElement) || !enabled(el)) return;
@@ -72,13 +114,14 @@ async ({url, key, steps}) => {
     document.addEventListener('click', event => {
       if (!event.isTrusted || location.origin !== origin) return;
       const el = event.target.closest(control);
-      if (!el || !enabled(el) || el.matches('select')) return;
+      if (!el || !enabled(el) || el.matches('select,input[type=range]')) return;
       const step = describe(el);
       if (!step || path.length >= 7) return finish({error:'ambiguous_selector'});
       const menu = el.closest(group);
       const opens = node => node.matches('[aria-haspopup]:not([aria-haspopup=false]),[aria-expanded],summary');
       if (opens(el) || (!menu && !el.matches('[role=option],[role^=menuitem],[role=radio],[role=tab]') && !path.length)) {
-        path.push(step);
+        if (el.getAttribute('aria-expanded') === 'true') path.pop();
+        else path.push(step);
         return;
       }
       const choices = [];

@@ -35,6 +35,7 @@ diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 | Authentication, presence and management | `server/connections.py`, `device_admin.py`, `device_registry.py`, `panel_session.py` |
 | Tab ownership, scoped actions and learning | `server/browser_tabs.py`, `sites.py`, `site_browser_actions.py`, `site_action_learning.py`, `chat_learning.js` |
 | Models and Thinking | `server/site_choices.py`, `server/menu.js` and `server/web/pages/devices/site-choices.js` |
+| Site activity | `server/site_logs.py` and `server/web/pages/devices/site-logs.js` |
 | Named errors and reactions | `server/site_rules.py` and `server/web/pages/devices/site-rules.js` |
 | Panel shell, icons, transitions, notifications | `server/web/shared/` |
 | Device and site views | `server/web/pages/devices/` including `view.html`, `devices.css`, `sites.js` and `site-actions.js` |
