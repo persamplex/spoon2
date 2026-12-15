@@ -7,21 +7,25 @@ from api_catalog import digest
 from api_memory import continuation, remember, request_tab
 from api_protocol import render
 from api_reply import CORRECT, FORMAT, Output, decode, partial
-from browser_tabs import attached, command, pages, web_origin
+from browser_tabs import attached, pages, web_origin
 from site_browser_actions import evaluate
 from site_choices import apply_steps
 from sites import connected_browser
 from system_rules import REPLY_TIMEOUT, device_guard, trigger
 
 
-async def wait_control(run, kind, timeout, **fields):
+async def wait_control(run, kind, timeout, *, fresh=False, **fields):
+    # A new target can still be on its initial blank or redirect document.
+    retry = {"element_missing", "element_unavailable"}
+    if fresh and kind == "input-box" and fields.get("check"):
+        retry.update(("wrong_tab", "browser_command_failed"))
     until = monotonic() + timeout
     while True:
         try:
             return await run(kind, **fields)
         except ValueError as exc:
             # Retry only explicit pre-click failures, never a lost acknowledgement.
-            if str(exc) not in ("element_missing","element_unavailable") or monotonic() >= until:
+            if str(exc) not in retry or monotonic() >= until:
                 raise
             await asyncio.sleep(.2)
 
@@ -82,13 +86,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     target = None
             reuse = bool(target)
             async with request_tab(browser,url,target) as (target,tab):
-                socket, session = tab
-                for _ in range(50):
-                    frame = (await command(socket,"Page.getFrameTree",{},session))["frameTree"]["frame"]
-                    if frame.get("unreachableUrl") or frame["url"] != "about:blank":
-                        break
-                    await asyncio.sleep(.2)
-                await wait_control(run,"input-box",12,check=True)
+                await wait_control(run,"input-box",22,check=True,fresh=not reuse)
                 if not reuse:
                     for path in paths:
                         if path:

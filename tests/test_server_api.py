@@ -105,3 +105,17 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(partial(raw),text)
         for bad in ['{}','{"content":"a","content":"b","tool_calls":[]}',"junk"]:
             self.assertIsNone(decode(bad))
+
+
+    async def test_only_fresh_editor_checks_retry_navigation(self):
+        from unittest.mock import AsyncMock
+        from api_runner import wait_control
+        run = AsyncMock(side_effect=[ValueError("wrong_tab"), {"ok":True}])
+        await wait_control(run,"input-box",22,check=True,fresh=True)
+        self.assertEqual(run.await_count,2)
+        for args,kwargs in run.await_args_list:
+            self.assertEqual((args,kwargs),(("input-box",),{"check":True}))
+        run = AsyncMock(side_effect=ValueError("wrong_tab"))
+        with self.assertRaisesRegex(ValueError,"wrong_tab"):
+            await wait_control(run,"input-box",22,check=True,fresh=False)
+        self.assertEqual(run.await_count,1)

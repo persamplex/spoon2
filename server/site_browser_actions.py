@@ -38,7 +38,22 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       if (verifyInput && element.value !== message.replace(/\r\n?/g, "\n")) return {error:"input_failed"};
     } else {
       const original = element.innerText;
-      const matchesMessage = () => element.isConnected && element.innerText.trim() === message.trim();
+      const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
+      const matchesMessage = () => element.isConnected && normalize(element.innerText) === normalize(message);
+      const paste = () => {
+        const data = new DataTransfer();
+        data.setData("text/plain", message);
+        const event = new ClipboardEvent("paste", {clipboardData:data, bubbles:true, cancelable:true});
+        element.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      // A rich editor may treat newlines in insertText as separate Enter presses.
+      const multiline = /[\r\n]/.test(message) && !original.trim();
+      if (multiline) {
+        const handled = paste();
+        if (matchesMessage()) return {ok:true};
+        if (handled || !element.isConnected || element.innerText !== original) return {error:"input_failed"};
+      }
       // A modal can retain focus. Never direct a document command into its editor.
       if (document.activeElement === element) {
         const range = document.createRange();
@@ -53,10 +68,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       if (matchesMessage()) return {ok: true};
       if (!element.isConnected || original.trim() || element.innerText !== original) return {error: "input_failed"};
 
-      // Rich editors such as ProseMirror handle paste through their own document model.
-      const data = new DataTransfer();
-      data.setData("text/plain", message);
-      element.dispatchEvent(new ClipboardEvent("paste", {clipboardData: data, bubbles: true, cancelable: true}));
+      if (!multiline) paste();
       if (!matchesMessage()) return {error: "input_failed"};
     }
     return {ok: true};

@@ -199,6 +199,16 @@ async function inspectBrowserActions(browser) {
   assert.equal(await page.locator("#submit").getAttribute("data-sent"), "123456");
   assert.equal(await page.locator("dialog input").inputValue(), "untouched");
   assert.equal(await page.locator("dialog:modal").count(), 1);
+  await page.evaluate(() => {
+    document.querySelector("dialog").close();
+    const editor = document.querySelector("#editor");
+    editor.style.whiteSpace = "pre-wrap";
+    editor.querySelector("p").textContent = "";
+    document.execCommand = (_,__,text) => { editor.textContent = text.split("\n")[0]; };
+  });
+  const multiline = 'سلام\n\nReturn {"content":"hi","tool_calls":[]}';
+  assert.deepEqual(await execute({...challenge,message:multiline}), {ok:true});
+  assert.equal(await page.locator("#editor").innerText(), multiline);
   await page.close();
 }
 

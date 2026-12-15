@@ -75,7 +75,12 @@ export function mountPlayground(root) {
       if (signal.aborted) return;
       question.remove();
       reply.remove();
-      status.textContent = error.message.replaceAll("_"," ") + ". Check the site before retrying.";
+      const hints = {
+        input_not_empty: "An unsent draft is in the website editor. Save or clear it on the device, then try again.",
+        input_failed: "The website editor did not accept the full message. Check the draft before retrying.",
+        wrong_tab: "The browser did not reach the verified site. Check its address and sign-in state.",
+      };
+      status.textContent = hints[error.message] || error.message.replaceAll("_"," ") + ". Check the site before retrying.";
     } finally {
       if (!signal.aborted) { busy(false); message.focus(); }
     }
