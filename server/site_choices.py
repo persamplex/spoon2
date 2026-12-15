@@ -99,6 +99,14 @@ async def manage_choices(registry, browsers, data, ready):
     browser = connected_browser(browsers, device)
     async with configured_tab(browser, url, open_missing=True) as tab:
         if record:
+            if kind == "thinking":
+                args = json.dumps({"url": url, "prepareThinking": True})
+                reply = await command(tab[0], "Runtime.evaluate", {
+                    "expression": f"({MENU})({args})", "awaitPromise": True, "returnByValue": True,
+                }, tab[1])
+                prepared = reply.get("result", {}).get("value")
+                if isinstance(prepared, dict) and prepared.get("error") == "thinking_unavailable":
+                    raise ValueError("thinking_unavailable")
             result = await observe(tab, url, MENU, ready)
             choices = result.get("choices")
             if not isinstance(choices, list) or not 1 <= len(choices) <= 32:

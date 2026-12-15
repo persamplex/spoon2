@@ -93,6 +93,39 @@ async function inspectMenus(browser) {
   });
   assert.deepEqual(await run(picked.steps),{ok:true});
   assert.equal(await page.title(),"GPT-6");
+  // Switching from Models to Thinking must recover the shared popup
+  // without activating a model, including when replay starts in the list.
+  await page.setContent(`
+    <button type="button" aria-haspopup="menu" aria-controls="shared" aria-expanded="true"
+      aria-label="Select ChatGPT model" onclick="this.ariaExpanded='true';shared.hidden=false;
+        levelsView.ariaHidden='false';powerRow.removeAttribute('aria-disabled');modelView.hidden=true">Medium</button>
+    <div role="menu" id="shared" onkeydown="if(event.key==='Escape'){
+      this.hidden=true;document.querySelector('button').ariaExpanded='false'}">
+      <section id="levelsView" aria-hidden="true">
+        <div role="menuitem" data-model-picker-view-toggle="true">Select model</div>
+        <div id="powerRow" role="menuitem" data-reasoning-slider="true" aria-label="Power" aria-disabled="true">
+          <span role="slider" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1">●</span>
+        </div>
+      </section>
+      <section id="modelView">
+        <div role="menuitemradio" aria-checked="true" onclick="document.title='unexpected model click'">GPT-6</div>
+      </section>
+    </div>`);
+  const modelList = await page.content();
+  const detectThinking = () => page.evaluate(`(${script})({url:location.href,scan:{kind:"thinking",path:[]}},(${scanScript}))`);
+  const detected = await detectThinking();
+  const slider = detected.candidates.find(c => c.info.type === "slider");
+  assert.deepEqual(slider.choices.map(c => c.name), ["Instant","Medium","High"]);
+  assert.equal(slider.choices[1].steps.length,2);
+  assert.notEqual(await page.title(),"unexpected model click");
+  await page.setContent(modelList);
+  assert.deepEqual(await run(slider.choices[1].steps), {ok:true});
+  assert.equal(await page.isVisible("#shared"),false);
+  assert.notEqual(await page.title(),"unexpected model click");
+  await page.setContent(modelList);
+  await page.evaluate(() => document.querySelector("button").setAttribute("aria-controls","another"));
+  await detectThinking();
+  assert.equal(await page.isVisible("#modelView"),true);
   await page.setContent(`
     <button aria-label="Select ChatGPT model" aria-expanded="false" aria-controls="effort"
       onclick="this.ariaExpanded='true';effort.hidden=false;this.innerText='Thinking effort'">Medium</button>

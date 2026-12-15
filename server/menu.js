@@ -1,4 +1,4 @@
-async ({url, key, steps, scan}, inspect) => {
+async ({url, key, steps, scan, prepareThinking}, inspect) => {
   const origin = new URL(url).origin;
   const control = 'button,[role=button],[role=combobox],[role=option],[role^=menuitem],[role=radio],[role=tab],[aria-haspopup],summary,select,input[type=range]';
   const group = '[role=menu],[role=listbox],[role=radiogroup],[role=tablist],[popover],ul,[data-radix-menu-content]';
@@ -66,6 +66,40 @@ async ({url, key, steps, scan}, inspect) => {
     }
     return powerNames.map((name,i) => ({name, steps:[...path,[power,String(i)]]}));
   }
+  // Fastpass keeps its Power row mounted but disabled behind the model list.
+  // Escape returns to the composer without choosing a model. Only reopen the
+  // unique button that owns this popup, and only after it reports closed.
+  async function restorePower(expected) {
+    if (location.origin !== origin || find(power).length) return;
+    const menus = [...document.querySelectorAll('[role=menu][id]')].filter(menu =>
+      menu.querySelector(picker) && menu.querySelector(power)?.closest('[aria-hidden=true],[hidden]') &&
+      [...menu.querySelectorAll('[role=menuitemradio]')].some(enabled));
+    if (menus.length !== 1) return;
+    const menu = menus[0];
+    const triggers = find('button[aria-haspopup=menu][aria-expanded=true]').filter(el =>
+      el.getAttribute('aria-controls') === menu.id && (!expected || el === expected));
+    if (triggers.length !== 1) return;
+    const trigger = triggers[0];
+    const option = [...menu.querySelectorAll('[role=menuitemradio]')].find(enabled);
+    option.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));
+    const deadline = performance.now() + 5000;
+    while (trigger.ariaExpanded !== 'false' || (menu.isConnected && enabled(option))) {
+      if (!trigger.isConnected || performance.now() >= deadline) return 'thinking_unavailable';
+      await wait(50);
+    }
+    // The popup unmounts before its internal view resets to Power.
+    await wait(350);
+    if (location.origin !== origin || !trigger.isConnected || trigger.ariaExpanded !== 'false' ||
+        !enabled(trigger) || performance.now() >= deadline) return 'thinking_unavailable';
+    trigger.click();
+    do {
+      await wait(60);
+      const rows = find(power);
+      if (rows.length === 1 && powerValue(rows[0]) !== null &&
+          rows[0].closest('[role=menu]')?.id === trigger.getAttribute('aria-controls')) return;
+    } while (performance.now() < deadline);
+    return 'thinking_unavailable';
+  }
   async function setPower(text, deadline) {
     if (!/^[012]$/.test(text)) return false;
     const target = Number(text);
@@ -99,6 +133,13 @@ async ({url, key, steps, scan}, inspect) => {
       } while (true);
     }
     return false;
+  }
+  if (prepareThinking || (scan?.kind === 'thinking' && !scan.open)) {
+    if (location.origin !== origin || (scan?.documentId && scan.documentId !== performance.timeOrigin))
+      return {error:'wrong_tab'};
+    const error = await restorePower();
+    if (error) return {error};
+    if (prepareThinking) return {ok:true};
   }
   if (scan && inspect) return inspect(scan, {origin, picker, control, group, enabled, label, describe,
     find, power, powerChoices, sliderChoices});
@@ -148,6 +189,8 @@ async ({url, key, steps, scan}, inspect) => {
             if (options.length !== 1) return {step:index+1,error:'option_missing'};
             el.selectedIndex = options[0].index;
             for (const name of ['input','change']) el.dispatchEvent(new Event(name, {bubbles:true}));
+          } else if (el.ariaExpanded === 'true' && steps[index+1]?.[0] === power) {
+            if (await restorePower(el)) return {step:index+1,error:'option_missing',detail:'range_unstable'};
           } else if (el.getAttribute('aria-expanded') !== 'true' || index === steps.length - 1) {
             el.click();
           }

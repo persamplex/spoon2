@@ -15,6 +15,7 @@ const messages = {
   ai_unverified: "AI Detection needs a verified chat site. Add a site and pass its final Chat test first.",
   ai_offline: "Connect a device with a verified chat site to use AI Detection.",
   offline: "Connect the target device first.",
+  thinking_unavailable: "The model list is covering the Thinking control. Close the menu and try again.",
   browser_busy: "The browser is busy. Try again shortly.",
   multiple_tabs: "Close duplicate tabs for this website and try again.",
   ai_partial: "AI could not verify the full set of controls. Try manual detection.",

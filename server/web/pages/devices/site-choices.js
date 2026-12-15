@@ -11,6 +11,7 @@ const errors = {
   choice_limit:"You can save up to 64 options.",
   option_missing:"A step was unavailable or ambiguous. Check the menu and try recording again.",
   offline:"Connect your device first.",
+  thinking_unavailable: "The model list is covering the Thinking control. Close the menu and try again.",
   browser_busy:"Another action is using this browser.",
   ambiguous_selector:"Could not identify a unique menu option. Try adding steps manually.",
   menu_timeout:"Recording timed out. Choose an option within 45 seconds.",

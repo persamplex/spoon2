@@ -119,6 +119,8 @@ async def inspect(browser, url, kind, path, document=None, opener=None, selected
             result = reply.get("result", {}).get("value")
             if not isinstance(result, dict):
                 raise ValueError("ai_scan_failed")
+            if result.get("error") == "thinking_unavailable":
+                raise ValueError("thinking_unavailable")
             return result
 
         for attempt in range(12):
