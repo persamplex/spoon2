@@ -18,7 +18,7 @@ from api_catalog import administer
 
 HTML = r"""<button id="pro" onclick="window.model='pro'">Pro</button>
 <input id="power" type="range" min="0" max="2" value="0">
-<textarea id="input"></textarea>
+<textarea id="input">old draft</textarea>
 <button id="send" onclick="submitTurn()">Send</button>
 <script>
 function submitTurn() {

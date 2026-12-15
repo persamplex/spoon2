@@ -9,8 +9,9 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
+  const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
   let matches;
   try { matches = document.querySelectorAll(selector); }
   catch { return {error: "invalid_selector"}; }
@@ -28,8 +29,31 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     if ((!field && !editable) || element.matches(":disabled, [readonly], [aria-disabled=true]")) {
       return {error: "element_unavailable"};
     }
+    if (clearDraft) {
+      // Text fields are overwritten by the native setter. Rich editors keep their own model.
+      if (field || !element.innerText.trim()) return {ok:true};
+      if (element.querySelector('img,video,audio,[contenteditable=false]')) return {error:"input_failed"};
+      element.focus();
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = getSelection();
+      if (document.activeElement === element) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+        if (document.activeElement === element && element.contains(selection.anchorNode)) {
+          document.execCommand("delete", false);
+        }
+      }
+      if (element.isConnected && element.innerText.trim()) {
+        const paragraph = document.createElement("p");
+        paragraph.append(document.createElement("br"));
+        element.replaceChildren(paragraph);
+        element.dispatchEvent(new InputEvent("input", {bubbles:true, inputType:"deleteContentBackward"}));
+      }
+      return {ok:true};
+    }
     if (check) return {ok: true};
-    if (requireEmpty && (field ? element.value : element.innerText).trim()) return {error: "input_not_empty"};
+    if (requireEmpty && !(field && verifyInput) && (field ? element.value : element.innerText).trim()) return {error: "input_not_empty"};
     element.focus();
     if (field) {
       const fieldType = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
@@ -38,7 +62,6 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       if (verifyInput && element.value !== message.replace(/\r\n?/g, "\n")) return {error:"input_failed"};
     } else {
       const original = element.innerText;
-      const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
       const matchesMessage = () => element.isConnected && normalize(element.innerText) === normalize(message);
       const paste = () => {
         const data = new DataTransfer();
@@ -76,6 +99,13 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   if (kind === "send-button") {
     if (!element.matches('button, input[type=submit], [role=button]') ||
         (!check && element.matches(":disabled, [aria-disabled=true]"))) return {error: "element_unavailable"};
+    if (composer && !check) {
+      const inputs = document.querySelectorAll(composer);
+      if (inputs.length !== 1) return {error:"input_failed"};
+      const input = inputs[0];
+      const text = input.matches("input,textarea") ? input.value : input.innerText;
+      if (normalize(text) !== normalize(message)) return {error:"input_failed"};
+    }
     if (!check) element.click();
     return {ok: true};
   }

@@ -209,6 +209,14 @@ async function inspectBrowserActions(browser) {
   const multiline = 'سلام\n\nReturn {"content":"hi","tool_calls":[]}';
   assert.deepEqual(await execute({...challenge,message:multiline}), {ok:true});
   assert.equal(await page.locator("#editor").innerText(), multiline);
+  await page.evaluate(() => { document.querySelector("dialog").showModal(); });
+  const guarded = {kind:"send-button",selector:"#submit",composer:"#editor",message:"next"};
+  assert.deepEqual(await execute(guarded), {error:"input_failed"});
+  assert.deepEqual(await execute({kind:"input-box",selector:"#editor",clearDraft:true}), {ok:true});
+  assert.deepEqual(await execute({...challenge,message:"next"}), {ok:true});
+  assert.deepEqual(await execute(guarded), {ok:true});
+  assert.equal(await page.locator("#submit").getAttribute("data-sent"), "next");
+  assert.equal(await page.locator("dialog input").inputValue(), "untouched");
   await page.close();
 }
 

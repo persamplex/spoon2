@@ -76,8 +76,8 @@ export function mountPlayground(root) {
       question.remove();
       reply.remove();
       const hints = {
-        input_not_empty: "An unsent draft is in the website editor. Save or clear it on the device, then try again.",
-        input_failed: "The website editor did not accept the full message. Check the draft before retrying.",
+        input_not_empty: "The site restored its draft. Sending was stopped to avoid mixing messages.",
+        input_failed: "The website editor did not accept the full message. Sending was stopped.",
         wrong_tab: "The browser did not reach the verified site. Check its address and sign-in state.",
       };
       status.textContent = hints[error.message] || error.message.replaceAll("_"," ") + ". Check the site before retrying.";

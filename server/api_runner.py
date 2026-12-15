@@ -39,9 +39,16 @@ async def snapshot(run):
         return dict(answer="",count=0,busy=False)
 
 
-async def exchange(run, tab, context, url, system, before, message, output, prefs):
-    await run("input-box", message=message, requireEmpty=True, verifyInput=True)
-    await wait_control(run, "send-button", 4)
+async def exchange(run, tab, context, url, system, before, message, output, prefs, composer):
+    try:
+        await run("input-box", message=message, requireEmpty=True, verifyInput=True)
+    except ValueError as exc:
+        if str(exc) != "input_not_empty":
+            raise
+        await run("input-box", clearDraft=True)
+        await asyncio.sleep(.2)
+        await run("input-box", message=message, requireEmpty=True, verifyInput=True)
+    await wait_control(run, "send-button", 4, composer=composer, message=message)
     deadline = monotonic() + REPLY_TIMEOUT
     last, since = "", monotonic()
     while monotonic() < deadline:
@@ -99,7 +106,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                 if prefs["structured"]:
                     message += "\n\n" + FORMAT
                 for attempt in range(2):
-                    before = await exchange(run,tab,context,url,system,before,message,output,prefs)
+                    before = await exchange(run,tab,context,url,system,before,message,output,prefs,selectors["input-box"])
                     raw = before["answer"]
                     answer = decode(raw) if prefs["structured"] else raw
                     if answer:
