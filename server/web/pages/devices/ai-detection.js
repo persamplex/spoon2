@@ -4,6 +4,7 @@ const stages = {
   sending: [3, "Sending control details through Auto…"],
   reading: [4, "Details sent. AI is analyzing the controls…"],
   validating: [5, "Checking the suggestions against the live page…"],
+  checking_levels: [6, "Verifying the three Thinking levels in the browser…"],
   opening: [6, "Opening the suggested menu…"],
   retry_ai_invalid: [5, "Invalid response. Checking control IDs and types again…"],
   retry_ai_empty: [5, "No usable options. Looking for hidden menus…"],

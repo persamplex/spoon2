@@ -1,5 +1,5 @@
 // Runs inside menu.js so discovery and replay use the same element references.
-({kind, path, open, documentId}, {origin, picker, control, group, enabled, label, describe, find, power, powerChoices, sliderChoices}) => {
+({kind, path, open, opens, documentId}, {origin, picker, control, group, enabled, label, describe, find, power, powerChoices, sliderChoices}) => {
   const identity = performance.timeOrigin;
   if (location.origin !== origin || (documentId && documentId !== identity)) return {error:'wrong_tab'};
   const candidates = [], nodes = [];
@@ -9,6 +9,7 @@
   const risky = /delete|remove|sign.?out|log.?out|purchase|subscribe|confirm|upgrade|حذف|خروج|خرید/i;
   const caption = el => [el.ariaLabel,el.title,el.dataset.testid,el.id,el.innerText?.slice(0,100)].join(' ');
   const responseBody = '[data-chatgpt-assistant-response] [data-response-body]';
+  const effortButton = 'button[type=button][aria-haspopup=menu][data-composer-navigation-target=reasoning][data-selected-reasoning-effort]';
   function describeNode(el) {
     if (el.matches(responseBody)) return responseBody;
     if (el.matches('.ds-markdown')) return '.ds-markdown';
@@ -42,6 +43,16 @@
     const model = label(el).match(/^(?:GPT|Claude|Gemini|DeepSeek|Grok|Qwen|Llama)[- .]?[0-9.]+(?:[- ](?:mini|pro|flash|turbo|nano))?$/i);
     if (model) info.model = model[0];
     if (el.matches(picker)) info.opens = 'model list';
+    if (kind === 'thinking' && type === 'open' && el.matches(effortButton) && el.ariaExpanded === 'false')
+      info.opens = 'reasoning effort';
+    if (kind === 'thinking' && el.matches(power) && menu?.id && local.choices?.length === 3) {
+      // Only mark an explicit Power slider attached to its own unique composer button.
+      const owner = find(effortButton).filter(b => b.ariaExpanded === 'true' && b.getAttribute('aria-controls') === menu.id);
+      if (owner.length === 1 && local.choices.every(c => c.steps.length === 2 &&
+          JSON.stringify(c.steps[0]) === JSON.stringify(describe(owner[0])))) {
+        info.levels = local.choices.map(c => c.name);
+      }
+    }
     const detail = {inMenu:!!menu, popup:el.ariaHasPopup, selected:el.ariaChecked,
       optionCount:local.choices?.length, parentRole:el.parentElement?.role};
     nodes.push(el);
@@ -117,7 +128,8 @@
     }
   }
   if (open) {
-    const index = candidates.findIndex(c=>c.info.type==='open' && JSON.stringify(c.ref)===JSON.stringify(open));
+    const index = candidates.findIndex(c=>c.info.type==='open' && (!opens || c.info.opens === opens)
+      && JSON.stringify(c.ref)===JSON.stringify(open));
     if (index < 0 || !enabled(nodes[index])) return {error:'ai_changed'};
     nodes[index].click();
     return {opened:true};

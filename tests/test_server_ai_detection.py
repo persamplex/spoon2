@@ -62,6 +62,47 @@ class DetectionTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "ai_invalid"):
             ai.decision('{"open":1} {"open":2}', [row], "thinking")
 
+    def test_typographic_json_keys_do_not_relax_id_checks(self):
+        row = dict(info=dict(id=1, type="slider"))
+        self.assertEqual(ai.decision('{“ids”:[1]}', [row], "thinking"), {1:row})
+        for raw in ['{“ids”:[“1”]}', '{“ids”:[2]}', '{"ids":[1],“ids”:[1]}', '{"ids":[1],"open":1}']:
+            with self.assertRaisesRegex(ValueError, "ai_invalid"):
+                ai.decision(raw, [row], "thinking")
+
+    async def test_bound_power_rechecked_without_second_model_reply(self):
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO verified_site_actions VALUES (?,?)", self.site)
+        opener = dict(info=dict(id=1, type="open", opens="reasoning effort"), ref=["#composer"])
+        closed = dict(documentId=5, candidates=[opener])
+        names = ["Instant", "Medium", "High"]
+        choices = [dict(name=name, steps=[["#composer"], ["#power", str(i)]]) for i,name in enumerate(names)]
+        slider = dict(info=dict(id=1, type="slider", levels=names), choices=choices)
+        opened = dict(documentId=5, candidates=[slider])
+        for reply in ['{"open":1}', 'not JSON', '{}']:
+            with patch.object(ai, "inspect", side_effect=[closed, {"opened":True}, opened, opened]) as scan, \
+                    patch.object(ai, "chat", return_value=reply) as chat:
+                self.assertEqual(await self.detect("thinking"), {"items":choices})
+                chat.assert_awaited_once()
+                self.assertEqual(scan.await_args_list[1].args[-1], opener["ref"])
+                self.assertEqual(scan.await_args_list[-1].kwargs["selected"], {1:slider})
+        with patch.object(ai, "inspect", side_effect=[opened, opened]), patch.object(ai, "chat") as chat:
+            self.assertEqual(await self.detect("thinking"), {"items":choices})
+            chat.assert_not_awaited()
+        with patch.object(ai, "inspect", side_effect=[opened, closed] * 3), patch.object(ai, "chat") as chat:
+            with self.assertRaisesRegex(ValueError, "ai_changed"):
+                await self.detect("thinking")
+            chat.assert_not_awaited()
+
+    async def test_ambiguous_thinking_openers_never_click_on_invalid_reply(self):
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO verified_site_actions VALUES (?,?)", self.site)
+        rows = [dict(info=dict(id=i,type="open",opens="reasoning effort"),ref=[f"#menu{i}"]) for i in (1,2)]
+        with patch.object(ai,"inspect",return_value=dict(documentId=5,candidates=rows)) as scan, \
+                patch.object(ai,"chat",return_value='{"open":99}'):
+            with self.assertRaisesRegex(ValueError, "ai_invalid"):
+                await self.detect("thinking")
+            self.assertTrue(all(len(call.args) == 5 for call in scan.await_args_list))
+
     def test_refuse_arbitrary_clicks_and_wrong_control_types(self):
         rows = [dict(info=dict(id=1,type="editor"))]
         for reply in ['{"open":"#delete"}','{"open":1}','{"ids":[99]}','{"ids":[true]}','bad']:

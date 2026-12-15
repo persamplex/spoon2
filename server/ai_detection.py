@@ -9,6 +9,7 @@ from pathlib import Path
 
 from api.catalog import routes
 from api.protocol import Problem
+from api.reply import unique
 from api.service import chat
 from browser_tabs import command, configured_tab
 from trace_log import trace
@@ -39,15 +40,20 @@ MAX_RETRIES = 2
 
 
 def prompt(kind, rows, depth, feedback=""):
-    task = PROMPTS[kind] + (MENU_TASK if kind in ("models", "thinking") else "")
+    task = PROMPTS[kind]
     controls = []
     allowed = {}
     for row in rows:
         info = row["info"]
         allowed.setdefault(info["type"], []).append(info["id"])
         controls.append({**info, **(row.get("detail", {}) if feedback else {})})
-    if kind in ("models", "thinking") and set(allowed) == {"open"}:
-        task += ' No options are visible yet. Return only {"open":N} with a listed opener ID.'
+    if kind in ("models", "thinking"):
+        if set(allowed) == {"open"}:
+            task += ' No options are visible yet. Return {"open":N} with a listed opener ID, or {} if unrelated.'
+        elif set(allowed) == {"slider"} and len(rows) == 1:
+            task += ' Identify the slider by its control ID, not its values. Return {"ids":[1]} or {} if unrelated.'
+        else:
+            task += MENU_TASK
     if feedback:
         task += " Previous validation: " + feedback + " Current IDs by type: " + json.dumps(allowed)
     return ("Classify UI controls. Use only actual numeric IDs from the data. Reply with one JSON object "
@@ -74,8 +80,11 @@ def decision(answer, rows, kind):
         raw = raw[3:-3].strip().removeprefix("json").strip()
     # Some chat UIs render the language header as a separate line above the JSON.
     raw = re.sub(r"^json\s+(?=\{)", "", raw, flags=re.I)
+    # Markdown renderers may replace ASCII quotes around JSON property names.
+    # Normalize only known keys. Values must still be valid JSON and numeric IDs.
+    raw = re.sub(r'“(ids|open|editor|send|answer|error)”(?=\s*:)', r'"\1"', raw)
     try:
-        result = json.loads(raw)
+        result = json.loads(raw, object_pairs_hook=unique)
     except (ValueError, RecursionError):
         raise ValueError("ai_invalid") from None
     if not isinstance(result, dict):
@@ -94,6 +103,8 @@ def decision(answer, rows, kind):
         return {key: get(result[name], [name]) for name, key in fields.items() if name in result}
     if set(result) == {"open"}:
         return {"open": get(result["open"], ["open"])}
+    if result.keys() - {"ids"}:
+        raise ValueError("ai_invalid")
     ids = result.get("ids", [])
     if not isinstance(ids, list) or len(ids) > 32:
         raise ValueError("ai_invalid")
@@ -113,6 +124,8 @@ async def inspect(browser, url, kind, path, document=None, opener=None, selected
     async with configured_tab(browser, url, open_missing=document is None) as tab:
         async def scan():
             args = dict(url=url, scan=dict(kind=kind, path=path, documentId=document, open=opener))
+            if opener and selected:
+                args["scan"]["opens"] = selected["open"]["info"].get("opens")
             reply = await command(tab[0], "Runtime.evaluate", {
                 "expression": f"({MENU})({json.dumps(args)},({SCAN}))",
                 "returnByValue": True, "awaitPromise": True}, tab[1])
@@ -176,6 +189,46 @@ async def inspect_chat(tab, url, result, scan, selected):
             await evaluate(tab, probe)
 
 
+async def select_controls(registry, browsers, uid, progress, kind, rows, depth, feedback):
+    if kind == "thinking":
+        sliders = [row for row in rows if row["info"]["type"] == "slider"]
+        if len(sliders) == 1 and sliders[0]["info"].get("levels") == ["Instant", "Medium", "High"]:
+            # The browser already read every level from a bound reasoning control.
+            # This selection still goes through a fresh scan and verified_result.
+            await progress("checking_levels")
+            return {sliders[0]["info"]["id"]: sliders[0]}
+
+    body = dict(model="auto", messages=[dict(role="user", content=prompt(kind, rows, depth, feedback))])
+    await progress("sending")
+    # No operator lock while Auto uses a separate tab on the same browser.
+    try:
+        answer = await chat(registry, browsers, body, ("ai-detection", None), uid, None,
+                            on_sent=lambda: progress("reading"))
+    except TimeoutError:
+        raise ValueError("ai_timeout") from None
+    except ValueError as exc:
+        if str(exc) in ("no_reply", "answer_incomplete"):
+            raise ValueError("ai_" + str(exc)) from None
+        raise ValueError("ai_request_failed") from None
+    except Problem:
+        raise ValueError("ai_request_failed") from None
+    await progress("validating")
+    try:
+        selected = decision(answer, rows, kind)
+        if selected:
+            return selected
+        raise ValueError("ai_empty")
+    except ValueError as exc:
+        # A bad reply cannot supply a click target. Only a sole, browser-identified
+        # reasoning opener is eligible, and inspect checks it again before clicking.
+        if (kind == "thinking" and not depth and len(rows) == 1
+                and rows[0]["info"]["type"] == "open"
+                and rows[0]["info"].get("opens") == "reasoning effort"):
+            trace("ai.reasoning_opener", uid, reason=str(exc))
+            return {"open": rows[0]}
+        raise
+
+
 async def detect(registry, browsers, data, uid, progress):
     kind = data.get("kind")
     if not isinstance(kind, str) or kind not in PROMPTS:
@@ -197,31 +250,16 @@ async def detect(registry, browsers, data, uid, progress):
         snapshot = await inspect(browser, url, kind, path, document)
         document = snapshot["documentId"]
         rows = snapshot["candidates"]
-        body = dict(model="auto", messages=[dict(role="user", content=prompt(kind, rows, depth, feedback))])
-        await progress("sending")
-        # No operator lock while Auto uses a separate tab on the same browser.
-        try:
-            answer = await chat(registry, browsers, body, ("ai-detection", None), uid, None,
-                                on_sent=lambda: progress("reading"))
-        except TimeoutError:
-            raise ValueError("ai_timeout") from None
-        except ValueError as exc:
-            if str(exc) in ("no_reply", "answer_incomplete"):
-                raise ValueError("ai_" + str(exc)) from None
-            raise ValueError("ai_request_failed") from None
-        except Problem:
-            raise ValueError("ai_request_failed") from None
-        await progress("validating")
         selected = {}
         try:
-            selected = decision(answer, rows, kind)
+            selected = await select_controls(registry, browsers, uid, progress, kind, rows, depth, feedback)
             check_selection(kind, rows, selected)
             if "open" in selected:
                 ref = selected["open"]["ref"]
                 if depth >= 2 or ref in path:
                     raise ValueError("ai_invalid")
                 await progress("opening")
-                await inspect(browser, url, kind, path, document, ref)
+                await inspect(browser, url, kind, path, document, ref, selected=selected)
                 path.append(ref)
                 feedback = ""
                 await asyncio.sleep(.6)

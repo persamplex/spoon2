@@ -97,6 +97,7 @@ async function inspectMenus(browser) {
   // without activating a model, including when replay starts in the list.
   await page.setContent(`
     <button type="button" aria-haspopup="menu" aria-controls="shared" aria-expanded="true"
+      data-composer-navigation-target="reasoning" data-selected-reasoning-effort="medium"
       aria-label="Select ChatGPT model" onclick="this.ariaExpanded='true';shared.hidden=false;
         levelsView.ariaHidden='false';powerRow.removeAttribute('aria-disabled');modelView.hidden=true">Medium</button>
     <div role="menu" id="shared" onkeydown="if(event.key==='Escape'){
@@ -115,12 +116,15 @@ async function inspectMenus(browser) {
   const detectThinking = () => page.evaluate(`(${script})({url:location.href,scan:{kind:"thinking",path:[]}},(${scanScript}))`);
   const detected = await detectThinking();
   const slider = detected.candidates.find(c => c.info.type === "slider");
+  assert.deepEqual(slider.info.levels, ["Instant","Medium","High"]);
   assert.deepEqual(slider.choices.map(c => c.name), ["Instant","Medium","High"]);
   assert.equal(slider.choices[1].steps.length,2);
   assert.notEqual(await page.title(),"unexpected model click");
   await page.setContent(modelList);
   assert.deepEqual(await run(slider.choices[1].steps), {ok:true});
   assert.equal(await page.isVisible("#shared"),false);
+  const closed = await detectThinking();
+  assert.equal(closed.candidates[0].info.opens, "reasoning effort");
   assert.notEqual(await page.title(),"unexpected model click");
   await page.setContent(modelList);
   await page.evaluate(() => document.querySelector("button").setAttribute("aria-controls","another"));
