@@ -62,3 +62,20 @@ body:has(#dock:not([hidden])) { padding-bottom: calc(4rem + env(safe-area-inset-
   #dock a::after { display: none; }
   .crumbs button { flex-shrink: 0; }
 }
+
+/* Leave the device workspace reachable above the dock on short screens. */
+@media (max-height: 36rem) {
+  body:has(#dock:not([hidden])) .masthead { min-height: 3rem; }
+  body:has(#dock:not([hidden])) #app-view { padding-block: .45rem; }
+  .devices-panel:has(#unlock[hidden]) .page-header { gap: .45rem; }
+  .devices-panel:has(#unlock[hidden]) #page-title { font-size: 1.65rem; }
+  .devices-panel .page-header:has(~ .page-content:not([hidden])) { margin-bottom: .65rem; }
+  #device-tools { gap: .35rem; }
+  #device-tools [data-registered-tools] { display: contents; }
+  #device-tools button { font-size: .79rem; padding: .35rem .5rem; gap: .25rem; min-height: 2.5rem; }
+  #device-detail { padding: .7rem; }
+  #device-detail .card-heading { gap: .4rem; }
+  #device-detail .device-summary { gap: .4rem; font-size: .86rem; }
+  #device-detail .device-summary time { font-size: .7rem; }
+  #device-detail .card-symbol { display: none; }
+}
