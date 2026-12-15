@@ -33,6 +33,11 @@ class DeviceRegistry:
                 device_id TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (device_id, url),
                 FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS managed_tabs (
+                device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                url TEXT NOT NULL, target TEXT NOT NULL,
+                PRIMARY KEY (device_id, url), UNIQUE(device_id, target))""")
+
             install_rules(db)
 
     def connect(self):
@@ -40,6 +45,17 @@ class DeviceRegistry:
         db.execute("PRAGMA foreign_keys = ON")
         db.row_factory = sqlite3.Row
         return db
+
+    def managed_tabs(self, device):
+        with closing(self.connect()) as db:
+            return dict(db.execute("SELECT url,target FROM managed_tabs WHERE device_id=?", (device,)))
+
+    def track_tab(self, device, target, url=None):
+        with closing(self.connect()) as db, db:
+            if url is None:
+                db.execute("DELETE FROM managed_tabs WHERE device_id=? AND target=?", (device, target))
+            else:
+                db.execute("INSERT OR REPLACE INTO managed_tabs VALUES (?,?,?)", (device, url, target))
 
     def add(self, name):
         name = name.strip() if isinstance(name, str) else ""

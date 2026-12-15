@@ -264,14 +264,15 @@
 #site-rules button { align-items: center; padding: .8rem 1rem; gap: .65rem; }
 #site-rules small { padding: .25rem .65rem; border-radius: 99px; background: var(--card); color: var(--muted); }
 #site-rules strong { overflow-wrap: anywhere; }
-#system-rules { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
-#system-rules button { grid-template-columns: 1fr; gap: .35rem; padding: .8rem; height: 100%; }
-#system-rules strong { font-size: .9rem; }
-#system-rules small { color: var(--muted); }
-#system-rules small::before { content: "Built-in · "; }
-@media (max-width: 40rem) {
-  #system-rules { grid-template-columns: 1fr; }
-  #system-rules button { grid-template-columns: 1fr auto; align-items: center; }
-  #system-rules small::before { content: none; }
-  #system-rules small { max-width: 9rem; }
+#site-rules li { display: flex; align-items: stretch; gap: .5rem; }
+#site-rules .card { min-width: 0; flex: 1; }
+#site-rules .grip {
+  display: grid; place-items: center; width: 2.75rem; padding: 0;
+  touch-action: none; user-select: none; cursor: grab; color: var(--muted);
+  font-size: 1.35rem; background: transparent; border-color: transparent;
 }
+#site-rules li:only-child .grip { display: none; }
+#site-rules .moving .card { opacity: .6; }
+#site-rules .moving .grip { cursor: grabbing; color: var(--accent); }
+#site-rules .before { box-shadow: 0 -2px var(--accent); }
+#site-rules .after { box-shadow: 0 2px var(--accent); }

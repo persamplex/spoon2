@@ -1,9 +1,11 @@
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 import { createCardList } from "../../shared/components/cards.js";
 
+import { enableOrdering } from "./rule-order.js";
+
+const key = item => (item.system ? "system:" : "css:") + item.code;
 const reactions = {
   report: "Report only",
-  off: "Off",
   sign_out: "Clear cookies & sign out",
   reload: "Reload page",
   clear_reload: "Clear site cache & reload",
@@ -42,31 +44,58 @@ export function mountRules(root, lifetime, request) {
   const tile = root.querySelector("[data-error-handler]");
   const add = root.querySelector("[data-rule-add]");
   let current, previous, editing, unassigned, linked, system;
-  const hasRule = code => current.rules.some(rule => rule.code === code);
+  const hasRule = code => current.rules.some(rule => !rule.system && rule.code === code);
 
   function cards(list, open) {
     return createCardList(list, {
-      key: item => item.code,
+      key,
       create: () => root.querySelector("#rule-template").content.firstElementChild.cloneNode(true),
       update(node, item) {
         node.querySelector("strong").textContent = item.label || item.code;
         node.querySelector("code").textContent = item.selector || "";
         node.querySelector("small").textContent = item.reaction ? reactions[item.reaction] :
           hasRule(item.code) ? "Linked" : "No rule";
-        node.querySelector("button").onclick = () => open(item);
+        node.querySelector(".card").onclick = () => { if (!current.busy) open(item); };
+        if (item.reaction) handle(node, item.label || item.code);
       },
     });
   }
   const renderErrors = cards(library.querySelector("ul"), openError);
-  const renderSystem = cards(root.querySelector("#system-rules"), openRule);
-  const renderRules = cards(root.querySelector("#site-rules"), openRule);
+  const list = root.querySelector("#site-rules");
+  const renderRules = cards(list, openRule);
+  const notify = createNotificationCenter();
+  const handle = enableOrdering(list, async (from, to) => {
+    const view = current;
+    if (!view || view.busy) return;
+    const next = [...view.rules];
+    next.splice(to, 0, ...next.splice(from, 1));
+    renderRules(next);
+    view.busy = add.disabled = tile.disabled = true;
+    try {
+      const result = await request("rule-order", view.url, {order:next.map(key)});
+      if (current === view) paint(result);
+    } catch {
+      if (current === view) {
+        renderRules(view.rules);
+        notify("Could not save priority. Reopen this site to refresh.", "error");
+      }
+    } finally {
+      view.busy = false;
+      if (current === view) {
+        tile.disabled = false;
+        add.disabled = !unassigned.length;
+      }
+    }
+  });
 
   function paint(config) {
-    current.rules = config.rules;
-    if (config.system) renderSystem(config.system);
-    unassigned = config.errors.filter(error => !hasRule(error.code));
+    if (config.system) current.catalog = config.system.map(item => ({...item, system:true}));
+    current.rules = config.rules.map(rule => rule.system
+      ? {...current.catalog.find(item => item.code === rule.code), ...rule} : rule);
+    const used = new Set(current.rules.map(key));
+    unassigned = [...config.errors, ...current.catalog].filter(item => !used.has(key(item)));
     renderErrors(config.errors);
-    renderRules(config.rules);
+    renderRules(current.rules);
     const count = config.errors.length;
     tile.querySelector("span").textContent = count + (count === 1 ? " error" : " errors");
     tile.disabled = false;
@@ -74,7 +103,6 @@ export function mountRules(root, lifetime, request) {
     library.querySelector("[data-errors-empty]").hidden = Boolean(count);
     const hint = root.querySelector("[data-rules-empty]");
     hint.hidden = Boolean(config.rules.length);
-    hint.textContent = count ? "Choose Add rule to assign a reaction to a saved error." : "Add an error in Error handler first.";
   }
 
   function showLibrary() {
@@ -111,21 +139,25 @@ export function mountRules(root, lifetime, request) {
 
   function openRule(item) {
     editing = Boolean(item);
-    system = Boolean(item?.allowed);
     const items = editing ? [item] : unassigned;
-    const hint = rules.form.querySelector("[data-system-hint]");
-    hint.hidden = !system;
-    hint.textContent = item?.description || "";
-    rules.form.querySelector("[data-custom-hint]").hidden = system;
-    rules.form.querySelector("[data-reaction-label]").textContent = system ? "When detected" : "When visible";
-    const allowed = system ? item.allowed : ["report", "reload", "clear_reload", "sign_out"];
-    reaction.replaceChildren(...allowed.map(key => new Option(reactions[key], key)));
     choice.replaceChildren(...items.map(error => new Option(error.label || error.code, error.code)));
     choice.disabled = editing;
-    reaction.value = item?.reaction || "report";
-    showWarning();
-    rules.title.textContent = system ? "Built-in rule" : editing ? "Edit rule" : "Add rule";
-    rules.remove.hidden = system || !editing;
+    choice.onchange = () => {
+      const selected = items[choice.selectedIndex];
+      system = Boolean(selected.system);
+      const hint = rules.form.querySelector("[data-system-hint]");
+      hint.hidden = !system;
+      hint.textContent = selected.description || "";
+      rules.form.querySelector("[data-custom-hint]").hidden = system;
+      rules.form.querySelector("[data-reaction-label]").textContent = system ? "When detected" : "When visible";
+      const allowed = selected.allowed || Object.keys(reactions);
+      reaction.replaceChildren(...allowed.map(key => new Option(reactions[key], key)));
+      reaction.value = selected.reaction || "report";
+      showWarning();
+    };
+    choice.onchange();
+    rules.title.textContent = editing ? "Edit rule" : "Add rule";
+    rules.remove.hidden = !editing;
     rules.remove.textContent = "Delete";
     rules.dialog.showModal();
   }
@@ -185,7 +217,7 @@ export function mountRules(root, lifetime, request) {
         warning.hidden = ui !== errors || !linked;
         warning.textContent = "Deleting this error also deletes its linked rule.";
       } else if (ui === errors) void submit(ui, "error-delete", {code:previous, cascade:linked});
-      else void submit(ui, "rule-delete", {code:choice.value});
+      else void submit(ui, "rule-delete", {code:choice.value, system});
     };
   }
 
@@ -194,7 +226,6 @@ export function mountRules(root, lifetime, request) {
     for (const ui of [errors, rules]) ui.dialog.close();
     const view = current = url ? {url} : null;
     renderRules([]);
-    renderSystem([]);
     renderErrors([]);
     if (!view) return;
     add.disabled = tile.disabled = true;

@@ -272,10 +272,10 @@ async function inspect(browser, width, reducedMotion) {
   const actions = new Map();
   const rules = new Map(), detectors = new Map();
   const system = [
-    {code:"no_reply",label:"No reply",allowed:["report","reload","off"]},
-    {code:"site_unavailable",label:"Site unavailable",allowed:["report","reload","off"]},
-    {code:"device_offline",label:"Device offline",allowed:["report","off"]},
-  ].map(item => ({...item, reaction:"report"}));
+    {code:"no_reply",label:"No reply",allowed:["report","reload"]},
+    {code:"site_unavailable",label:"Site unavailable",allowed:["report","reload"]},
+    {code:"device_offline",label:"Device offline",allowed:["report"]},
+  ];
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("rule-") || action.startsWith("error-")) {
@@ -286,7 +286,12 @@ async function inspect(browser, width, reducedMotion) {
       }
       if (action === "error-delete") detectors.delete(code);
       if (action === "rule-test") return ws.send(JSON.stringify({visible:true}));
-      if (action === "rule-system-save") system.find(item => item.code === code).reaction = reaction;
+      if (action === "rule-system-save") rules.set(code, {code, reaction, system:true});
+      if (action === "rule-order") {
+        const sorted = JSON.parse(raw).order.map(key => rules.get(key.split(":")[1]));
+        rules.clear();
+        sorted.forEach(rule => rules.set(rule.code, rule));
+      }
       if (action === "rule-save") rules.set(code, {code, reaction, selector});
       if (action === "rule-delete") rules.delete(code);
       return ws.send(JSON.stringify({system, rules:[...rules.values()], errors:[...detectors.values()]}));
@@ -438,22 +443,37 @@ async function inspect(browser, width, reducedMotion) {
     }
     await page.setViewportSize(original);
   }
-  const defaults = page.locator("#system-rules");
-  await defaults.getByText("Device offline").click();
-  await page.locator("#rule-editor").waitFor();
-  assert.deepEqual(await page.locator('#rule-editor select[name=reaction] option').evaluateAll(
-    options => options.map(option => option.value)), ["report", "off"]);
-  await page.locator("#rule-editor [data-close-editor]").click();
-  await defaults.getByText("No reply").click();
-  await page.locator("#rule-editor select[name=reaction]").selectOption("reload");
-  await page.getByRole("button", {name:"Save rule"}).click();
-  await defaults.getByText("Reload page").waitFor();
-  assert.equal(await defaults.locator("button").count(), 3);
-  await page.getByRole("button", {name:/Error handler/}).click();
-  const handler = page.locator("#error-editor");
+  const defaults = page.locator("#site-rules");
   const editor = page.locator("#rule-editor");
   const addRule = page.getByRole("button", {name:"Add site rule"});
-  assert.equal(await addRule.isDisabled(), true);
+  await addRule.click();
+  assert.equal(await defaults.locator("li").count(), 0);
+  await editor.getByLabel("Detected error").selectOption("device_offline");
+  assert.deepEqual(await editor.locator('select[name=reaction] option').evaluateAll(
+    options => options.map(option => option.value)), ["report"]);
+  await editor.getByRole("button", {name:"Save rule"}).click();
+  await defaults.getByText("Device offline").waitFor();
+  await addRule.click();
+  await editor.getByLabel("When detected").selectOption("reload");
+  await editor.getByRole("button", {name:"Save rule"}).click();
+  await defaults.getByText("Reload page").waitFor();
+  const grips = defaults.locator(".grip");
+  if (width > 800) {
+    await grips.last().dragTo(grips.first());
+  } else {
+    await grips.last().press("ArrowUp");
+  }
+  await defaults.locator("li").first().getByText("No reply").waitFor();
+  await page.waitForFunction(() => !document.querySelector("[data-rule-add]").disabled);
+  assert.equal([...rules.keys()][0], "no_reply");
+  for (const label of ["No reply", "Device offline"]) {
+    await defaults.getByText(label).click();
+    await editor.getByRole("button", {name:"Delete", exact:true}).click();
+    await editor.getByRole("button", {name:"Confirm delete"}).click();
+    await editor.waitFor({state:"hidden"});
+  }
+  await page.getByRole("button", {name:/Error handler/}).click();
+  const handler = page.locator("#error-editor");
   await handler.getByRole("button", {name:"Add error"}).click();
   await handler.getByLabel("Error name").fill("E_42");
   await handler.getByLabel("CSS selector").fill(".warning");
@@ -476,7 +496,7 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await editor.locator("form").evaluate(form => form.checkValidity()), true);
   await editor.getByLabel("When visible").selectOption("reload");
   await editor.getByRole("button", {name:"Save rule"}).click();
-  await page.locator("#site-rules button").click();
+  await page.locator("#site-rules .card").click();
   assert.equal(await editor.getByLabel("When visible").inputValue(), "reload");
   await editor.getByRole("button", {name:"Delete", exact:true}).click();
   await editor.getByRole("button", {name:"Confirm delete"}).click();

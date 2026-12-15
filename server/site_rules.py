@@ -33,21 +33,60 @@ def install_rules(db):
         db.execute("INSERT INTO site_errors SELECT device_id,url,code,selector FROM original_rules ORDER BY rowid")
         db.execute("INSERT INTO site_rules SELECT device_id,url,code,reaction FROM original_rules ORDER BY rowid")
         db.execute("DROP TABLE original_rules")
+    db.execute("DELETE FROM system_rules WHERE reaction='off'")
+    for table in ("site_rules", "system_rules"):
+        if not any(row["name"] == "position" for row in db.execute(f"PRAGMA table_info({table})")):
+            db.execute(f"ALTER TABLE {table} ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+            db.execute(f"UPDATE {table} SET position=rowid")
     db.execute("RELEASE split_errors")
 
 
 def read_rules(db, site):
     return [dict(row) for row in db.execute("""
         SELECT code, selector, reaction FROM site_rules r JOIN site_errors USING(device_id,url,code)
-        WHERE device_id=? AND url=? ORDER BY r.rowid""", site)]
+        WHERE device_id=? AND url=? ORDER BY r.position,r.rowid""", site)]
 
 
 def read_config(db, site):
     errors = [dict(row) for row in db.execute(
         "SELECT code,selector FROM site_errors WHERE device_id=? AND url=? ORDER BY rowid", site)]
-    rules = [dict(row) for row in db.execute(
-        "SELECT code,reaction FROM site_rules WHERE device_id=? AND url=? ORDER BY rowid", site)]
+    rows = db.execute("""
+        SELECT code,reaction,0 AS sys,position FROM site_rules WHERE device_id=? AND url=?
+        UNION ALL
+        SELECT code,reaction,1,position FROM system_rules WHERE device_id=? AND url=?
+        ORDER BY position,sys,code""", site * 2)
+    rules = [{"code": r["code"], "reaction": r["reaction"], **({"system": True} if r["sys"] else {})}
+             for r in rows]
     return {"errors": errors, "rules": rules}
+
+
+def reorder(db, site, order):
+    rules = read_config(db, site)["rules"]
+    keys = {("system:" if r.get("system") else "css:") + r["code"]: r for r in rules}
+    if not isinstance(order, list) or len(order) != len(keys) or not all(isinstance(k, str) for k in order) or set(order) != keys.keys():
+        raise ValueError("invalid_order")
+    for position, key in enumerate(order, 1):
+        rule = keys[key]
+        table = "system_rules" if rule.get("system") else "site_rules"
+        db.execute(f"UPDATE {table} SET position=? WHERE device_id=? AND url=? AND code=?",
+                   (position, *site, rule["code"]))
+
+
+def save_rule(db, site, code, reaction, edit, system):
+    table = "system_rules" if system else "site_rules"
+    if edit:
+        if not db.execute(f"UPDATE {table} SET reaction=? WHERE device_id=? AND url=? AND code=?",
+                          (reaction, *site, code)).rowcount:
+            raise ValueError("unknown_rule")
+        return
+    position = db.execute("""SELECT 1 + max(
+        coalesce((SELECT max(position) FROM site_rules WHERE device_id=? AND url=?),0),
+        coalesce((SELECT max(position) FROM system_rules WHERE device_id=? AND url=?),0))""", site * 2).fetchone()[0]
+    try:
+        db.execute(f"INSERT INTO {table} (device_id,url,code,reaction,position) VALUES (?,?,?,?,?)",
+                   (*site, code, reaction, position))
+    except sqlite3.IntegrityError:
+        raise ValueError("duplicate_rule") from None
 
 
 def error_name(value):
@@ -58,7 +97,8 @@ def error_name(value):
 
 def update_rules(db, site, data):
     action = data["action"]
-    if action == "rule-list":
+    if action == "rule-order":
+        reorder(db, site, data.get("order"))
         return read_config(db, site)
     code = error_name(data.get("code"))
     where = " WHERE device_id=? AND url=? AND code=?"
@@ -83,7 +123,8 @@ def update_rules(db, site, data):
             raise ValueError("linked_rule")
         db.execute("DELETE FROM site_errors" + where, (*site, code))
     elif action == "rule-delete":
-        db.execute("DELETE FROM site_rules" + where, (*site, code))
+        table = "system_rules" if data.get("system") is True else "site_rules"
+        db.execute(f"DELETE FROM {table}" + where, (*site, code))
     elif action == "rule-save":
         if not db.execute("SELECT 1 FROM site_errors" + where, (*site, code)).fetchone():
             raise ValueError("unknown_error")
@@ -92,33 +133,26 @@ def update_rules(db, site, data):
             raise ValueError("invalid_reaction")
         if reaction == "sign_out" and data.get("confirmSignOut") is not True:
             raise ValueError("confirmation_required")
-        if data.get("edit") is True:
-            if not db.execute("UPDATE site_rules SET reaction=?" + where, (reaction, *site, code)).rowcount:
-                raise ValueError("unknown_rule")
-        else:
-            try:
-                db.execute("INSERT INTO site_rules VALUES (?,?,?,?)", (*site, code, reaction))
-            except sqlite3.IntegrityError:
-                raise ValueError("duplicate_rule") from None
+        save_rule(db, site, code, reaction, data.get("edit") is True, system=False)
     else:
         raise ValueError("invalid_action")
     return read_config(db, site)
 
 
 # Only indexes cross the wire on a match. CSS is always passed as JSON data.
-DETECT = r"""(url, selectors) => {
+DETECT = r"""(url, selectors, offset = 0) => {
   if (location.origin !== new URL(url).origin) return {error:"wrong_tab"};
   try {
     const hit = selectors.findIndex(css => [...document.querySelectorAll(css)].some(el =>
       el.getClientRects().length && el.checkVisibility({checkOpacity:true, checkVisibilityCSS:true})));
-    return hit < 0 ? null : {hit};
+    return hit < 0 ? null : {hit:hit + offset};
   } catch { return {error:"invalid_selector"}; }
 }"""
 
 
-def detection(url, rules):
+def detection(url, rules, offset=0):
     selectors = [rule["selector"] for rule in rules]
-    return f"({DETECT})({json.dumps(url)}, {json.dumps(selectors)})"
+    return f"({DETECT})({json.dumps(url)}, {json.dumps(selectors)}, {offset})"
 
 
 async def test_selector(browser, url, selector):

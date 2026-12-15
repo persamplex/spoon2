@@ -94,10 +94,17 @@ AVAILABILITY = """url => {
 async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
     socket, session = tab
     expression = "(" + COMMAND + ")(" + json.dumps(fields) + ")"
-    if rules:
-        expression = detection(fields["url"], rules) + " || " + expression
-    if system:
-        expression = f"({AVAILABILITY})({json.dumps(fields['url'])}) || " + expression
+    checks = []
+    if system and "site_unavailable" in system:
+        split = system.get("css_before_load_error", 0)
+        if split:
+            checks.append(detection(fields["url"], rules[:split]))
+        checks.append(f"({AVAILABILITY})({json.dumps(fields['url'])})")
+        if rules[split:]:
+            checks.append(detection(fields["url"], rules[split:], split))
+    elif rules:
+        checks.append(detection(fields["url"], rules))
+    expression = " || ".join([*checks, expression])
     async with asyncio.timeout(3):
         reply = await command(socket, "Runtime.evaluate", {
             "expression": expression, "returnByValue": True, "timeout": 1000,
@@ -129,9 +136,11 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
 async def run_on_tab(browser, fields, rules=(), *, system=None, answer_selector=""):
     url, kind = fields["url"], fields["kind"]
     async with configured_tab(browser, url) as tab:
-        if fields["check"] or not system:
-            readonly = {"site_unavailable": "report"} if system and system["site_unavailable"] != "off" else None
+        if fields["check"]:
+            readonly = {"site_unavailable": "report"} if system and "site_unavailable" in system else None
             return await evaluate(tab, fields, browser=browser, rules=rules, system=readonly)
+        if not system or "no_reply" not in system:
+            return await evaluate(tab, fields, browser=browser, rules=rules, system=system)
         target = browser.action_tabs[url.split("#", 1)[0]]
         pending = browser.pending_replies
         baseline = ""

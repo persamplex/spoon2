@@ -50,10 +50,11 @@ diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 - Named errors store a name and a CSS selector. A separate site rule assigns a
   reaction. Deleting a rule keeps the detector. Renaming a detector keeps its
   link. Rules run during final tests and operator chat actions, not while idle.
+  All conditions are opt-in. Preserve the mixed priority order on edit.
   Test sign-out and cache clearing only on isolated fixtures.
 - Keep tab reuse bound to the target ID and origin. Idle cleanup considers
-  only tabs opened by Spoon2 in this connection after 15 minutes. A restart
-  clears tab ownership and admin sessions. Never expose Chrome port 9222.
+  only Spoon2-created tabs after 15 minutes. Restore registered device target
+  IDs from managed_tabs on reconnect. Restarts clear admin sessions. Never expose Chrome port 9222.
 - SQLite lives at `/data/devices.sqlite` in the Compose volume `device-data`.
   Preserve the volume and the existing device secret when deploying. Back up
   SQLite consistently before schema changes. Keep `.env` outside Git. Set

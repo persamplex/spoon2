@@ -91,11 +91,13 @@ heartbeat. The operator CDP endpoint still requires exactly one connected bridge
 
 Preview and Auto Detect reuse the remembered tab on the same origin or one
 exact URL match. Multiple exact matches require a choice in the browser.
-Only tabs opened by Spoon2 during this connection qualify for cleanup. A
+Only tabs opened by Spoon2 qualify for cleanup. A
 heartbeat checks one candidate at a time after 15 minutes without a command
 and 15 continuous minutes hidden. Visible tabs, other origins, drafts, dialogs,
 frames, active media, busy pages and the last tab are skipped. Missing visibility
-history prevents closure. Reconnecting drops ownership of existing tabs.
+history prevents closure. Registered devices retain the initial URL and target ID
+across reconnects. A reconnect starts a fresh grace period. Untracked old tabs
+and personal tabs are never adopted for cleanup.
 
 ### Run a site action through the operator API
 
@@ -161,11 +163,13 @@ cookies and local storage for the configured origin and session storage in the
 selected tab, then reloads. It may affect related tabs. It does not revoke
 server sessions or delete IndexedDB, Cache Storage or unrelated browser profiles.
 
-### Built-in site rules
+### Optional conditions
 
-Every saved site starts with three independent report-only conditions. Each can
-be turned off per site. Off preserves the underlying error. Built-ins do not
-consume slots in the CSS detector library.
+Choose **Add rule** to assign one of the conditions below or a saved CSS
+detector. Only explicitly saved rules appear. Drag the handle or use its
+arrow keys to change priority. The first matching rule wins at each check.
+Deleting a rule returns its condition to the menu. Previously saved reactions
+are retained unless disabled.
 
 - No reply checks for a new nonempty answer within 28 seconds of sending.
   A different answer that fails the number challenge remains a mismatch.

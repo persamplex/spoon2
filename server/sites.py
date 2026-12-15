@@ -93,7 +93,8 @@ async def manage_sites(registry, browsers, data):
         with closing(registry.connect()) as db, db:
             site = action_context(db, {**data, "kind": KINDS[0]})[:2]
             if action in ("rule-list", "rule-system-save"):
-                return {**read_config(db, site), "system": configure(db, site, data)}
+                catalog = configure(db, site, data)
+                return {**read_config(db, site), "system": catalog}
             if action != "rule-test":
                 return update_rules(db, site, data)
         return await test_selector(connected_browser(browsers, identifier), site[1],

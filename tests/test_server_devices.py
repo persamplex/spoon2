@@ -427,15 +427,25 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         await self.manage("site-save", **fields)
         state = await self.manage("rule-list", **fields)
         self.assertEqual([x["code"] for x in state["system"]], ["no_reply","site_unavailable","device_offline"])
-        self.assertTrue(all(x["reaction"] == "report" for x in state["system"]))
+        self.assertFalse(state["rules"])
         self.assertFalse(state["errors"])
         self.assertEqual(await self.manage("rule-system-save", **fields, code="device_offline", reaction="reload"),
                          {"error":"invalid_reaction"})
         await self.manage("rule-system-save", **fields, code="no_reply", reaction="reload")
-        self.assertEqual((await self.manage("rule-list", **fields))["system"][0]["reaction"], "reload")
+        self.assertEqual((await self.manage("rule-list", **fields))["rules"][0]["reaction"], "reload")
+        await self.manage("rule-system-save", **fields, code="device_offline", reaction="report")
+        await self.manage("error-save", **fields, code="no_reply", selector=".alert")
+        await self.manage("rule-save", **fields, code="no_reply", reaction="report")
+        order = ["css:no_reply", "system:device_offline", "system:no_reply"]
+        for invalid in [order[:-1], order[:2] + [order[0]], ["bad", *order[1:]]]:
+            self.assertEqual(await self.manage("rule-order", **fields, order=invalid), {"error":"invalid_order"})
+        await self.manage("rule-order", **fields, order=order)
+        state = await self.manage("rule-list", **fields)
+        self.assertEqual([r["code"] for r in state["rules"]], ["no_reply","device_offline","no_reply"])
+        self.assertFalse(state["rules"][0].get("system"))
         result = await self.manage("site-action-check", **fields, kind="input-box", selector="#chat")
         self.assertEqual(result["rule"], {"code":"device_offline","outcome":"reported"})
-        await self.manage("rule-system-save", **fields, code="device_offline", reaction="off")
+        await self.manage("rule-delete", **fields, code="device_offline", system=True)
         self.assertEqual(await self.manage("site-action-check", **fields, kind="input-box", selector="#chat"),
                          {"error":"offline"})
 

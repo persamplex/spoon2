@@ -41,7 +41,7 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if len(raw) > 2304 and action not in ("error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
+        if len(raw) > 2304 and action not in ("rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
             raise ValueError("invalid_request")
         if action == "site-action-check":
             event = action
@@ -65,7 +65,7 @@ async def manage_device(socket, registry, delete_device, browsers=()):
             await socket.send(json.dumps(await site_flow(registry, browsers, data)))
             outcome = "ok"
             return
-        if action in ("rule-system-save", "error-save", "error-delete", "rule-list", "rule-save", "rule-delete", "rule-test", "site-list", "site-test", "site-save", "site-action-get", "site-action-save"):
+        if action in ("rule-order", "rule-system-save", "error-save", "error-delete", "rule-list", "rule-save", "rule-delete", "rule-test", "site-list", "site-test", "site-save", "site-action-get", "site-action-save"):
             event = action
             response = await manage_sites(registry, browsers, data)
             await socket.send(json.dumps(response))

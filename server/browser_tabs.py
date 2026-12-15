@@ -40,7 +40,15 @@ async def pages(browser):
     return {t["targetId"]: t for t in result["targetInfos"] if t["type"] == "page"}
 
 
+def restore_tabs(browser, registry):
+    browser.registry = registry
+    browser.action_tabs = registry.managed_tabs(browser.device.id)
+    browser.owned_tabs = dict.fromkeys(browser.action_tabs.values(), monotonic() + IDLE_SECONDS)
+
+
 def forget(browser, target):
+    if target in browser.owned_tabs and browser.registry:
+        browser.registry.track_tab(browser.device.id, target)
     browser.owned_tabs.pop(target, None)
     browser.recovery_until.pop(target, None)
     browser.pending_replies.pop(target, None)
@@ -67,6 +75,8 @@ async def find_target(browser, url, open_missing):
         raise ValueError("tab_missing")
     target = (await command(browser.socket, "Target.createTarget", {"url": url}))["targetId"]
     browser.owned_tabs[target] = monotonic() + IDLE_SECONDS
+    if browser.registry:
+        browser.registry.track_tab(browser.device.id, target, url)
     return target
 
 

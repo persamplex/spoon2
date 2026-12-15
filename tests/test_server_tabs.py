@@ -1,5 +1,6 @@
 """Check tab reuse and ownership without contacting a user browser."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,6 +8,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 from browser_tabs import retire_idle_tab, selected_target
 from connections import NativeBrowser
+from device_registry import DeviceRegistry
+from browser_tabs import restore_tabs
 
 URL = "https://example.test/"
 PERSONAL = {"type": "page", "url": URL, "targetId": "personal"}
@@ -40,6 +43,26 @@ class BrowserTabsTest(unittest.IsolatedAsyncioTestCase):
     async def open(self):
         async with selected_target(self.browser, URL, True) as target:
             return target
+
+    async def test_reconnect_reuses_only_created_tabs_and_retires_them(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        registry = DeviceRegistry(str(Path(folder) / "devices.db"), "test")
+        device = registry.add("test")
+        self.browser.device.id = device
+        restore_tabs(self.browser, registry)
+        await self.open()
+        self.tabs[0]["url"] += "chat/42"
+        self.tabs.append(PERSONAL)
+        self.browser = NativeBrowser(None)
+        self.browser.device.id = device
+        restore_tabs(self.browser, registry)
+        self.assertEqual(await self.open(), "owned")
+        self.assertEqual(len(self.tabs), 2)
+        self.browser.owned_tabs["owned"] = 0
+        self.idle = True
+        await retire_idle_tab(self.browser)
+        self.assertEqual(self.closed, ["owned"])
+        self.assertFalse(registry.managed_tabs(device))
 
     async def test_personal_tab_reused_but_never_owned(self):
         self.tabs.append(PERSONAL)

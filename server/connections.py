@@ -8,7 +8,8 @@ import re
 import secrets
 from uuid import UUID
 
-from browser_tabs import retire_idle_tab
+from browser_tabs import retire_idle_tab, restore_tabs
+from device_registry import DeviceRegistry
 from sites import site_browser_action
 from site_rules import RuleHit
 
@@ -54,6 +55,7 @@ class NativeBrowser:
     pending_replies: dict[str, tuple] = field(default_factory=dict)
     recovery_until: dict[str, float] = field(default_factory=dict)
     owned_tabs: dict[str, float] = field(default_factory=dict)
+    registry: DeviceRegistry | None = None
 
 
 @dataclass(eq=False)
@@ -158,6 +160,7 @@ class Connections:
                 await socket.close(1008, "Device already connected")
                 return
             browser.device.id = identifier
+            restore_tabs(browser, self.registry)
             self.registry.seen(identifier, browser.device.last_seen)
         self.native_browsers.add(browser)
         record_presence(browser.device, "device.connected")
