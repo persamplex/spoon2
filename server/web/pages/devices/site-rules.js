@@ -118,9 +118,8 @@ export function mountRules(root, lifetime, request) {
     hint.textContent = item?.description || "";
     rules.form.querySelector("[data-custom-hint]").hidden = system;
     rules.form.querySelector("[data-reaction-label]").textContent = system ? "When detected" : "When visible";
-    for (const option of reaction.options) {
-      option.hidden = option.disabled = system ? !item.allowed.includes(option.value) : option.value === "off";
-    }
+    const allowed = system ? item.allowed : ["report", "reload", "clear_reload", "sign_out"];
+    reaction.replaceChildren(...allowed.map(key => new Option(reactions[key], key)));
     choice.replaceChildren(...items.map(error => new Option(error.label || error.code, error.code)));
     choice.disabled = editing;
     reaction.value = item?.reaction || "report";

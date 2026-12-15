@@ -150,13 +150,7 @@
   <form>
     <label>Detected error<select name="code" required></select></label>
     <small data-system-hint hidden></small>
-    <label><span data-reaction-label>When visible</span><select name="reaction">
-      <option value="off" hidden disabled>Off</option>
-      <option value="report">Report only</option>
-      <option value="reload">Reload page</option>
-      <option value="clear_reload">Clear site cache &amp; reload</option>
-      <option value="sign_out">Clear cookies &amp; sign out</option>
-    </select></label>
+    <label><span data-reaction-label>When visible</span><select name="reaction" required></select></label>
     <label class="rule-warning" hidden><input type="checkbox" name="confirmSignOut">
       I understand this clears cookies, local storage and this tab’s session storage, then reloads. Other tabs on this site may sign out and lose saved preferences.
     </label>

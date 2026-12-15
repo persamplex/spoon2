@@ -440,7 +440,9 @@ async function inspect(browser, width, reducedMotion) {
   }
   const defaults = page.locator("#system-rules");
   await defaults.getByText("Device offline").click();
-  assert.equal(await page.locator('#rule-editor [value="reload"]').isDisabled(), true);
+  await page.locator("#rule-editor").waitFor();
+  assert.deepEqual(await page.locator('#rule-editor select[name=reaction] option').evaluateAll(
+    options => options.map(option => option.value)), ["report", "off"]);
   await page.locator("#rule-editor [data-close-editor]").click();
   await defaults.getByText("No reply").click();
   await page.locator("#rule-editor select[name=reaction]").selectOption("reload");
