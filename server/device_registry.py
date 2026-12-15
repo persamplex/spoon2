@@ -38,6 +38,11 @@ class DeviceRegistry:
                 url TEXT NOT NULL, target TEXT NOT NULL,
                 PRIMARY KEY (device_id, url), UNIQUE(device_id, target))""")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS site_choices (
+                device_id TEXT NOT NULL, url TEXT NOT NULL, kind TEXT NOT NULL,
+                name TEXT NOT NULL COLLATE NOCASE, steps TEXT NOT NULL,
+                PRIMARY KEY (device_id, url, kind, name),
+                FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
             install_rules(db)
 
     def connect(self):

@@ -182,3 +182,23 @@ are retained unless disabled.
   A disconnected device cannot run recovery commands.
 
 Reload options share the existing cooldown. No retries resend a message.
+
+### Models and Thinking
+
+Both tiles share the same menu recorder. Default always leaves the current
+website selection alone. Open Record menu and choose an option on the
+connected device within 45 seconds. Review the proposed names before saving.
+The recorder follows up to eight controls in one document and suggests enabled
+siblings from semantic menus. Cross-origin frames, shadow roots and menus
+that require hover or trusted pointer events may need site-specific support.
+
+Add or edit a path with one helper call per line. Use JSON double quotes.
+
+```js
+click("#models");
+click("[role=option]", "Fast");
+```
+
+Test performs real clicks on the saved origin. Success confirms dispatch,
+not the site's final selection. The server stores structured steps and never
+evaluates editor text. Saved options are independent per site, device and tile.

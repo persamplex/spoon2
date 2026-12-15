@@ -226,3 +226,29 @@ input:focus { background: #081b25; border-color: var(--accent); }
   .panel-dialog[open], .crumbs span { animation: appear .22s ease-out; }
   @keyframes appear { from { opacity: 0; transform: translateY(7px) scale(.99); } }
 }
+
+select {
+  color-scheme: dark; font: inherit; color: var(--ink); width: 100%; min-width: 0;
+  border: 1px solid var(--rim); border-radius: 12px; cursor: pointer;
+  background: linear-gradient(115deg,#203e49,#102732); padding: .8rem 1rem;
+}
+select:hover, select:focus-visible { border-color: var(--accent); }
+option { color: var(--ink); background: var(--surface); }
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select::picker-icon { color: var(--accent); transition: rotate .18s ease; }
+  select:open::picker-icon { rotate: 180deg; }
+  select::picker(select) {
+    background: linear-gradient(135deg,#15343f,#0b1c28); color: var(--ink);
+    box-sizing: border-box; margin-block: .4rem; border: 1px solid #73cabe55;
+    padding: .35rem; border-radius: 16px; box-shadow: 0 16px 38px #0007;
+    max-height: min(18rem,45dvh); scrollbar-width: none; overflow-y: auto;
+  }
+  option {
+    padding: .72rem .85rem; border-radius: 10px; cursor: pointer; gap: .75rem;
+    background: transparent; overflow-wrap: anywhere; transition: background .14s;
+  }
+  option:checked { color: var(--accent); background: #64e7cd19; }
+  option::checkmark { order: 1; margin-left: auto; color: var(--accent); }
+  option:is(:hover,:focus-visible) { background: #93ebec25; outline: none; }
+}

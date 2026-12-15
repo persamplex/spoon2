@@ -1,3 +1,4 @@
+import { mountChoices } from "./site-choices.js";
 import { mountRules } from "./site-rules.js";
 import { mountSiteActions } from "./site-actions.js";
 import { manageDevice } from "./device-api.js";
@@ -68,6 +69,7 @@ export function mountSites(root, lifetime, navigate) {
   });
   let device, controller, tested;
 
+  const showChoices = mountChoices(root, request);
   const showRules = mountRules(root, lifetime, request);
   const actions = mountSiteActions(root, lifetime, request);
 
@@ -169,6 +171,7 @@ export function mountSites(root, lifetime, navigate) {
     settings.hidden = settingsTools.hidden = !configuring;
     address.textContent = view || "";
     actions.show(view || "");
+    showChoices(view || "");
     void showRules(view || "");
   }
 

@@ -420,6 +420,27 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             await reply("Target.getTargets", {"targetInfos": [original, moved]})
             self.assertEqual(await task, {"error": "wrong_tab"})
 
+    async def test_menu_choices(self):
+        await self.login()
+        device = await self.manage("add", name="Menus")
+        site = {"id":device["id"], "url":"https://example.test/"}
+        await self.manage("site-save", **site)
+        model = dict(site, kind="models")
+        item = {"name":"Mini", "steps":[["#open"], ["[role=option]", "Mini"]]}
+        self.assertEqual(await self.manage("choice-save", **model, items=[item]), {"items":[item]})
+        self.assertEqual(await self.manage("choice-list", **site, kind="thinking"), {"items":[]})
+        for name, error in [("Default","reserved_name"), ("mini","duplicate_choice")]:
+            result = await self.manage("choice-save", **model, items=[dict(item, name=name)])
+            self.assertEqual(result["error"], error)
+        invalid = dict(item, steps="alert(1)")
+        self.assertEqual(await self.manage("choice-save", **model, items=[invalid], previous="Mini"),
+                         {"error":"invalid_steps"})
+        self.assertEqual(await self.manage("choice-list", **model), {"items":[item]})
+        renamed = dict(item, name="Lite")
+        self.assertEqual(await self.manage("choice-save", **model, items=[renamed], previous="Mini"),
+                         {"items":[renamed]})
+        self.assertEqual(await self.manage("choice-delete", **model, name="Lite"), {"items":[]})
+
     async def test_system_rules_and_offline(self):
         await self.login()
         device = await self.manage("add", name="Built-ins")

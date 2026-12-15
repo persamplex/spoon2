@@ -38,6 +38,30 @@ const server = http.createServer((req,res)=>{
   const content = fs.readFileSync(asset);
   res.end(relative === "index.html" ? content.toString().replaceAll("__PANEL_ASSETS__", release) : content);
 });
+async function inspectMenus(browser) {
+  const page = await browser.newPage();
+  const url = "https://example.test/menus";
+  const script = fs.readFileSync(path.resolve(__dirname, "../server/menu.js"), "utf8");
+  await page.route(url, route => route.fulfill({contentType:"text/html", body:`
+    <button id="open" aria-haspopup="menu" onclick="document.querySelector('#nested').hidden=false">Settings</button>
+    <button id="nested" aria-haspopup="menu" hidden onclick="document.querySelector('section').hidden=false">Models</button>
+    <section hidden role="menu" onclick="document.title=event.target.innerText;this.hidden=true">
+      <button role="menuitem">Fast</button><button role="menuitem">Pro</button>
+      <button role="menuitem" disabled>Paid</button><button role="menuitem" aria-disabled="true">Locked</button>
+      <button role="menuitem" hidden>Hidden</button>
+    </section>`}));
+  await page.goto(url);
+  await page.evaluate(`window.recording = (${script})({url:location.href,key:"stop"});true`);
+  for (const selector of ["#open","#nested","text=Fast"]) await page.click(selector);
+  const {choices} = await page.evaluate(() => window.recording);
+  assert.deepEqual(choices.map(i => i.name), ["Fast","Pro"]);
+  assert.equal(choices[1].steps.length, 3);
+  const run = steps => page.evaluate(`(${script})(${JSON.stringify({url,steps})})`);
+  assert.deepEqual(await run(choices[1].steps), {ok:true});
+  assert.equal(await page.title(), "Pro");
+  await page.close();
+}
+
 async function inspectRules(browser) {
   const [detect, recover] = JSON.parse(execFileSync("python", ["-c",
     "from site_rules import DETECT, RECOVER; import json; print(json.dumps([DETECT, RECOVER]))"],
@@ -270,6 +294,7 @@ async function inspect(browser, width, reducedMotion) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 480 : 820},reducedMotion});
   const sites = ["https://example.net/"];
   const actions = new Map();
+  const menus = {models:[], thinking:[]};
   const rules = new Map(), detectors = new Map();
   const system = [
     {code:"no_reply",label:"No reply",allowed:["report","reload"]},
@@ -278,6 +303,13 @@ async function inspect(browser, width, reducedMotion) {
   ];
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
+    if (action.startsWith("choice-")) {
+      const data = JSON.parse(raw);
+      if (action === "choice-save") menus[kind].push(...data.items);
+      if (action === "choice-delete") menus[kind] = menus[kind].filter(item => item.name !== data.name);
+      if (action === "choice-record") return ws.send(JSON.stringify({items:[{name:"Fast",steps:[["#fast"]]}]}));
+      return ws.send(JSON.stringify({items:menus[kind]}));
+    }
     if (action.startsWith("rule-") || action.startsWith("error-")) {
       const {code, reaction, previous} = JSON.parse(raw);
       if (action === "error-save") {
@@ -418,7 +450,7 @@ async function inspect(browser, width, reducedMotion) {
   await site.click({ position: {x: 10, y: 10} });
   await page.getByRole("region", {name:"Site settings"}).waitFor();
   assert.equal(await page.locator("[data-settings-url]").textContent(), "https://example.org/");
-  assert.equal(await page.locator(".site-action-slots .card").count(), 2);
+  assert.equal(await page.locator(".site-action-slots .card").count(), 4);
   assert.equal(await page.locator("#site-settings [data-action-autostart]").count(), 0);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const measure = () => page.locator(".site-action-slots").evaluate(grid => {
@@ -513,8 +545,27 @@ async function inspect(browser, width, reducedMotion) {
   assert.deepEqual(await editor.locator("[name=code] option").evaluateAll(
     options => options.map(option => option.value)), ["no_reply", "site_unavailable", "device_offline"]);
   await editor.locator("[data-close-editor]").click();
-  assert.ok(await page.locator(".site-action-slots").evaluate(grid =>
-    [...grid.children].every(card => card.offsetTop === grid.firstElementChild.offsetTop)));
+  const choices = page.locator("#choice-editor");
+  for (const kind of ["models","thinking"]) {
+    await page.locator(`[data-choices=${kind}]`).click();
+    await choices.getByText("Default",{exact:true}).waitFor();
+    assert.equal(await choices.locator("li").count(), 0);
+    if (kind === "models") {
+      await choices.locator("[data-add]").click();
+      await choices.getByLabel("Name",{exact:true}).fill("Pro");
+      await choices.locator("textarea").fill('click("#pro");');
+      await choices.getByRole("button",{name:"Save",exact:true}).click();
+      await choices.getByText("Pro",{exact:true}).waitFor();
+    } else {
+      await choices.locator("[data-record]").click();
+      await choices.locator("[data-import]").click();
+      await choices.getByText("Fast",{exact:true}).first().click();
+      await choices.locator("[data-delete]").click();
+      await choices.locator("[data-delete]").click();
+      await choices.locator("[data-library]").waitFor();
+    }
+    await choices.locator("[data-exit]").click();
+  }
   await page.waitForFunction(() => document.getAnimations().length === 0);
   const dialog = page.locator("#site-action-editor");
   const tile = page.getByRole("button", {name:/Chat action/});
@@ -639,6 +690,7 @@ async function inspectPanelTransition(browser, width) {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
+    await inspectMenus(browser);
     await inspectRules(browser);
     await inspectIdleGuard(browser);
     await inspectBrowserActions(browser);

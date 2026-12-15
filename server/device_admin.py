@@ -6,6 +6,7 @@ import json
 from websockets.exceptions import ConnectionClosed
 
 from site_rules import RuleHit
+from site_choices import manage_choices, CHOICE_ACTIONS
 from sites import learn_site_flow, manage_sites, site_browser_action, site_flow
 from trace_log import trace, trace_id
 
@@ -41,8 +42,17 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if len(raw) > 2304 and action not in ("rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
+        if len(raw) > 2304 and action not in CHOICE_ACTIONS and action not in ("rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
             raise ValueError("invalid_request")
+        if action in CHOICE_ACTIONS:
+            event = action
+
+            async def menu_ready():
+                await socket.send(json.dumps({"progress": "menu_ready"}))
+
+            result = await learn_until_closed(socket, manage_choices(registry, browsers, data, menu_ready))
+            outcome = "ok" if result else "cancelled"
+            return
         if action == "site-action-check":
             event = action
             await socket.send(json.dumps(await site_browser_action(registry, browsers, data, check=True)))

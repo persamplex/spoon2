@@ -104,6 +104,12 @@
       <button type="button" class="card" data-error-handler data-icon="alert" disabled>
         <strong>Error handler</strong> <span>Loading…</span>
       </button>
+      <button type="button" class="card" data-choices="models" data-icon="models">
+        <strong>Models</strong><span>Default</span>
+      </button>
+      <button type="button" class="card" data-choices="thinking" data-icon="thinking">
+        <strong>Thinking</strong><span>Default</span>
+      </button>
     </div>
   </section>
   <section class="site-settings-section" aria-labelledby="site-rules-title">
@@ -118,6 +124,37 @@
     </template>
   </section>
 </section>
+<dialog id="choice-editor" class="panel-dialog rule-dialog" aria-labelledby="choice-title">
+  <header class="card-heading"><h2 id="choice-title"></h2>
+    <button type="button" data-exit>Close</button>
+  </header>
+  <section data-library>
+    <div class="button-group">
+      <button type="button" data-record data-icon="scan">Record menu</button>
+      <button type="button" data-add data-icon="add" class="button-primary">Add</button>
+    </div>
+    <div class="choice-default"><strong>Default</strong><small>Use the site’s current setting</small></div>
+    <ul class="rule-list"></ul>
+  </section>
+  <section data-review hidden>
+    <p>Select the options to save. You can rename them later.</p>
+    <div data-options></div>
+    <button type="button" class="button-primary" data-import>Save selected</button>
+  </section>
+  <form hidden>
+    <label>Name<input name="title" maxlength="64" required autocomplete="off"></label>
+    <label>Menu steps · JavaScript helpers
+      <textarea name="source" required rows="6" spellcheck="false" dir="ltr" placeholder='click("#picker");&#10;click("[role=option]", "Fast");'></textarea>
+    </label>
+    <small>One click per line. Use a CSS selector and optional exact label. Test runs these clicks on the device.</small>
+    <div class="button-group">
+      <button type="button" data-test>Test</button>
+      <button type="submit" class="button-primary">Save</button>
+      <button type="button" class="button-danger" data-delete>Delete</button>
+    </div>
+  </form>
+  <p data-progress role="status" hidden></p>
+</dialog>
 <dialog id="error-editor" class="panel-dialog rule-dialog" aria-labelledby="error-title">
   <header class="card-heading"><h2 id="error-title">Error handler</h2>
     <button type="button" data-close-editor>Close</button>
