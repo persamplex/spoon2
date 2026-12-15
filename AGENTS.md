@@ -22,7 +22,7 @@
 ## Maintainer handover
 
 Spoon2 pairs a Windows Chrome bridge with a single-admin web panel.
-The main path is Devices → device → saved website → Actions and Site rules.
+The main path is Home → Devices → device → saved website → Actions and Site rules.
 The active client is in `bridge/windows/`. The extension is a separate legacy
 diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 `PROTOCOL.md` for their respective setup and contracts.
@@ -37,6 +37,7 @@ diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 | Models and Thinking | `server/site_choices.py`, `server/menu.js` and `server/web/pages/devices/site-choices.js` |
 | Site activity | `server/site_logs.py` and `server/web/pages/devices/site-logs.js` |
 | Named errors and reactions | `server/site_rules.py` and `server/web/pages/devices/site-rules.js` |
+| Home, dock and request preview | `server/web/pages/home/` and `server/web/pages/devices/devices.js` |
 | Panel shell, icons, transitions, notifications | `server/web/shared/` |
 | Device and site views | `server/web/pages/devices/` including `view.html`, `devices.css`, `sites.js` and `site-actions.js` |
 | Web asset revision and response headers | `server/panel.py` |

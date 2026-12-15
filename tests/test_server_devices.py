@@ -609,5 +609,5 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
             asset = re.search(r'src="(v-[a-f0-9]{16}/shared/app/app.js)"', html)
             self.assertIsNotNone(asset)
             with urlopen(base + asset[1], timeout=2) as response:
-                self.assertIn(b"devicesPage", response.read())
+                self.assertIn(b"panelPage", response.read())
         await asyncio.to_thread(read)

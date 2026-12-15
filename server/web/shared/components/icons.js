@@ -1,4 +1,8 @@
 const paths = {
+  home: "M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10",
+  devices: "M3 4h18v13H3zM12 17v4m-5 0h10",
+  playground: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM10 8l5 3-5 3z",
+  api: "M7 6l-5 6 5 6m10-12 5 6-5 6M14 3l-4 18",
   add: "M12 5v14M5 12h14",
   download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",

@@ -383,7 +383,20 @@ async function inspect(browser, width, reducedMotion) {
     };
   });
   await page.goto("http://127.0.0.1:"+server.address().port+"/spoon2/panel/");
+  await page.getByRole("heading",{name:"Home",exact:true}).waitFor();
+  const dock = page.getByRole("navigation", {name:"Main navigation"});
+  assert.equal(await page.locator("#home a").count(), 3);
+  assert.equal(await dock.locator("[aria-current]").getAttribute("href"), "#home");
+  await page.locator("#home a[href='#playground']").click();
+  await page.locator("#playground input").fill("Preview");
+  await page.waitForFunction(() => document.querySelector("#playground pre").textContent.includes("Preview"));
+  await dock.getByRole("link",{name:"API"}).click();
+  await page.locator("#api-endpoint").waitFor();
+  await page.goBack();
+  await page.locator("#playground").waitFor();
+  await dock.getByRole("link",{name:"Devices"}).click();
   await page.getByRole("heading",{name:"Devices",exact:true}).waitFor();
+  await page.waitForFunction(() => document.getAnimations().length === 0);
   const first = page.getByRole("button",{name:/laptop/});
   await first.waitFor();
   if (width >= 1000) {
@@ -702,11 +715,15 @@ async function inspectPanelTransition(browser, width) {
   const panelWidth = () => page.locator(".page-panel").evaluate(el => el.getBoundingClientRect().width);
   await page.goto("http://127.0.0.1:" + server.address().port + "/spoon2/panel/");
   await page.getByLabel("Panel password").fill("fixture-password");
+  assert.equal(await page.locator("#dock").isVisible(),false);
   const loginWidth = await panelWidth();
   await page.getByRole("button", { name: "Unlock" }).click();
   await page.getByRole("button", { name: "Lock panel" }).waitFor();
   await settled();
   assert.equal(await panelWidth(), loginWidth);
+  await page.locator("#home a[href='#devices']").click();
+  await page.locator("#devices").waitFor();
+  await settled();
   await page.getByRole("button", { name: /laptop/ }).click();
   await page.getByRole("heading", { name: "laptop", exact: true }).waitFor();
   await settled();

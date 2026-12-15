@@ -1,9 +1,7 @@
-import { breadcrumbs } from "../../shared/components/breadcrumbs.js";
 import { mountSites } from "./sites.js";
 import { createDeviceList, deviceKind, deviceName, updatePresence } from "./device-list.js";
 
-export function mountDeviceDetails(root, lifetime, motion, setListActions) {
-  const trail = breadcrumbs(document.querySelector(".crumbs"));
+export function mountDeviceDetails(root, lifetime, motion, trail, setListActions) {
   const list = root.querySelector("#devices");
   const detail = root.querySelector("#device-detail");
   const tools = root.querySelector("#device-tools");
@@ -53,13 +51,13 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
     if (!device) siteView = null;
     void sites.select(device?.registered ? device.id : undefined);
     sites.show(siteView);
-    list.hidden = Boolean(device);
+    list.hidden = !enabled || Boolean(device);
     detail.hidden = tools.hidden = !device || siteView !== null;
     status.hidden = Boolean(device);
     setListActions(enabled && !device);
     const title = siteView === "" ? "Add site" : siteView ? new URL(siteView).host :
       device ? deviceName(device) : "Devices";
-    const path = [["Devices", () => navigate()]];
+    const path = [["Home", () => location.hash = "home"], ["Devices", () => navigate()]];
     if (device) path.push([deviceName(device), () => openSiteView(null)]);
     if (siteView !== null) path.push([title]);
     trail(enabled ? path : []);
@@ -115,6 +113,7 @@ export function mountDeviceDetails(root, lifetime, motion, setListActions) {
   back.addEventListener("click", () => void navigate(), listeners);
 
   return {
+    surface: () => selected ? surface() : list,
     render(items) {
       devices = items;
       if (selected && !lookup(selected) && !navigation) void navigate();

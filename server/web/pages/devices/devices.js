@@ -1,3 +1,5 @@
+import { mountHome } from "../home/home.js";
+import { breadcrumbs } from "../../shared/components/breadcrumbs.js";
 import { fetchDevices, updateSession } from "./device-api.js";
 import { mountEnrollment } from "./device-enrollment.js";
 import { mountDeviceDetails } from "./device-details.js";
@@ -21,14 +23,37 @@ function mountDevices(root, lifetime) {
   const status = root.querySelector("#status");
   let session;
   let timer;
-  let pending, snapshot;
+  let pending, snapshot, section;
+  let devices = [];
+  const trail = breadcrumbs(document.querySelector(".crumbs"));
+  const home = mountHome(root, lifetime, trail, navigate);
   const setDownloads = mountDownloads(root, lifetime);
   const enrollment = mountEnrollment(root, lifetime, () => session, refresh);
-  const details = mountDeviceDetails(root, lifetime, motion, visible => {
+  const details = mountDeviceDetails(root, lifetime, motion, trail, visible => {
     enrollment.setAllowed(visible);
     setDownloads(visible);
     lock.hidden = !visible;
   });
+
+  function surface() {
+    return section === "devices" ? details.surface() : root.querySelector("#" + section);
+  }
+
+  function display(next) {
+    details.reset();
+    section = next;
+    form.hidden = true;
+    home.show(section, devices);
+    status.hidden = section !== "devices";
+    if (section === "devices") details.render(devices);
+    else lock.hidden = false;
+    heading.focus({preventScroll:true});
+  }
+
+  function navigate(next) {
+    if (!session || lock.disabled || (next === section && surface() === root.querySelector("#" + next))) return;
+    void transition(surface(), surface, () => display(next));
+  }
 
   function showStatus(message, trace) {
     status.textContent = trace ? message + " Trace " + trace : message;
@@ -43,9 +68,14 @@ function mountDevices(root, lifetime) {
   function showLocked() {
     stopRefresh();
     session?.controller.abort();
-    session = snapshot = undefined;
+    session = snapshot = section = undefined;
+    devices = [];
+    home.show(null);
+    status.hidden = false;
     enrollment.close();
     details.reset();
+    heading.textContent = "Spoon2";
+    document.title = "Unlock · Spoon2";
     form.hidden = false;
   }
 
@@ -72,21 +102,21 @@ function mountDevices(root, lifetime) {
         showStatus(result.error, result.trace);
         return;
       }
-      const showDevices = () => {
-        session ??= { controller: new AbortController() };
-        form.hidden = true;
-        const next = JSON.stringify(result.devices);
-        if (snapshot !== next) details.render(result.devices);
-        snapshot = next;
-        const count = result.devices.filter(device => device.online).length;
-        showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
-        if (animateEntry) heading.focus({ preventScroll: true });
-      };
-      if (animateEntry && !form.hidden) {
-        await transition(form, () => list.children.length ? list : status, showDevices);
-      } else {
-        showDevices();
+      devices = result.devices;
+      const next = JSON.stringify(devices);
+      const count = devices.filter(device => device.online).length;
+      showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
+      if (!session) {
+        const enter = () => {
+          session = {controller:new AbortController()};
+          display(home.route());
+        };
+        if (animateEntry) await transition(form, surface, enter);
+        else enter();
+      } else if (section === "devices" && snapshot !== next) {
+        details.render(devices);
       }
+      snapshot = next;
     } catch {
       if (!signal.aborted) showStatus("Connection interrupted. Retrying…");
     } finally {
@@ -102,7 +132,8 @@ function mountDevices(root, lifetime) {
       await updateSession(action, lifetime, password);
       if (lifetime.aborted) return;
       if (action === "close") {
-        const outgoing = list.children.length ? list : status;
+        const outgoing = surface();
+        history.replaceState(null, "", location.pathname + location.search);
         await transition(outgoing, () => form, () => {
           showLocked();
           showStatus("");
@@ -136,8 +167,8 @@ function mountDevices(root, lifetime) {
   void refresh();
 }
 
-export const devicesPage = createPage({
-  title: "Devices",
+export const panelPage = createPage({
+  title: "Spoon2",
   description: "Enter the panel password to manage your devices.",
   view: new URL("./view.html", import.meta.url),
   mount: mountDevices,

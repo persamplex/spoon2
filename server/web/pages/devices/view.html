@@ -14,7 +14,36 @@
   <button class="button-primary" type="submit">Unlock <span aria-hidden="true">→</span></button>
 </form>
 <p id="status" role="status"></p>
-<ul id="devices" class="card-grid scroll-card" aria-label="Devices" tabindex="0"></ul>
+<section data-section id="home" class="scroll-card" aria-label="Shortcuts" hidden></section>
+<form data-section id="playground" class="scroll-card workspace" hidden>
+  <p>Preview only. Nothing is sent to the browser.</p>
+  <div class="request-fields">
+    <label>Device<select name="device"></select></label>
+    <label>Website<select name="site"></select></label>
+    <label>Action<select name="kind">
+      <option value="input-box">Input box</option>
+      <option value="send-button">Send button</option>
+      <option value="answer-box">Answer box</option>
+    </select></label>
+  </div>
+  <label>Message<input name="message" maxlength="4000" autocomplete="off" placeholder="Type a message"></label>
+  <pre dir="ltr"></pre>
+  <button type="button" disabled>Copy JSON</button>
+</form>
+<section data-section id="api" class="scroll-card workspace" aria-label="API guide" tabindex="0" hidden>
+  <h2>WebSocket endpoint</h2>
+  <pre id="api-endpoint"></pre>
+  <p>Use your operator key in the handshake header. Keep it on your server.</p>
+  <pre>Authorization: Bearer OPERATOR_KEY</pre>
+  <p>Open a separate connection for each action. Send one JSON request and read one response.</p>
+  <ol>
+    <li><code>input-box</code> fills the message field.</li>
+    <li><code>send-button</code> submits the message.</li>
+    <li><code>answer-box</code> reads the available answer.</li>
+  </ol>
+  <a class="button-link" href="#playground">Build a request →</a>
+</section>
+<ul hidden id="devices" class="card-grid scroll-card" aria-label="Devices" tabindex="0"></ul>
 <template id="device-template">
   <li class="device">
     <button class="card device-open" type="button" data-open-device>
