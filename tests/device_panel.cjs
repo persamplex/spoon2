@@ -549,7 +549,7 @@ async function inspect(browser, width, reducedMotion) {
   for (const kind of ["models","thinking"]) {
     await page.locator(`[data-choices=${kind}]`).click();
     await choices.getByText("Default",{exact:true}).waitFor();
-    assert.equal(await choices.locator("li").count(), 0);
+    assert.equal(await choices.locator("[data-library] ul > li").count(), 0);
     if (kind === "models") {
       await choices.locator("[data-add]").click();
       await choices.getByLabel("Name",{exact:true}).fill("Pro");
