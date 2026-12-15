@@ -7,6 +7,7 @@ from time import monotonic
 from websockets.exceptions import ConnectionClosed
 
 from api.keys import digest
+from api.page_pool import track
 from browser_tabs import IDLE_SECONDS, attached, command, forget, pages, web_origin
 
 
@@ -14,23 +15,23 @@ def signature(value):
     return digest(json.dumps(value,ensure_ascii=False,sort_keys=True))
 
 
-def continuation(browser, scope, turns):
+def continuation(browser, scope, turns, prefs):
     for target, (owner, length, prefix, previous) in list(browser.conversations.items()):
-        if browser.owned_tabs.get(target,0) <= monotonic():
+        used = browser.api_used.get(target)
+        if not used or (prefs["keep_alive"] and monotonic()-used[1] >= prefs["keep_seconds"]):
             browser.conversations.pop(target)
         elif owner == scope and len(turns) > length and signature(turns[:length]) == prefix:
             browser.conversations.pop(target)
+            browser.api_used.pop(target)
+            browser.owned_tabs[target] = monotonic()+IDLE_SECONDS
             return target, length, previous
     return None, 0, None
 
 
 def remember(browser, target, url, scope, turns, raw):
+    track(browser,target,url,"api")
+    browser.api_used[target] = (url,monotonic())
     browser.conversations[target] = (scope,len(turns),signature(turns),digest(raw))
-    browser.owned_tabs[target] = monotonic() + IDLE_SECONDS
-    key = url.split("#")[0] + "#spoon2-api-" + target
-    browser.action_tabs[key] = target
-    if browser.registry:
-        browser.registry.track_tab(browser.device.id,target,key)
 
 
 @asynccontextmanager

@@ -9,6 +9,7 @@ import secrets
 from uuid import UUID
 
 from api.parallel import ApiPool
+from api.page_pool import supervise
 from browser_tabs import retire_idle_tab, restore_tabs
 from device_registry import DeviceRegistry
 from sites import site_browser_action
@@ -59,6 +60,8 @@ class NativeBrowser:
     owned_tabs: dict[str, float] = field(default_factory=dict)
     api_pool: ApiPool = field(default_factory=ApiPool)
     conversations: dict = field(default_factory=dict)
+    idle_pages: dict = field(default_factory=dict)
+    api_used: dict = field(default_factory=dict)
     registry: DeviceRegistry | None = None
 
 
@@ -170,7 +173,13 @@ class Connections:
         record_presence(browser.device, "device.connected")
         try:
             await socket.send(json.dumps({"type": "auth.ok"}))
-            await self.native_heartbeat(browser, identifier)
+            worker = asyncio.create_task(supervise(browser)) if identifier else None
+            try:
+                await self.native_heartbeat(browser, identifier)
+            finally:
+                if worker:
+                    worker.cancel()
+                    await asyncio.gather(worker,return_exceptions=True)
         finally:
             self.native_browsers.discard(browser)
             record_presence(browser.device, "device.disconnected")

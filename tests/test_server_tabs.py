@@ -171,3 +171,96 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answers,["ok","ok"])
         self.assertEqual(events,[("select","low"),("send","low"),("select","high"),("send","high")])
         self.assertFalse(browser.api_pool.eco_composer.locked())
+
+
+class PageTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from api.catalog import administer
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.db = DeviceRegistry(str(Path(folder)/"test.sqlite"), "test")
+        self.browser = NativeBrowser(None)
+        self.browser.device.id = self.db.add("fixture")
+        restore_tabs(self.browser,self.db)
+        self.prefs = administer(self.db,{"action":"api-list"})["settings"]
+
+    def test_numeric_settings(self):
+        from api.catalog import administer
+        self.assertFalse(self.prefs["idle_page"])
+        self.assertEqual(self.prefs["keep_seconds"],900)
+        for key,limit in [("idle_count",10),("keep_seconds",86400)]:
+            for bad in [False,0,-1,1.5,"3",limit+1]:
+                with self.assertRaisesRegex(ValueError,"invalid_setting"):
+                    administer(self.db,dict(action="api-settings",name=key,value=bad))
+            administer(self.db,dict(action="api-settings",name=key,value=limit))
+            self.assertEqual(administer(self.db,{"action":"api-list"})["settings"][key],limit)
+
+    async def test_preload_claim_restore_and_shrink(self):
+        import asyncio
+        from api.page_pool import maintain, claim_idle
+        tabs = {"personal":PERSONAL}
+        async def command(socket,method,params):
+            if method == "Target.createTarget":
+                self.assertTrue(params["background"])
+                target = str(len(tabs))
+                tabs[target] = {"url":params["url"]}
+                return {"targetId":target}
+            self.assertEqual(method,"Target.closeTarget")
+            self.assertNotEqual(params["targetId"],"personal")
+            tabs.pop(params["targetId"])
+            return {"success":True}
+        self.enterContext(patch("api.page_pool.test_page",return_value=True))
+        self.enterContext(patch("api.page_pool.command",side_effect=command))
+        self.enterContext(patch("api.page_pool.pages",side_effect=lambda *a,**kw:dict(tabs)))
+        prefs = dict(self.prefs,idle_page=True,idle_count=2)
+        sites = [URL,"https://other.test/"]
+        for _ in range(5):
+            await maintain(self.browser,prefs,sites)
+        self.assertEqual(len(self.browser.idle_pages),4)
+        other = NativeBrowser(None)
+        other.device.id = self.browser.device.id
+        restore_tabs(other,self.db)
+        one,two = await asyncio.gather(*(claim_idle(other,None,URL,"#box") for _ in range(2)))
+        self.assertNotEqual(one,two)
+        self.assertEqual(tabs[one]["url"],URL)
+        await maintain(other,prefs,sites)
+        self.assertEqual(len(other.idle_pages),3)
+        await maintain(other,self.prefs,sites)
+        self.assertFalse(other.idle_pages)
+        self.assertEqual(set(tabs),{"personal",one,two})
+
+    async def test_guarded_retirement(self):
+        from time import monotonic
+        from api.page_pool import maintain
+        from api.memory import remember
+        remember(self.browser,"chat",URL,"k",[("assistant","hi")],"hi")
+        self.browser.api_used["chat"] = (URL,monotonic()-30)
+        prefs = dict(self.prefs,keep_seconds=5)
+        self.enterContext(patch("api.page_pool.pages",return_value={"chat":{"url":URL+"c/42"},"personal":PERSONAL}))
+        check = self.enterContext(patch("api.page_pool.test_page",return_value=False))
+        close = self.enterContext(patch("api.page_pool.command",return_value={"success":True}))
+        await maintain(self.browser,dict(prefs,keep_alive=False),[URL])
+        check.assert_not_called()
+        await maintain(self.browser,prefs,[URL])
+        check.return_value = True
+        async with self.browser.operator_lock:
+            await maintain(self.browser,prefs,[URL])
+        close.assert_not_called()
+        await maintain(self.browser,prefs,[URL])
+        close.assert_called_once_with(None,"Target.closeTarget",{"targetId":"chat"})
+        self.assertFalse(self.db.managed_tabs(self.browser.device.id))
+
+    def test_responses_tool_identity(self):
+        from api.memory import remember, continuation
+        from api.protocol import parse, Frames, delivered
+        req = dict(model="m",input="hello",tools=[dict(type="function",name="weather")])
+        history = parse(req,True)[0][:-1]
+        result = Frames("uid",req,True).result('{"tool_calls":[{"name":"weather","arguments":{"city":"Qom"}}]}')
+        call = result["output"][0]
+        remember(self.browser,"tab",URL,"scope",history+delivered(result),"raw")
+        req["input"] = [dict(role="user",content="hello"),call,
+                        dict(type="function_call_output",call_id=call["call_id"],output="sunny")]
+        turns = parse(req,True)[0][:-1]
+        self.assertIsNone(continuation(self.browser,"other",turns,self.prefs)[0])
+        self.assertIsNone(continuation(self.browser,"scope",[("user","changed")]+turns[1:],self.prefs)[0])
+        self.assertEqual(continuation(self.browser,"scope",turns,self.prefs)[:2],("tab",2))
+        self.assertIsNone(continuation(self.browser,"scope",turns,self.prefs)[0])

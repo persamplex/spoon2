@@ -33,6 +33,37 @@ def content(value, param):
     raise Problem("invalid_content", "Expected non-empty text.", param)
 
 
+def function_turn(call):
+    # Clients may omit response-only metadata or serialize arguments differently.
+    fn = call.get("function", call)
+    args = fn["arguments"]
+    try:
+        args = json.loads(args)
+    except ValueError:
+        pass
+    return dict(call_id=call.get("call_id") or call.get("id"), name=fn["name"], arguments=args)
+
+
+def assistant_turn(item):
+    if item.get("type") == "function_call":
+        return ("assistant", compact(function_turn(item)))
+    if item.get("tool_calls"):
+        return ("assistant", compact(dict(content=item.get("content") or None,
+                        tool_calls=[function_turn(c) for c in item["tool_calls"]])))
+    return ("assistant", content(item["content"],"content"))
+
+
+def delivered(result):
+    if result["object"] == "chat.completion":
+        choice = result["choices"][0]
+        if choice["finish_reason"] == "length" or choice["message"]["content"] == "":
+            return []
+        return [assistant_turn(choice["message"])]
+    if result["status"] != "completed":
+        return []
+    return [assistant_turn(item) for item in result["output"]]
+
+
 def parse(data, responses):
     if not isinstance(data, dict):
         raise Problem("invalid_request", "Expected a JSON object.")
@@ -71,7 +102,7 @@ def parse(data, responses):
                 ),
                 param,
             )
-            turns.append(("assistant", compact(item)))
+            turns.append(assistant_turn(item))
         elif (responses and kind == "function_call_output") or (
             not responses and role == "tool"
         ):
@@ -107,12 +138,7 @@ def parse(data, responses):
                 ),
                 param,
             )
-            turns.append(
-                (
-                    "assistant",
-                    compact(dict(content=item.get("content"), tool_calls=calls)),
-                )
-            )
+            turns.append(assistant_turn(item))
         else:
             require(
                 role in ("system", "developer", "user", "assistant")

@@ -4,7 +4,7 @@ from contextlib import closing
 
 from api.catalog import options, resolve, routes
 from api.memory import signature
-from api.protocol import parse, Problem
+from api.protocol import parse, Problem, delivered
 from api.runner import execute
 from api.options import uses_tools, output_format, tool_guide, unpack
 from site_logs import activity
@@ -18,7 +18,7 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     with closing(registry.connect()) as db:
         prefs = options(db)
         if uses_tools(data) or output_format(data)["type"] != "text":
-            prefs = dict(prefs, structured=False, memory=False, live=False)
+            prefs = dict(prefs, structured=False, live=False, contract=turns[-1][1])
             if uses_tools(data):
                 prefs["tool_prompt"] = tool_guide(data,responses)
                 if prefs["repair"]:
@@ -28,12 +28,20 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
         config = resolve(db,dict(routes(db,site)),data["model"],effort)
         epoch = db.execute("SELECT enabled FROM api_options WHERE name='epoch'").fetchone()
         scope = signature([owner,data.get("user"),data["model"],effort,config["paths"],
-                           config["selectors"],epoch[0] if epoch else 0])
+                           config["selectors"],responses,prefs.get("contract"),epoch[0] if epoch else 0])
     device,url = config["site"]
     outcome = "failed"
     started = monotonic()
     diag = dict(stage="queue")
     prefs = dict(prefs,diagnostics=diag)
+    formatted = None
+    if finalize is not None:
+        async def validate_reply(answer):
+            nonlocal formatted
+            diag["stage"] = "format"
+            formatted = await asyncio.to_thread(finalize,answer)
+            return delivered(formatted)
+        prefs["validate_reply"] = validate_reply
     trace("api.plan",uid,turns=len(turns),tools=len(data.get("tools",[])),
           stream=bool(data.get("stream")),live=bool(emit and prefs["live"]),
           input_chars=sum(len(value) for _,value in turns),effort=effort is not None)
@@ -41,8 +49,9 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
         async with asyncio.timeout(90):
             result = await runner(browsers,turns[-1][1],**config,turns=turns,prefs=prefs,scope=scope,emit=emit)
             if finalize is not None:
-                diag["stage"] = "format"
-                result = await asyncio.to_thread(finalize,result)
+                if formatted is None:
+                    await validate_reply(result)
+                result = formatted
             outcome = "ok"
             return result
     except ValueError as exc:

@@ -34,8 +34,8 @@ Read [AGENTS.md](AGENTS.md) for repository rules and release checks. The
    bridge independent of site behavior.
 5. api/memory.py matches exact completed prefixes within a key, user, model,
    effort and configuration. It claims the target before awaiting I/O.
-   A changed or missing tab starts fresh. Up to 12 conversations per device
-   are retained in RAM. The idle threshold is 15 minutes. Only managed tabs
+   A changed or missing tab starts fresh. api/page_pool.py manages the
+   configurable idle pool and keep-alive timer. Only managed tabs
    qualify for retirement. Parallel turns branch from completed history.
 6. api/runner.py checks editor readiness and replays menu paths on new tabs.
    site_browser_actions.py replaces drafts in the selected composer and

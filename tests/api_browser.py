@@ -13,7 +13,8 @@ from openai import AsyncOpenAI
 from browser_integration import Browser
 from test_server_api import DeviceRegistry, create_api, provision
 from connections import NativeBrowser
-from browser_tabs import pages, command
+from browser_tabs import pages, command, attached
+from api.page_pool import maintain
 from api.catalog import administer
 
 HTML = r"""<button id="pro" onclick="window.model='pro'">Pro</button>
@@ -24,6 +25,8 @@ HTML = r"""<button id="pro" onclick="window.model='pro'">Pro</button>
 function submitTurn() {
  const a=document.body.appendChild(document.createElement('div'));
  const field=document.querySelector('#input');
+ const previous=!!document.querySelector('#answer');
+ const compactTurn=!field.value.includes('large-spec-');
  const prompt=field.value.split('\n\n')[0];
  field.value='';
  const answer=[window.model || 'default',power.value,prompt].join('/');
@@ -40,6 +43,8 @@ function submitTurn() {
        prompt.includes('unknown_tool') && prompt.includes('["weather"]'))) a.textContent=JSON.stringify({
      content:null,tool_calls:[{name:"weather",arguments:{city:"Tehran"}}]
    });
+   if(previous && compactTurn && prompt.startsWith('tool: ') && prompt.includes('sunny'))
+     a.textContent=JSON.stringify({content:"continued",tool_calls:[]});
    a.ariaBusy='false';
  },450);
 }
@@ -72,6 +77,44 @@ async def exercise(folder, browser):
             assert len(bridge.conversations) == 1
             for target in list(bridge.conversations):
                 await command(bridge.socket,"Target.closeTarget",{"targetId":target})
+            # Consume a ready page, then reuse the same target for a tool result.
+            # Only the tool output and a short guide should reach the second turn.
+            url = str(website.make_url("/"))
+            prefs = dict(record["settings"],idle_page=True,keep_seconds=1)
+            administer(registry,dict(action="api-settings",name="idle_page",enabled=True))
+            await maintain(bridge,prefs,[url])
+            warm, = bridge.idle_pages
+            await asyncio.sleep(.5)
+            async with attached(bridge.socket,warm) as (sock,sid):
+                await command(sock,"Runtime.evaluate",{"expression":"document.querySelector('#input').value=''"},sid)
+                # Headless Shell reports every page as focused. Simulate a hidden tab.
+                await command(sock,"Runtime.evaluate",{"expression":"""
+                    Object.defineProperty(document,"hidden",{value:true});
+                    document.hasFocus=()=>false;
+                    performance.getEntriesByType=()=>[{name:"hidden",startTime:0}];
+                """},sid)
+            fn = dict(name="weather",parameters={"type":"object"},description="large-spec-"+"a"*1200)
+            tools = [dict(type="function",function=fn)]
+            turns = [dict(role="user",content="weather")]
+            result = await sdk.chat.completions.create(model=default.id,tools=tools,messages=turns)
+            assert warm in bridge.conversations and not bridge.idle_pages
+            await maintain(bridge,dict(prefs,keep_seconds=900),[url])
+            spare, = bridge.idle_pages
+            assert spare != warm
+            call = result.choices[0].message.tool_calls[0]
+            turns += [result.choices[0].message.model_dump(exclude_none=True),
+                      dict(role="tool",tool_call_id=call.id,content="sunny")]
+            result = await sdk.chat.completions.create(model=default.id,tools=tools,messages=turns)
+            assert result.choices[0].message.content=="continued"
+            assert warm in bridge.conversations and spare in bridge.idle_pages
+            await asyncio.sleep(1.2)
+            await maintain(bridge,prefs,[url])
+            await asyncio.sleep(.2)
+            assert warm not in await pages(bridge)
+            assert spare in bridge.idle_pages
+            administer(registry,dict(action="api-settings",name="idle_page",enabled=False))
+            await command(bridge.socket,"Target.closeTarget",{"targetId":spare})
+            await maintain(bridge,dict(prefs,idle_page=False),[url],audit=True)
             administer(registry,dict(action="api-settings",name="memory",enabled=False))
             limited = await sdk.chat.completions.create(model=default.id,max_completion_tokens=1,
                 messages=[dict(role="user",content="limit")],temperature=0,stream=True,

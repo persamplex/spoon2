@@ -7,6 +7,7 @@ from time import monotonic
 
 from api.keys import digest
 from api.memory import continuation, remember, request_tab
+from api.page_pool import claim_idle
 from api.protocol import render, Problem
 from api.reply import CORRECT, FORMAT, Output, decode, partial
 from browser_tabs import attached, pages, web_origin
@@ -110,7 +111,8 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                                       toolPrompt=prefs.get("tool_prompt",False),**fields),
                                       browser=context, rules=rules, system=system)
 
-            target, offset, previous = continuation(browser,scope,turns) if prefs["memory"] else (None,0,None)
+            history = turns[:-1] if prefs.get("contract") else turns
+            target, offset, previous = continuation(browser,scope,history,prefs) if prefs["memory"] else (None,0,None)
             if target:
                 page = (await pages(browser,channel=channel)).get(target)
                 if page and web_origin(page["url"]) == web_origin(url):
@@ -122,9 +124,16 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     target = None
             reuse = bool(target)
             diag["reused"] = reuse
+            if not reuse and prefs.get("idle_page"):
+                target = await claim_idle(browser,channel,url,selectors["input-box"])
+                diag["preloaded"] = bool(target)
             async with request_tab(browser,url,target,channel) as (target,tab):
                 await wait_control(run,"input-box",22,check=True,fresh=not reuse)
-                pending = turns[offset:] if reuse else turns
+                pending = list(history[offset:]) if reuse else turns
+                diag["history_skipped"] = offset if reuse else 0
+                if reuse and prefs.get("contract"):
+                    # Tool schemas already live in this tab. Preserve the role of tool outputs.
+                    pending.append(("developer",prefs.get("tool_prompt") or prefs["contract"]))
                 stage("render")
                 message = render(pending)
                 if prefs["structured"]:
@@ -163,8 +172,9 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     answer = decode(raw) if prefs["structured"] else raw
                     if answer:
                         await output.write(answer,final=True)
-                        if prefs["memory"] and len(browser.conversations) < 12:
-                            remember(browser,target,url,scope,turns+[("assistant",answer)],raw)
+                        reply = await prefs["validate_reply"](answer) if prefs.get("validate_reply") else [("assistant",answer)]
+                        if prefs["memory"] and reply:
+                            remember(browser,target,url,scope,history+reply,raw)
                         return answer
                     if attempt or not prefs["repair"]:
                         raise ValueError("invalid_model_json")

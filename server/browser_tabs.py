@@ -50,12 +50,18 @@ def restore_tabs(browser, registry):
     browser.registry = registry
     browser.action_tabs = registry.managed_tabs(browser.device.id)
     browser.owned_tabs = dict.fromkeys(browser.action_tabs.values(), monotonic() + IDLE_SECONDS)
+    for key,target in browser.action_tabs.items():
+        if key.endswith("#spoon2-idle-"+target):
+            browser.idle_pages[target] = key.split("#")[0]
+            browser.owned_tabs[target] = float("inf")
 
 
 def forget(browser, target):
     if target in browser.owned_tabs and browser.registry:
         browser.registry.track_tab(browser.device.id, target)
     browser.owned_tabs.pop(target, None)
+    getattr(browser,"idle_pages",{}).pop(target,None)
+    getattr(browser,"api_used",{}).pop(target,None)
     getattr(browser,"conversations",{}).pop(target,None)
     browser.recovery_until.pop(target, None)
     browser.pending_replies.pop(target, None)
@@ -73,7 +79,7 @@ async def find_target(browser, url, open_missing):
             raise ValueError("wrong_tab")
     elif target:
         forget(browser, target)
-    matches = [key for key, tab in tabs.items() if key not in browser.conversations and tab["url"].split("#", 1)[0] == url]
+    matches = [key for key, tab in tabs.items() if key not in browser.conversations and key not in browser.idle_pages and key not in browser.api_used and tab["url"].split("#", 1)[0] == url]
     if len(matches) > 1:
         raise ValueError("multiple_tabs")
     if matches:
@@ -134,7 +140,7 @@ IDLE_CHECK = """({url, ms}) => {
   if (location.href !== url || !document.hidden || document.hasFocus() ||
       last?.name !== 'hidden' || performance.now() - last.startTime < ms ||
       document.readyState !== 'complete' || document.pictureInPictureElement ||
-      document.querySelector('dialog[open],[aria-modal=true],[aria-busy=true],iframe,[data-streaming=true]')) return false;
+      document.querySelector('dialog[open],[aria-modal=true],[aria-busy=true],iframe,[data-streaming=true],[data-testid=composer-stop]')) return false;
   const busy = el => el.matches('audio,video') ? !el.paused :
     el.isContentEditable ? el.textContent.trim() || el.querySelector('img,video') : el.value;
   return ![...document.querySelectorAll('audio,video,textarea,[contenteditable]:not([contenteditable=false]),' +

@@ -418,6 +418,7 @@ async function inspect(browser, width, reducedMotion) {
     {code:"site_unavailable",label:"Site unavailable",allowed:["report","reload"]},
     {code:"device_offline",label:"Device offline",allowed:["report"]},
   ];
+  let panelPrefs;
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("api-")) {
@@ -426,8 +427,9 @@ async function inspect(browser, width, reducedMotion) {
         const input = JSON.parse(raw).messages.at(-1).content;
         return void setTimeout(() => ws.send(JSON.stringify({answer:"Reply to " + input})), input === "Preview" ? 600 : 5);
       }
-      const settings = {global_keys:true,playground:true,memory:true,structured:true,repair:true,live:true};
-      if (action === "api-settings") settings[JSON.parse(raw).name] = JSON.parse(raw).enabled;
+      const settings = panelPrefs ??= {global_keys:true,playground:true,memory:true,structured:true,repair:true,live:true,
+        idle_page:false,keep_alive:true,idle_count:1,keep_seconds:900};
+      if (action === "api-settings") settings[JSON.parse(raw).name] = JSON.parse(raw).value ?? JSON.parse(raw).enabled;
       const site = {id:"laptop-id", name:"Laptop", url:"https://example.net/", levels:["high"], models:{"sample-default":"Default"}};
       const keys = action === "api-create" ? [{name:JSON.parse(raw).name,device_id:site.id,url:site.url,id:"fixture",created:now}] : [];
       return ws.send(JSON.stringify({settings,sites:[site],keys,key:keys.length ? "test-key-only" : undefined}));
@@ -503,6 +505,23 @@ async function inspect(browser, width, reducedMotion) {
   assert.equal(await page.locator("#home a").count(), 4);
   assert.equal(await dock.locator("[aria-current]").getAttribute("href"), "#home");
   await page.locator("#home a[href='#settings']").click();
+  const count = page.getByRole("spinbutton",{name:"Pages per site"});
+  const seconds = page.getByRole("spinbutton",{name:"Seconds after reply"});
+  assert.ok(await count.isDisabled());
+  await page.getByRole("switch",{name:"Idle Page"}).click();
+  await page.waitForFunction(() => !document.querySelector('[name=idle_count]').disabled);
+  await count.fill("2");
+  await count.press("Enter");
+  await page.waitForFunction(() => !document.querySelector("#settings [data-options]").inert);
+  assert.equal(panelPrefs.idle_count,2);
+  await seconds.fill("45");
+  await seconds.press("Enter");
+  await page.waitForFunction(() => !document.querySelector("#settings [data-options]").inert);
+  assert.equal(panelPrefs.keep_seconds,45);
+  await page.getByRole("switch",{name:"Keep Alive Page"}).click();
+  await page.waitForFunction(() => document.querySelector('[name=keep_seconds]').disabled);
+  assert.equal(await count.inputValue(),"2");
+  assert.ok(await page.locator("#settings").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await page.getByRole("switch",{name:"JSON replies"}).click();
   await page.getByText("Saved",{exact:true}).waitFor();
   assert.ok(await page.getByRole("switch",{name:"Automatic correction"}).isDisabled());

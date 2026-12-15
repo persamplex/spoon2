@@ -266,8 +266,28 @@ a distinct user string per conversation. Matching uses the key, user, model,
 effort, settings generation, selector configuration and exact transcript
 prefix including the previous assistant reply. A missing or changed tab,
 expired memory or divergent history starts a new chat. Single messages start
-new chats. Conversation hashes live in RAM for up to 15 idle minutes, with
-12 retained conversations per device. Restarting loses continuity.
+new chats. Conversation fingerprints live in RAM and reset when the
+bridge reconnects or the server restarts. A tool call is matched by call ID,
+function and arguments. Only a validated, complete reply is retained.
+Different tools, response formats or API families start separate chats.
+
+### Settings for browser pages
+
+- Conversation memory reuses matching chats. Disabling it closes a new
+  request tab after its reply. A subsequent matching tool turn includes
+  the new messages and a short format reminder without the full tool catalog.
+- Idle Page is off by default. Choose 1–10 background pages per verified site
+  on each connected device. Configure a fresh-chat URL. The pool fills one
+  page at a time and replaces claimed tabs. A missing, changed or occupied
+  page falls back to a new tab.
+- Keep Alive Page defaults to 900 seconds. Set 1–86400 seconds from the
+  last completed reply. Disabling the timer keeps conversations open while
+  memory is on and can increase RAM use. Expiry never applies to a reserved
+  idle page. Cleanup checks once per second and defers while the device is
+  in use or the page is visible, attached, busy, edited or the last tab.
+- In api.browser logs, preloaded identifies a claimed idle page, reused
+  identifies a resumed conversation, and history_skipped counts omitted
+  turns. api.page records preload and retirement events.
 
 For ordinary text, settings apply to Playground and both HTTP endpoints. JSON mode requests
 a content string followed by a tool_calls array. Only content is delivered.
@@ -309,7 +329,7 @@ in addition to the HTTP dependencies. Docker caches o200k_base at build time.
   json_schema. Output schemas and strict function schemas are validated
   locally. References, schema IDs and regex keywords are rejected.
   Invalid structured replies return 502. Website compliance varies.
-- Tool and JSON requests use a fresh tab and their own format instructions.
+- Tool and JSON requests use their own format instructions and support conversation memory.
   SSE for tools, formats, stop sequences and token limits is buffered until
   validation. Ordinary text supports live deltas.
 - Sampling fields (temperature, top_p, penalties, seed), metadata, cache,

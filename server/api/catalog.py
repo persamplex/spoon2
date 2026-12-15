@@ -19,11 +19,18 @@ def install(db):
     db.execute("CREATE TABLE IF NOT EXISTS api_options(name TEXT PRIMARY KEY, enabled INTEGER)")
 
 
-DEFAULTS = dict(global_keys=True, playground=True, memory=True, structured=True, live=True, repair=True)
+DEFAULTS = dict(global_keys=True, playground=True, memory=True, structured=True, live=True, repair=True,
+                idle_page=False, keep_alive=True)
+LIMITS = {"idle_count": (1, 10, 1), "keep_seconds": (1, 86400, 900)}
 
 
 def options(db):
-    return DEFAULTS | {name: bool(value) for name, value in db.execute("SELECT * FROM api_options") if name in DEFAULTS}
+    values = dict(db.execute("SELECT * FROM api_options"))
+    settings = {name:bool(values.get(name, default)) for name,default in DEFAULTS.items()}
+    for name,(low,high,default) in LIMITS.items():
+        value = values.get(name,default)
+        settings[name] = value if type(value) is int and low <= value <= high else default
+    return settings
 
 
 def routes(db, scope):
@@ -60,7 +67,14 @@ def administer(registry, data):
         action = data["action"]
         if action == "api-settings":
             name, enabled = data.get("name"), data.get("enabled")
-            if not isinstance(name,str) or name not in DEFAULTS or type(enabled) is not bool:
+            if not isinstance(name,str):
+                raise ValueError("invalid_setting")
+            if name in LIMITS:
+                low, high, _ = LIMITS[name]
+                enabled = data.get("value")
+                if type(enabled) is not int or not low <= enabled <= high:
+                    raise ValueError("invalid_setting")
+            elif name not in DEFAULTS or type(enabled) is not bool:
                 raise ValueError("invalid_setting")
             db.execute("INSERT OR REPLACE INTO api_options VALUES (?,?)", (name,enabled))
             if name in ("structured","memory"):

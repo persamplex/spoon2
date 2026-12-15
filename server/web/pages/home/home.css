@@ -96,13 +96,19 @@ body:has(#dock:not([hidden])) { padding-bottom: calc(4rem + env(safe-area-inset-
 [data-options] { display: grid; gap: .75rem; }
 #settings label { grid-template-columns: 1fr auto; padding: 1rem; cursor: pointer; column-gap: 1rem; }
 #settings span { color: var(--muted); font-size: .88rem; }
-#settings input {
+#settings input[role=switch] {
   grid-area: 1/2/3/3; align-self: center; appearance: none; cursor: pointer;
   width: 2.8rem; height: 1.6rem; min-height: 0; border-radius: 2rem; padding: .2rem;
   background: #35515e; border: 0; margin: 0;
 }
-#settings input::before { content: ""; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: white; }
-#settings input:checked { background: var(--accent); }
-#settings input:checked::before { translate: 1.2rem; background: #0c3036; }
+#settings input[role=switch]::before { content: ""; display: block; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: white; }
+#settings input[role=switch]:checked { background: var(--accent); }
+#settings input[role=switch]:checked::before { translate: 1.2rem; background: #0c3036; }
 #settings label:has(input:disabled) { opacity: .48; }
-@media (prefers-reduced-motion:no-preference) { #settings input::before { transition: translate .18s; } }
+@media (prefers-reduced-motion:no-preference) { #settings input[role=switch]::before { transition: translate .18s; } }
+
+#settings .page-option { padding: 0; gap: 0; }
+#settings .page-option label { display: grid; align-items: center; gap: .3rem 1rem; }
+#settings .page-value { border-top: 1px solid #ffffff1a; font-size: .9rem; cursor: default; }
+#settings .page-value input { width: 6rem; padding: .45rem .6rem; min-width: 0; text-align: end; }
+#settings .page-value input:invalid { outline: 2px solid #ff9688; }
