@@ -135,12 +135,19 @@ async def configured_tab(browser, url, *, open_missing=False):
 
 
 # Missing visibility history is not proof of inactivity. Return only a boolean.
-IDLE_CHECK = """({url, ms}) => {
+IDLE_CHECK = """({url, ms, apiChat=false}) => {
   const last = performance.getEntriesByType('visibility-state').at(-1);
   if (location.href !== url || !document.hidden || document.hasFocus() ||
       last?.name !== 'hidden' || performance.now() - last.startTime < ms ||
       document.readyState !== 'complete' || document.pictureInPictureElement ||
-      document.querySelector('dialog[open],[aria-modal=true],[aria-busy=true],iframe,[data-streaming=true],[data-testid=composer-stop]')) return false;
+      document.querySelector('[aria-busy=true],iframe,[data-streaming=true],[data-testid=composer-stop]')) return false;
+  // EcoGPT automatically opens a sign-in prompt in background chats. Only
+  // exempt its empty email form. All field and media checks still apply.
+  for (const modal of document.querySelectorAll('dialog[open],[aria-modal=true]')) {
+    if (!apiChat || location.hostname !== 'ecogpt.com' || !modal.matches('dialog[open][aria-modal=true]') ||
+        modal.querySelectorAll('input').length !== 1 || !modal.querySelector('form input[type=email]') ||
+        modal.querySelector('textarea,[contenteditable=true],select')) return false;
+  }
   const busy = el => el.matches('audio,video') ? !el.paused :
     el.isContentEditable ? el.textContent.trim() || el.querySelector('img,video') : el.value;
   return ![...document.querySelectorAll('audio,video,textarea,[contenteditable]:not([contenteditable=false]),' +

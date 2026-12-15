@@ -107,7 +107,8 @@ async def maintain(browser, prefs, sites, *, audit=False):
             _,seconds = due[target]
             # A user can close a page between listing and attaching.
             with suppress(ValueError,KeyError):
-                if await test_page(browser.socket,target,IDLE_CHECK,url=info["url"],ms=seconds*1000):
+                if await test_page(browser.socket,target,IDLE_CHECK,url=info["url"],ms=seconds*1000,
+                                   apiChat=target in browser.api_used):
                     closed = await command(browser.socket,"Target.closeTarget",{"targetId":target})
                     if closed.get("success"):
                         forget(browser,target)

@@ -114,6 +114,9 @@ async def exercise(folder, browser):
             assert spare in bridge.idle_pages
             administer(registry,dict(action="api-settings",name="idle_page",enabled=False))
             await command(bridge.socket,"Target.closeTarget",{"targetId":spare})
+            async with asyncio.timeout(3):
+                while spare in await pages(bridge):
+                    await asyncio.sleep(.05)
             await maintain(bridge,dict(prefs,idle_page=False),[url],audit=True)
             administer(registry,dict(action="api-settings",name="memory",enabled=False))
             limited = await sdk.chat.completions.create(model=default.id,max_completion_tokens=1,

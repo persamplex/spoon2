@@ -163,6 +163,20 @@ async function inspectIdleGuard(browser) {
   }
   await page.setContent('<div contenteditable="true"><p><br></p></div>');
   assert.equal(await idle(), true);
+  await page.route("https://ecogpt.com/", route => route.fulfill({contentType:"text/html",
+    body:'<dialog open aria-modal="true"><form><input type="email"></form></dialog>'}));
+  await page.goto("https://ecogpt.com/");
+  await page.evaluate(() => {
+    Object.defineProperty(document,"hidden",{value:true});
+    document.hasFocus = () => false;
+    performance.getEntriesByType = () => [{name:"hidden",startTime:-910000}];
+  });
+  const apiIdle = () => page.evaluate(`(${script})({url:location.href,ms:4000,apiChat:true})`);
+  assert.equal(await idle(),false);
+  assert.equal(await apiIdle(),true);
+  await page.locator("input").fill("draft@example.test");
+  assert.equal(await apiIdle(),false);
+  await page.setContent("");
   await page.evaluate(() => { performance.getEntriesByType = () => []; });
   assert.equal(await idle(), false);
   await page.close();
