@@ -211,12 +211,33 @@ async function inspectBrowserActions(browser) {
   assert.equal(await page.locator("#editor").innerText(), multiline);
   await page.evaluate(() => { document.querySelector("dialog").showModal(); });
   const guarded = {kind:"send-button",selector:"#submit",composer:"#editor",message:"next"};
-  assert.deepEqual(await execute(guarded), {error:"input_failed"});
+  assert.equal((await execute(guarded)).reason, "before_click");
   assert.deepEqual(await execute({kind:"input-box",selector:"#editor",clearDraft:true}), {ok:true});
   assert.deepEqual(await execute({...challenge,message:"next"}), {ok:true});
   assert.deepEqual(await execute(guarded), {ok:true});
   assert.equal(await page.locator("#submit").getAttribute("data-sent"), "next");
   assert.equal(await page.locator("dialog input").inputValue(), "untouched");
+  // A rich editor may render a 60k paste as an atomic card with a short preview.
+  await page.setContent('<div id="editor" contenteditable="true"></div><button id="submit">Send</button>');
+  await page.evaluate(() => {
+    const editor = document.querySelector("#editor");
+    editor.onpaste = event => {
+      event.preventDefault();
+      editor.innerHTML = '<p><span data-composer-pasted-text contenteditable="false">preview</span><img class="ProseMirror-separator"></p>';
+      const node = {type:{name:"pasted_text"},attrs:{text:event.clipboardData.getData("text/plain")}};
+      editor.querySelector("span").pmViewDesc = {node};
+      editor.pmViewDesc = {node:{childCount:1,firstChild:{childCount:1,type:{name:"paragraph"},firstChild:node}}};
+    };
+    document.querySelector("#submit").onclick = () => document.body.dataset.sent = "yes";
+  });
+  const large = "سلام\n" + "abc ".repeat(15000);
+  assert.deepEqual(await execute({...challenge,message:large}), {ok:true});
+  assert.equal((await execute({...challenge,clearDraft:true,apiDraft:true})).reason,"protected_draft");
+  assert.equal((await execute({...guarded,message:large+"x"})).reason,"before_click");
+  assert.equal(await page.locator("body").getAttribute("data-sent"),null);
+  assert.deepEqual(await execute({...guarded,message:large}),{ok:true});
+  await page.evaluate(() => document.querySelector("#editor").pmViewDesc.node.childCount++);
+  assert.equal((await execute({...guarded,message:large})).reason,"before_click");
   await page.close();
 }
 

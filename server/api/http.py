@@ -16,6 +16,8 @@ from api.runner import execute
 from site_rules import RuleHit
 from trace_log import trace, trace_id
 
+OUTCOME = web.RequestKey("outcome", str)
+
 STATUS = {"invalid_model_json":502,"stream_changed":502,"conversation_changed":409,"browser_busy":429,"offline":503,"browser_unavailable":503,"no_reply":504,
           "answer_incomplete":504, "model_not_found":404,"unsupported_effort":400}
 
@@ -78,6 +80,7 @@ def create_api(connections, runner=execute):
             result = await asyncio.to_thread(frames.result,answer)
         except Exception as exc:
             if stream.prepared:
+                request[OUTCOME] = "stream_interrupted"
                 error = {"error":{"message":"Website response interrupted.","code":"stream_interrupted",
                                   "type":"server_error","param":None}}
                 await stream.write(("data: "+json.dumps(error)+"\n\n").encode())
@@ -102,6 +105,7 @@ def create_api(connections, runner=execute):
 
     async def handle(request):
         uid, start = trace_id(), monotonic()
+        reply = None
         headers = {"x-request-id":"req_"+uid,"Cache-Control":"no-store","x-should-retry":"false"}
         try:
             result = await dispatch(request,uid,headers)
@@ -118,11 +122,24 @@ def create_api(connections, runner=execute):
                 if code not in STATUS and code not in ("option_missing","wrong_tab","element_missing",
                         "element_unavailable","ambiguous_selector","input_not_empty","input_failed","answer_too_long"):
                     code = "upstream_error"
-                error = Problem(code,code.replace("_"," ").capitalize()+".",status=STATUS.get(code,502))
+                message = code.replace("_"," ").capitalize()+"."
+                if code == "input_failed":
+                    message = ("Composer contains a protected draft." if getattr(exc,"reason",None) == "protected_draft"
+                               else "Composer text could not be verified.") + " Nothing sent. Request ID: req_" + uid
+                elif code == "option_missing":
+                    message = "Model or thinking menu step unavailable. Request ID: req_" + uid
+                error = Problem(code,message,status=STATUS.get(code,502))
             else:
                 error = Problem("server_error","Internal request failure.",status=500)
+            request[OUTCOME] = error.body["error"]["code"]
             reply = web.json_response(error.body,status=error.status,headers=headers)
-        trace("api.request",uid,status=reply.status,elapsed_ms=int(1000*(monotonic()-start)))
+        finally:
+            status = reply.status if reply is not None else 499
+            endpoint = {"/v1/chat/completions":"chat","/v1/responses":"responses",
+                        "/v1/models":"models"}.get(request.path,"other")
+            trace("api.request",uid,status=status,endpoint=endpoint,
+                  outcome=request.get(OUTCOME,"cancelled" if status==499 else "ok"),
+                  body_bytes=request.content_length,elapsed_ms=int(1000*(monotonic()-start)))
         return reply
 
     app = web.Application(client_max_size=256*1024)

@@ -8,6 +8,8 @@ from api.protocol import parse, Problem
 from api.runner import execute
 from api.options import uses_tools, output_format
 from site_logs import activity
+from trace_log import trace
+from time import monotonic
 
 
 async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute):
@@ -25,6 +27,12 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
                            config["selectors"],epoch[0] if epoch else 0])
     device,url = config["site"]
     outcome = "failed"
+    started = monotonic()
+    diag = dict(stage="queue")
+    prefs = dict(prefs,diagnostics=diag)
+    trace("api.plan",uid,turns=len(turns),tools=len(data.get("tools",[])),
+          stream=bool(data.get("stream")),live=bool(emit and prefs["live"]),
+          input_chars=sum(len(value) for _,value in turns),effort=effort is not None)
     try:
         async with asyncio.timeout(90):
             result = await runner(browsers,turns[-1][1],**config,turns=turns,prefs=prefs,scope=scope,emit=emit)
@@ -32,13 +40,26 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
             return result
     except ValueError as exc:
         outcome = str(exc)
+        if hasattr(exc,"reason"):
+            diag["reason"] = exc.reason
+            if outcome == "input_failed":
+                outcome = "input_" + exc.reason
+        if hasattr(exc,"actual"):
+            diag["actual_chars"] = exc.actual
+        raise
+    except Problem as exc:
+        outcome = exc.body["error"]["code"]
+        raise
+    except asyncio.CancelledError:
+        outcome = "cancelled"
         raise
     except TimeoutError:
         outcome = "request_timeout"
         raise
     finally:
         event = "api-playground" if owner == "panel" else "api-response" if responses else "api-chat"
-        activity(registry,dict(id=device,url=url),event,outcome,uid)
+        trace("api.browser",uid,elapsed_ms=int(1000*(monotonic()-started)),**diag)
+        activity(registry,dict(id=device,url=url,kind=diag["stage"]),event,outcome,uid)
 
 
 async def playground(socket,registry,browsers,data,uid):

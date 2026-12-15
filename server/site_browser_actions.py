@@ -9,9 +9,44 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
+  // EcoGPT renders a long paste as a card. Never compare its preview or
+  // accept an editor containing additional text, files or other atoms.
+  function pastedText(el) {
+    const doc = el.pmViewDesc?.node;
+    const block = doc?.firstChild;
+    const node = block?.firstChild;
+    const chip = el.querySelector('[data-composer-pasted-text]');
+    if (!chip || doc?.childCount !== 1 || block?.type.name !== "paragraph" ||
+        block.childCount !== 1 || node?.type.name !== "pasted_text" ||
+        chip.pmViewDesc?.node !== node || typeof node.attrs.text !== "string" ||
+        el.querySelectorAll('[data-composer-pasted-text]').length !== 1 ||
+        [...el.querySelectorAll('img,video,audio,[contenteditable=false]')].some(n => !chip.contains(n) && !n.matches("img.ProseMirror-separator:not([src])"))) return null;
+    return node.attrs.text;
+  }
+  function sameInput(el) {
+    if (el.matches("input,textarea")) return normalize(el.value) === normalize(message);
+    if (el.querySelector('[data-composer-pasted-text],[contenteditable=false],img,video,audio')) {
+      const full = pastedText(el);
+      return full !== null && full.replace(/\r\n?/g,"\n") === message.replace(/\r\n?/g,"\n");
+    }
+    return normalize(el.innerText) === normalize(message);
+  }
+  function generatedDraft(text) {
+    if (!apiDraft || !text) return false;
+    const marker = "Do not execute tools. Follow these settings. The format applies to the final content string. ";
+    const start = text.lastIndexOf(marker);
+    if (start < 0 || !text.includes("developer: Return only raw JSON. For a final answer use ")) return false;
+    try {
+      const settings = JSON.parse(text.slice(start + marker.length));
+      return Array.isArray(settings.tools) && settings.tools.length > 0 &&
+        typeof settings.parallel_tool_calls === "boolean" && !!settings.format;
+    } catch { return false; }
+  }
+  const failed = (reason,el) => ({error:"input_failed", reason,
+    actual:el ? (pastedText(el) ?? el.value ?? el.innerText ?? "").length : 0});
   let matches;
   try { matches = document.querySelectorAll(selector); }
   catch { return {error: "invalid_selector"}; }
@@ -31,8 +66,12 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     }
     if (clearDraft) {
       // Text fields are overwritten by the native setter. Rich editors keep their own model.
-      if (field || !element.innerText.trim()) return {ok:true};
-      if (element.querySelector('img,video,audio,[contenteditable=false]')) return {error:"input_failed"};
+      if (field) return {ok:true};
+      const card = pastedText(element);
+      const replaceCard = generatedDraft(card);
+      if (!replaceCard && element.querySelector('img,video,audio,[contenteditable=false],[data-composer-pasted-text]'))
+        return failed("protected_draft",element);
+      if (!replaceCard && !element.innerText.trim()) return {ok:true};
       element.focus();
       const range = document.createRange();
       range.selectNodeContents(element);
@@ -44,6 +83,8 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
           document.execCommand("delete", false);
         }
       }
+      if (replaceCard && (!element.isConnected || element.querySelector("[data-composer-pasted-text]") || element.innerText.trim()))
+        return failed("draft_clear",element);
       if (element.isConnected && element.innerText.trim()) {
         const paragraph = document.createElement("p");
         paragraph.append(document.createElement("br"));
@@ -53,16 +94,18 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       return {ok:true};
     }
     if (check) return {ok: true};
+    if (requireEmpty && editable && element.querySelector('[contenteditable=false],[data-composer-pasted-text],img,video,audio'))
+      return {error:"input_not_empty"};
     if (requireEmpty && !(field && verifyInput) && (field ? element.value : element.innerText).trim()) return {error: "input_not_empty"};
     element.focus();
     if (field) {
       const fieldType = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
       Object.getOwnPropertyDescriptor(fieldType.prototype, "value").set.call(element, message);
       element.dispatchEvent(new Event("input", {bubbles: true}));
-      if (verifyInput && element.value !== message.replace(/\r\n?/g, "\n")) return {error:"input_failed"};
+      if (verifyInput && element.value !== message.replace(/\r\n?/g, "\n")) return failed("field_changed",element);
     } else {
       const original = element.innerText;
-      const matchesMessage = () => element.isConnected && normalize(element.innerText) === normalize(message);
+      const matchesMessage = () => element.isConnected && sameInput(element);
       const paste = () => {
         const data = new DataTransfer();
         data.setData("text/plain", message);
@@ -75,7 +118,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       if (multiline) {
         const handled = paste();
         if (matchesMessage()) return {ok:true};
-        if (handled || !element.isConnected || element.innerText !== original) return {error:"input_failed"};
+        if (handled || !element.isConnected || element.innerText !== original) return failed("paste_mismatch",element);
       }
       // A modal can retain focus. Never direct a document command into its editor.
       if (document.activeElement === element) {
@@ -89,10 +132,10 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
         }
       }
       if (matchesMessage()) return {ok: true};
-      if (!element.isConnected || original.trim() || element.innerText !== original) return {error: "input_failed"};
+      if (!element.isConnected || original.trim() || element.innerText !== original) return failed("insert_mismatch",element);
 
       if (!multiline) paste();
-      if (!matchesMessage()) return {error: "input_failed"};
+      if (!matchesMessage()) return failed("paste_mismatch",element);
     }
     return {ok: true};
   }
@@ -101,10 +144,9 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
         (!check && element.matches(":disabled, [aria-disabled=true]"))) return {error: "element_unavailable"};
     if (composer && !check) {
       const inputs = document.querySelectorAll(composer);
-      if (inputs.length !== 1) return {error:"input_failed"};
+      if (inputs.length !== 1) return failed("composer_count");
       const input = inputs[0];
-      const text = input.matches("input,textarea") ? input.value : input.innerText;
-      if (normalize(text) !== normalize(message)) return {error:"input_failed"};
+      if (!sameInput(input)) return failed("before_click",input);
     }
     if (!check) element.click();
     return {ok: true};
@@ -169,6 +211,16 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
         await handle_hit(tab, browser, fields["url"], rules[index])
     if "error" in result:
         code = result["error"]
+        if code == "input_failed":
+            error = ValueError(code)
+            reason = result.get("reason")
+            if reason in ("protected_draft","draft_clear","field_changed","paste_mismatch",
+                          "insert_mismatch","composer_count","before_click"):
+                error.reason = reason
+            actual = result.get("actual")
+            if type(actual) is int and 0 <= actual <= 10_000_000:
+                error.actual = actual
+            raise error
         if code in ("wrong_tab", "invalid_selector", "ambiguous_selector",
                     "element_missing", "element_unavailable", "input_failed", "input_not_empty", "answer_too_long"):
             raise ValueError(code)

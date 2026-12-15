@@ -96,7 +96,7 @@ async def manage_choices(registry, browsers, data, ready):
         return await apply_steps(tab, url, steps)
 
 
-async def apply_steps(tab, url, steps):
+async def apply_steps(tab, url, steps, *, diagnostics=None):
     socket, session = tab
     args = json.dumps({"url": url, "steps": steps})
     async with asyncio.timeout(18):
@@ -105,5 +105,10 @@ async def apply_steps(tab, url, steps):
         }, session)
     result = reply.get("result", {}).get("value")
     if not isinstance(result, dict) or result.get("ok") is not True:
+        if diagnostics is not None and isinstance(result,dict):
+            if result.get("error") in ("wrong_tab","invalid_selector","ambiguous_selector","option_missing"):
+                diagnostics["reason"] = result["error"]
+            if type(result.get("step")) is int and 1 <= result["step"] <= len(steps):
+                diagnostics["menu_step"] = result["step"]
         raise ValueError("option_missing")
     return {"ok": True}

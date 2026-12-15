@@ -45,7 +45,7 @@ async def exchange(run, tab, context, url, system, before, message, output, pref
     except ValueError as exc:
         if str(exc) != "input_not_empty":
             raise
-        await run("input-box", clearDraft=True)
+        await run("input-box", clearDraft=True,apiDraft=True)
         await asyncio.sleep(.2)
         await run("input-box", message=message, requireEmpty=True, verifyInput=True)
     await wait_control(run, "send-button", 4, composer=composer, message=message)
@@ -75,13 +75,23 @@ async def exchange(run, tab, context, url, system, before, message, output, pref
 async def execute(browsers, latest, *, site, selectors, paths, rules, system, turns, prefs, scope, emit):
     device, url = site
     output = Output(emit)
+    diag = prefs.get("diagnostics",{})
+    started = monotonic()
+    def stage(name):
+        elapsed = int(1000*(monotonic()-started))
+        diag["stage"] = name
+        diag.setdefault("timings_ms",{}).setdefault(name,elapsed)
     with device_guard(system):
         browser = connected_browser(browsers, device, shared=True)
         async with browser.api_pool.acquire(browser) as channel:
+            stage("tab")
             context = SimpleNamespace(action_tabs={url.split("#",1)[0]:"api:"+url},
                                       recovery_until=browser.recovery_until)
 
             async def run(kind, **fields):
+                stage("ready" if fields.get("check") else "clear" if fields.get("clearDraft") else kind)
+                if kind == "answer-box":
+                    diag["snapshots"] = diag.get("snapshots",0) + 1
                 return await evaluate(tab, dict(url=url,kind=kind,selector=selectors[kind],**fields),
                                       browser=context, rules=rules, system=system)
 
@@ -96,22 +106,28 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                 else:
                     target = None
             reuse = bool(target)
+            diag["reused"] = reuse
             async with request_tab(browser,url,target,channel) as (target,tab):
                 await wait_control(run,"input-box",22,check=True,fresh=not reuse)
                 if not reuse:
-                    for path in paths:
+                    for name,path in zip(("models","thinking"),paths):
                         if path:
-                            await apply_steps(tab,url,path)
+                            stage(name)
+                            await apply_steps(tab,url,path,diagnostics=diag)
                 before = await snapshot(run)
                 if reuse and digest(before["answer"]) != previous:
                     raise ValueError("conversation_changed")
                 pending = turns[offset:] if reuse else turns
+                stage("render")
                 message = render(pending)
                 if prefs["structured"]:
                     message += "\n\n" + FORMAT
                 for attempt in range(2):
+                    diag.update(attempt=attempt+1,message_chars=len(message))
                     before = await exchange(run,tab,context,url,system,before,message,output,prefs,selectors["input-box"])
+                    stage("decode")
                     raw = before["answer"]
+                    diag["reply_chars"] = len(raw)
                     answer = decode(raw) if prefs["structured"] else raw
                     if answer:
                         await output.write(answer,final=True)

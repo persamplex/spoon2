@@ -67,6 +67,22 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(marker, await r.text())
         self.assertEqual(len(self.calls),3)
 
+    async def test_safe_request_diagnostics(self):
+        data = dict(model=self.model,messages=[dict(role="user",content="private-message")])
+        with self.assertLogs("spoon2",level="INFO") as logs:
+            r = await self.http.post("/v1/chat/completions",headers=self.headers,json=data)
+            self.assertEqual(r.status,200)
+            bad = await self.http.post("/v1/chat/completions",headers=self.headers,
+                                       json=dict(data, max_completion_tokens=0))
+            self.assertEqual(bad.status,400)
+        records = [json.loads(entry.getMessage()) for entry in logs.records]
+        selected = [rec for rec in records if "req_"+rec["trace_id"]==r.headers["x-request-id"]]
+        self.assertEqual([rec["event"] for rec in selected],["api.plan","api.browser","api.request"])
+        self.assertEqual(selected[0]["input_chars"],15)
+        self.assertEqual(records[-1]["outcome"],"invalid_value")
+        for value in ("private-message",self.created["key"],"سلام",self.model):
+            self.assertNotIn(value,json.dumps(records,ensure_ascii=False))
+
     async def test_opencode_options(self):
         data = dict(model=self.model, messages=[dict(role="user",content="hello")],
                     max_completion_tokens=50, temperature=0, top_p=1, tools=[],

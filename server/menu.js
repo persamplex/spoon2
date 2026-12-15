@@ -48,25 +48,25 @@ async ({url, key, steps}) => {
   }
   if (steps) {
     for (const [index, [css, text]] of steps.entries()) {
-      const deadline = performance.now() + 1800;
+      const deadline = performance.now() + 3500;
       while (true) {
-        if (location.origin !== origin) return {error:'wrong_tab'};
+        if (location.origin !== origin) return {step:index+1,error:'wrong_tab'};
         let matches;
-        try { matches = find(css, text); } catch { return {error:'invalid_selector'}; }
+        try { matches = find(css, text); } catch { return {step:index+1,error:'invalid_selector'}; }
         if (matches.length === 1) {
           const el = matches[0];
           if (el.matches('input[type=range]')) {
-            if (!text || !Number.isFinite(Number(text)) || !text.trim()) return {error:'option_missing'};
+            if (!text || !Number.isFinite(Number(text)) || !text.trim()) return {step:index+1,error:'option_missing'};
             const probe = el.cloneNode();
             probe.value = text;
-            if (Number(probe.value) !== Number(text) || !probe.checkValidity()) return {error:'option_missing'};
+            if (Number(probe.value) !== Number(text) || !probe.checkValidity()) return {step:index+1,error:'option_missing'};
             Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el, text);
             for (const type of ['input','change']) el.dispatchEvent(new Event(type, {bubbles:true}));
             await wait(120);
-            if (el.isConnected && Number(el.value) !== Number(text)) return {error:'option_missing'};
+            if (el.isConnected && Number(el.value) !== Number(text)) return {step:index+1,error:'option_missing'};
           } else if (el instanceof HTMLSelectElement) {
             const options = [...el.options].filter(o => !o.matches(':disabled,[hidden]') && o.label === text);
-            if (options.length !== 1) return {error:'option_missing'};
+            if (options.length !== 1) return {step:index+1,error:'option_missing'};
             el.selectedIndex = options[0].index;
             for (const name of ['input','change']) el.dispatchEvent(new Event(name, {bubbles:true}));
           } else if (el.getAttribute('aria-expanded') !== 'true' || index === steps.length - 1) {
@@ -74,7 +74,7 @@ async ({url, key, steps}) => {
           }
           break;
         }
-        if (performance.now() > deadline) return {error:matches.length ? 'ambiguous_selector' : 'option_missing'};
+        if (performance.now() > deadline) return {step:index+1,error:matches.length ? 'ambiguous_selector' : 'option_missing'};
         await wait(75);
       }
       await wait(125);

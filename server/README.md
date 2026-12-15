@@ -312,3 +312,22 @@ in addition to the HTTP dependencies. Docker caches o200k_base at build time.
   do not control the website. Reasoning effort uses configured site menus.
   Storage, previous_response_id, built-in hosted tools, logprobs, media
   and non-text endpoints are unavailable.
+
+### Investigating a generation failure
+
+Match the x-request-id header (without req_) to Site Logs and the container
+trace_id. Filter with docker compose logs --since 15m spoon2 | grep -F ID.
+api.plan describes the size and options of a routed request. api.browser
+reports the last stage, first arrival times in milliseconds since dispatch,
+tab reuse, attempt, snapshot count and available length diagnostics. Browser
+lengths use JavaScript UTF-16 units while Python counts Unicode code points.
+api.request reports endpoint, HTTP status, outcome and total duration.
+A stream can end with stream_interrupted after HTTP 200.
+
+For input_protected_draft, inspect the composer for unrelated attachments.
+A sole EcoGPT pasted-text card is checked against its full document text
+on insertion and immediately before the click. A previous tool prompt with
+the Spoon2 envelope can be cleared on API draft recovery. A mismatching
+preview alone never authorizes a send. For option_missing check the models
+or thinking stage and the one-based menu_step before re-recording a choice.
+Never include prompt bodies, page contents, credentials or selectors in logs.
