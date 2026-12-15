@@ -95,8 +95,15 @@ class DeviceRegistry:
             return db.execute("DELETE FROM devices WHERE id = ?", (identifier,)).rowcount == 1
 
     def seen(self, identifier, timestamp):
-        with closing(self.connect()) as db, db:
-            db.execute("UPDATE devices SET last_seen = ? WHERE id = ?", (timestamp, identifier))
+        # A timestamp can wait until the next heartbeat. A busy database
+        # must not tear down the bridge and discard its in-memory tab state.
+        try:
+            with closing(self.connect()) as db, db:
+                db.execute("PRAGMA busy_timeout = 50")
+                db.execute("UPDATE devices SET last_seen = ? WHERE id = ?", (timestamp, identifier))
+        except sqlite3.OperationalError as exc:
+            if getattr(exc,"sqlite_errorcode",0) not in (sqlite3.SQLITE_BUSY,sqlite3.SQLITE_LOCKED):
+                raise
 
     def snapshots(self, devices):
         online = {device.id: device.snapshot() for device in devices}

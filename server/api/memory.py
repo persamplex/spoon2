@@ -7,7 +7,7 @@ from time import monotonic
 from websockets.exceptions import ConnectionClosed
 
 from api.keys import digest
-from api.page_pool import track
+from api.page_pool import FASTPASS, track
 from browser_tabs import IDLE_SECONDS, attached, command, forget, pages, web_origin
 
 
@@ -38,6 +38,7 @@ def remember(browser, target, url, scope, turns, raw):
 @asynccontextmanager
 async def request_tab(browser, url, target, socket):
     defer_close = False
+    fresh = not target or browser.action_tabs.get(url.split("#",1)[0]+"#spoon2-idle-"+target) == target
     if not target:
         created = await command(socket, "Target.createTarget", {"url": url, "background": True})
         target = created["targetId"]
@@ -52,13 +53,18 @@ async def request_tab(browser, url, target, socket):
     except ValueError as exc:
         if str(exc) == "input_not_empty":
             # Never close a reserved editor if a draft appeared after the check.
-            forget(browser,target)
+            if fresh and web_origin(url)[1] == FASTPASS:
+                track(browser,target,url,"idle")
+                browser.idle_pages[target] = url
+            else:
+                forget(browser,target)
         if str(exc) in ("no_reply","answer_incomplete","browser_busy","conversation_changed"):
             # A late answer may still arrive. Let guarded maintenance decide.
             defer_close = True
         raise
     finally:
-        unclaimed = target not in browser.conversations and target in browser.owned_tabs
+        unclaimed = (target not in browser.conversations and target not in browser.idle_pages
+                     and target in browser.owned_tabs)
         if unclaimed:
             browser.api_used[target] = (url, monotonic() if defer_close else float("-inf"))
         if unclaimed and not defer_close:

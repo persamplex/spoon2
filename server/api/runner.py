@@ -8,7 +8,7 @@ from time import monotonic
 
 from api.keys import digest
 from api.memory import continuation, remember, request_tab
-from api.page_pool import claim_idle, remember_input
+from api.page_pool import FASTPASS, claim_idle, remember_input
 from api.protocol import render, Problem
 from api.reply import CORRECT, FORMAT, Output, decode, partial
 from browser_tabs import attached, command, pages, web_origin
@@ -17,8 +17,6 @@ from site_choices import apply_steps
 from sites import connected_browser
 from system_rules import REPLY_TIMEOUT, device_guard, trigger
 
-
-FASTPASS = "chats-ai.fastpass-panel.ir"
 
 # Read-only diagnostics after a slow project navigation, before any input.
 EDITOR_STATE = """url => {
@@ -226,8 +224,10 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
             reuse = bool(target)
             diag["reused"] = reuse
             if not reuse and prefs.get("idle_page"):
+                stage("idle")
                 target = await claim_idle(browser,channel,url,selectors["input-box"],diag)
                 diag["preloaded"] = bool(target)
+            diag["tab_source"] = "conversation" if reuse else "idle" if target else "new"
             async with request_tab(browser,url,target,channel) as (target,tab):
                 await prepare_editor(run,tab,url,not reuse,diag)
                 pending = list(history[offset:]) if reuse else turns

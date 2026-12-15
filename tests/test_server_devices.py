@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import re
+import sqlite3
 from pathlib import Path
 import sys
 import tempfile
@@ -164,6 +165,14 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
                              {"type": "auth.ok"})
             first, = (await self.list_devices())["devices"]
             self.assertTrue(first["online"])
+            blocker = sqlite3.connect(self.settings.device_db)
+            try:
+                blocker.execute("BEGIN IMMEDIATE")
+                await asyncio.sleep(.35)
+                self.assertIsNone(socket.close_code)
+                self.assertTrue((await self.list_devices())["devices"][0]["online"])
+            finally:
+                blocker.close()
             async with asyncio.timeout(3):
                 while True:
                     row, = (await self.list_devices())["devices"]

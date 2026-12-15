@@ -229,6 +229,81 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(other.idle_pages)
         self.assertEqual(set(tabs),{"personal",one,two})
 
+    async def test_fastpass_model_change_selects_on_ready_spare(self):
+        import asyncio
+        from types import SimpleNamespace
+        from api import runner
+        from api.memory import remember
+        from api.page_pool import track
+        browser = self.browser
+        browser.socket = SimpleNamespace(recv=asyncio.Queue().get)
+        url = "https://chats-ai.fastpass-panel.ir/g/demo/project"
+        remember(browser,"chat",url,"first-model",[("user","first"),("assistant","hi")],"hi")
+        for target in ("loading","spare"):
+            track(browser,target,url,"idle")
+            browser.idle_pages[target] = url
+        self.enterContext(patch("api.page_pool.pages",return_value={t:{"url":url} for t in browser.idle_pages}))
+        self.enterContext(patch("api.page_pool.page_value",side_effect=["loading","ready"]))
+        self.enterContext(patch("browser_tabs.command",return_value={"sessionId":"fixture"}))
+        create = self.enterContext(patch("api.memory.command"))
+        select = self.enterContext(patch("api.runner.apply_steps"))
+        self.enterContext(patch("api.runner.command",return_value={}))
+        self.enterContext(patch("api.runner.evaluate",return_value=dict(answer="",count=0,busy=False)))
+        self.enterContext(patch("api.runner.receive",return_value=dict(answer="done")))
+        diag = {}
+        await runner.execute([browser],"next",site=(browser.device.id,url),
+            selectors={k:k for k in ("input-box","send-button","answer-box")},
+            paths=[["second-model"],[]],rules=[],system={},
+            turns=[("user","first"),("assistant","hi"),("user","next")],
+            prefs=dict(memory=True,idle_page=True,structured=False,diagnostics=diag),
+            scope="second-model",emit=None)
+        create.assert_not_awaited()
+        self.assertEqual(select.await_args.args[2],["second-model"])
+        self.assertEqual(diag["tab_source"],"idle")
+        self.assertEqual(set(browser.conversations),{"spare","chat"})
+        self.assertEqual(browser.idle_pages,{"loading":url})
+
+    async def test_fastpass_draft_does_not_spawn_duplicate_tabs(self):
+        from api.memory import request_tab
+        from api.page_pool import claim_idle,track
+        url = "https://chats-ai.fastpass-panel.ir/g/demo/project"
+        track(self.browser,"spare",url,"idle")
+        self.browser.idle_pages["spare"] = url
+        self.enterContext(patch("api.page_pool.pages",return_value={"spare":{"url":url}}))
+        self.enterContext(patch("api.page_pool.page_value",side_effect=["draft","loading","ready"]))
+        with self.assertRaisesRegex(ValueError,"input_not_empty"):
+            await claim_idle(self.browser,None,url,"#box")
+        self.assertEqual(await claim_idle(self.browser,None,url,"#box"),"spare")
+        with patch("browser_tabs.command",return_value={"sessionId":"fixture"}), patch("api.memory.command") as cmd:
+            with self.assertRaisesRegex(ValueError,"input_not_empty"):
+                async with request_tab(self.browser,url,"spare",None):
+                    raise ValueError("input_not_empty")
+            cmd.assert_not_awaited()
+        self.assertEqual(self.browser.idle_pages,{"spare":url})
+        self.assertNotIn("spare",self.browser.api_used)
+
+    async def test_spare_audit_recovers_only_recent_completed_project_echo(self):
+        from api.page_pool import maintain,remember_input,track
+        from api.keys import digest
+        url = "https://chats-ai.fastpass-panel.ir/g/demo/project"
+        track(self.browser,"spare",url,"idle")
+        self.browser.idle_pages["spare"] = url
+        prefs = dict(self.prefs,idle_page=True)
+        info = {"url":"about:blank"}
+        self.enterContext(patch("api.page_pool.pages",return_value={"spare":info}))
+        probe = self.enterContext(patch("api.page_pool.page_value",return_value="echo_cleared"))
+        with patch("api.page_pool.monotonic",return_value=0):
+            remember_input(self.browser,url,"old")
+        with patch("api.page_pool.monotonic",return_value=90):
+            remember_input(self.browser,url,"done")
+            await maintain(self.browser,prefs,[url],audit=True)
+            probe.assert_not_awaited()
+            info["url"] = url
+            await maintain(self.browser,prefs,[url],audit=True)
+            self.assertEqual(probe.await_args.kwargs["completed"],[digest("done")])
+            self.assertTrue(probe.await_args.kwargs["recoverEcho"])
+            self.assertEqual(self.browser.idle_pages,{"spare":url})
+
     async def test_probe_recovery_rechecks_before_claiming_and_never_repeats(self):
         from api.page_pool import claim_idle
         self.browser.idle_pages["spare"] = URL

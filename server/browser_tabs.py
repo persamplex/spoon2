@@ -145,7 +145,16 @@ IDLE_CHECK = """({url, ms, apiChat=false}) => {
   if (location.href !== url || !document.hidden || document.hasFocus() ||
       last?.name !== 'hidden' || performance.now() - last.startTime < ms ||
       document.readyState !== 'complete' || document.pictureInPictureElement ||
-      document.querySelector('[aria-busy=true],iframe,[data-streaming=true],[data-testid=composer-stop]')) return false;
+      document.querySelector('[aria-busy=true],[data-streaming=true],[data-testid=composer-stop]')) return false;
+  const project = apiChat && location.hostname === 'chats-ai.fastpass-panel.ir';
+  if (project && document.querySelector('[data-talvt-turn-state]:not([data-talvt-turn-state=complete]),' +
+      'form button[data-testid=stop-button],form button[aria-label^="Stop" i]')) return false;
+  // Completed Fastpass replies retain a hidden renderer sandbox indefinitely.
+  for (const frame of document.querySelectorAll('iframe')) {
+    if (!project || !frame.hidden || frame.title !== 'DIL execution sandbox' ||
+        frame.sandbox.value !== 'allow-scripts' || frame.offsetHeight || frame.offsetWidth ||
+        !document.querySelector('[data-talvt-turn-state=complete] [data-response-body]')) return false;
+  }
   // EcoGPT automatically opens a sign-in prompt in background chats. Only
   // exempt its empty email form. All field and media checks still apply.
   for (const modal of document.querySelectorAll('dialog[open],[aria-modal=true]')) {

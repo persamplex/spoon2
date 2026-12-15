@@ -176,6 +176,25 @@ async function inspectIdleGuard(browser) {
   assert.equal(await apiIdle(),true);
   await page.locator("input").fill("draft@example.test");
   assert.equal(await apiIdle(),false);
+  const project = "https://chats-ai.fastpass-panel.ir/g/test/c/1";
+  await page.route(project, route => route.fulfill({contentType:"text/html",body:
+    '<section data-talvt-turn-state="complete"><p data-response-body>Done</p></section>' +
+    '<iframe hidden title="DIL execution sandbox" sandbox="allow-scripts"></iframe>'}));
+  await page.goto(project);
+  await page.evaluate(() => {
+    Object.defineProperty(document,"hidden",{value:true});
+    document.hasFocus = () => false;
+    performance.getEntriesByType = () => [{name:"hidden",startTime:-910000}];
+  });
+  assert.equal(await idle(),false);
+  assert.equal(await apiIdle(),true);
+  await page.locator("section").evaluate(el => el.dataset.talvtTurnState = "in_progress");
+  assert.equal(await apiIdle(),false);
+  await page.locator("section").evaluate(el => el.dataset.talvtTurnState = "complete");
+  await page.locator("iframe").evaluate(el => el.hidden = false);
+  assert.equal(await apiIdle(),false);
+  await page.locator("iframe").evaluate(el => {el.hidden = true; el.title = "Other";});
+  assert.equal(await apiIdle(),false);
   await page.setContent("");
   await page.evaluate(() => { performance.getEntriesByType = () => []; });
   assert.equal(await idle(), false);
@@ -370,8 +389,11 @@ async function inspectFastpassProject(browser) {
   const echoed = {...recover, completed:[hash]};
   await fill("old input!");
   assert.equal(await run(clean, echoed), "draft");
+  assert.equal(await run(clean, {...input, recoverEcho:true, completed:[hash]}), "draft");
   await fill("old input");
   assert.equal(await run(clean, recover), "draft");
+  assert.equal(await run(clean, {...input, recoverEcho:true, completed:[hash]}), "echo_cleared");
+  await fill("old input");
   assert.equal(await run(clean, echoed), "echo_cleared");
   assert.equal(await run(clean, input), "ready");
   await page.evaluate(`void (${learn})(${JSON.stringify({url,key:"lesson",challenge:"123456"})})`);

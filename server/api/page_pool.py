@@ -5,6 +5,7 @@ import sqlite3
 from collections import Counter
 from contextlib import closing, suppress
 from time import monotonic
+from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 
@@ -12,11 +13,14 @@ from api.catalog import options
 from api.keys import digest
 from browser_tabs import IDLE_CHECK, attached, command, forget, pages, web_origin
 from site_browser_actions import challenge_message
+from sites import FASTPASS_EDITOR
 from trace_log import trace
+
+FASTPASS = "chats-ai.fastpass-panel.ir"
 
 
 # A preloaded target must still be a clean start page, not a chat or a user draft.
-CLEAN = r"""async ({url, selector, recoverProbe=false, completed=[]}) => {
+CLEAN = r"""async ({url, selector, recoverProbe=false, recoverEcho=false, completed=[]}) => {
   const expected = new URL(url);
   if (location.origin !== expected.origin || location.pathname !== expected.pathname ||
       location.search !== expected.search || location.hash !== expected.hash) return 'navigated';
@@ -44,7 +48,7 @@ CLEAN = r"""async ({url, selector, recoverProbe=false, completed=[]}) => {
     ![...document.querySelectorAll('input[type=file]')].some(el => el.files.length) &&
     box.textContent === text.replace(/\n/g,'') &&
     !box.querySelector(':not(p,br,span[data-prompt-literal-paste]),[contenteditable=false]');
-  if (!recoverProbe || location.hostname !== 'chats-ai.fastpass-panel.ir' ||
+  if (!(recoverProbe || (recoverEcho && !probe)) || location.hostname !== 'chats-ai.fastpass-panel.ir' ||
       document.hasFocus() || !box.isContentEditable ||
       !box.matches('form [data-composer-input] .ProseMirror') || !intact()) return 'draft';
   if (!probe) {
@@ -72,6 +76,11 @@ def remember_input(browser, url, message):
     browser.completed_inputs[url] = [*recent[-3:], (now, digest(message.replace("\r\n","\n").strip()))]
 
 
+def completed_inputs(browser, url, max_age=900):
+    now = monotonic()
+    return [value for stamp, value in browser.completed_inputs.get(url, ()) if now - stamp < max_age]
+
+
 def track(browser, target, url, kind):
     key = url.split("#",1)[0] + "#spoon2-" + kind + "-" + target
     if browser.registry:
@@ -97,52 +106,74 @@ async def test_page(channel, target, script, **fields):
     return await page_value(channel, target, script, **fields) is True
 
 
+async def check_spare(browser, channel, target, url, selector, diag):
+    info = (await pages(browser,channel=channel)).get(target)
+    if info and info["url"] in ("","about:blank"):
+        return "loading"
+    if not info or web_origin(info["url"]) != web_origin(url):
+        forget(browser,target)
+        return "gone"
+    if info.get("attached"):
+        return "attached"
+    completed = completed_inputs(browser,url)
+    while True:
+        state = await page_value(channel,target,CLEAN,url=url,selector=selector,
+                                 completed=completed,
+                                 recoverProbe=not (diag.get("probe_cleanup") or diag.get("echo_cleanup")))
+        if state not in ("probe_cleared","echo_cleared"):
+            return state
+        diag["echo_cleanup" if state == "echo_cleared" else "probe_cleanup"] = True
+        # Re-read after the framework has settled. Never delete twice.
+        await asyncio.sleep(.15)
+
+
 async def claim_idle(browser, channel, url, selector, diagnostics=None):
     diag = diagnostics if diagnostics is not None else {}
     diag["idle_result"] = "empty"
-    for target, site in list(browser.idle_pages.items()):
-        # Reserve synchronously before any CDP round trip.
-        if site != url or browser.idle_pages.pop(target,None) != url:
-            continue
-        claimed = False
-        state = "unavailable"
-        try:
-            async with asyncio.timeout(3):
-                info = (await pages(browser,channel=channel)).get(target)
-                if not info or web_origin(info["url"]) != web_origin(url):
-                    state = "gone"
-                    forget(browser,target)
-                    continue
-                if info.get("attached"):
-                    state = "attached"
-                    continue
-                completed = [value for stamp, value in browser.completed_inputs.get(url, ())
-                             if monotonic() - stamp < 900]
-                for _ in range(6):
-                    state = await page_value(channel,target,CLEAN,url=url,selector=selector,
-                                             completed=completed,
-                                             recoverProbe=not (diag.get("probe_cleanup") or diag.get("echo_cleanup")))
-                    if state in ("probe_cleared","echo_cleared"):
-                        # Re-read after the framework has settled. Never delete twice.
-                        diag["echo_cleanup" if state == "echo_cleared" else "probe_cleanup"] = True
-                        state = "loading"
-                    if state != "loading":
-                        break
-                    await asyncio.sleep(.15)
+    project = urlsplit(url).hostname == FASTPASS
+    deadline = monotonic() + (22 if project else 3)
+    candidates = [t for t,site in browser.idle_pages.items() if site == url]
+    draft = False
+    while candidates:
+        loading = []
+        for target in candidates:
+            # Reserve synchronously before any CDP round trip. Try all ready
+            # spares before waiting on a project that is still hydrating.
+            if browser.idle_pages.get(target) != url:
+                continue
+            del browser.idle_pages[target]
+            state = "unavailable"
+            try:
+                async with asyncio.timeout(3):
+                    state = await check_spare(browser,channel,target,url,selector,diag)
                 if state == "ready":
-                    claimed = True
                     return target
-                if state in ("navigated","conversation"):
-                    # Relinquish a page taken over by a user, including on reconnect.
+                if state == "loading":
+                    loading.append(target)
+                elif state == "draft":
+                    draft = True
+                elif state in ("navigated","conversation"):
                     forget(browser,target)
-                    continue
-        except (ValueError, KeyError, TimeoutError) as exc:
-            state = type(exc).__name__
-        finally:
-            diag["idle_result"] = state if state in ("ready","gone","attached","loading","ambiguous",
-                "navigated","conversation","draft","TimeoutError","ValueError","KeyError") else "unavailable"
-            if not claimed and target in browser.owned_tabs:
-                browser.idle_pages[target] = site
+            except (ValueError, KeyError, TimeoutError) as exc:
+                state = type(exc).__name__
+            finally:
+                diag["idle_result"] = state if state in ("ready","gone","attached","loading","ambiguous",
+                    "navigated","conversation","draft","TimeoutError","ValueError","KeyError") else "unavailable"
+                if state != "ready" and target in browser.owned_tabs:
+                    browser.idle_pages[target] = url
+        if not loading:
+            break
+        if monotonic() >= deadline:
+            if project:
+                raise ValueError("element_missing")
+            break
+        candidates = loading
+        await asyncio.sleep(.25 if project else .15)
+    if project and draft:
+        # Project drafts mirror across tabs. Another cold start will copy
+        # the same draft, cost a navigation and leave an orphan.
+        diag["idle_result"] = "draft"
+        raise ValueError("input_not_empty")
     return None
 
 
@@ -197,9 +228,21 @@ async def maintain(browser, prefs, sites, *, audit=False, retire=True):
         for target in list(browser.idle_pages) + list(browser.api_used):
             url = browser.idle_pages.get(target) or browser.api_used[target][0]
             info = tabs.get(target)
+            if info and target in browser.idle_pages and info["url"] in ("","about:blank"):
+                continue
             if not info or web_origin(info["url"]) != web_origin(url):
                 forget(browser,target)
                 continue
+            # Clear only an exact, recent echo on a never-visible project
+            # spare before a reconnect can discard the in-memory fingerprint.
+            if (audit and target not in due and target in browser.idle_pages and
+                    not info.get("attached") and info["url"] == url and urlsplit(url).hostname == FASTPASS
+                    and (recent := completed_inputs(browser,url,max_age=60))):
+                with suppress(ValueError,KeyError):
+                    state = await page_value(browser.socket,target,CLEAN,url=url,selector=FASTPASS_EDITOR,
+                                             completed=recent,recoverEcho=True)
+                    if state == "echo_cleared":
+                        trace("api.page",browser.device.id,action="echo_cleared")
             if target not in due or info.get("attached") or len(tabs) < 2:
                 continue
             if not budget:
