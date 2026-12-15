@@ -73,7 +73,10 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   catch { return {error: "invalid_selector"}; }
   if (kind === "answer-box" && matches.length > 1 && gap)
     matches = [...matches].filter(el => !el.closest('[inert],[hidden],[aria-hidden=true]'));
-  if ((snapshot || selector === ".ds-markdown") && kind === "answer-box" && matches.length) matches = [matches[matches.length-1]];
+  const responseBody = selector === "[data-chatgpt-assistant-response] [data-response-body]";
+  if (responseBody && kind === "answer-box") matches = [...matches].filter(usable);
+  if ((snapshot || responseBody || selector === ".ds-markdown") && kind === "answer-box" && matches.length)
+    matches = [matches[matches.length-1]];
   if (matches.length !== 1) return {error: matches.length ? "ambiguous_selector" : "element_missing"};
   const element = matches[0];
   const visible = element instanceof HTMLElement && element.checkVisibility({

@@ -135,8 +135,13 @@ export function mountSiteActions(root, lifetime, request) {
     instructions.hidden = false;
     instructions.textContent = "Opening the website on the connected device…";
     function onProgress(progress) {
-      if (progress === "auto_detect_ready" && view === current && !operation.signal.aborted) {
-        instructions.textContent = automatic ? "Detecting controls and verifying with one numeric message…" : "Switch to the website on the connected device. Type a message, click Send, and wait for the reply. Auto Detect listens for up to 45 seconds.";
+      if (view !== current || operation.signal.aborted) return;
+      if (progress === "auto_detect_sent") {
+        instructions.textContent = "Number sent. Waiting for the website’s reply…";
+      } else if (progress === "auto_detect_checking") {
+        instructions.textContent = "Reply received. Checking the answer…";
+      } else if (progress === "auto_detect_ready") {
+        instructions.textContent = automatic ? "Finding the editor and Send button…" : "Switch to the website on the connected device. Type a message, click Send, and wait for the reply. Auto Detect listens for up to 45 seconds.";
       }
     }
     try {

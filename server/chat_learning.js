@@ -4,13 +4,15 @@
 
   const controls = 'button,[role=button],input[type=submit],input[type=button],[data-testid*=send i],.ds-icon-button,[tabindex]:has(svg),div:has(> svg),span:has(> svg)';
   const editors = 'textarea,input:not([type]),input[type=text],input[type=search],[contenteditable]:not([contenteditable=false])';
+  const responseBody = '[data-chatgpt-assistant-response] [data-response-body]';
   const assistant = [
+    '[data-chatgpt-assistant-response]',
     '[data-message-author-role=assistant]', '[data-role=assistant]', '[data-author=assistant]',
     '[data-role=bot]', '[data-sender=bot]', '[data-author=model]', '[data-testid*=assistant i]',
     '.assistant-answer', '.assistant-message', '.bot-message', '.message-assistant',
     'model-response', '[class*=assistantMessage i]', '[class*=botMessage i]'
   ].join(',');
-  const body = '.markdown,.markdown-body,.prose,.ds-markdown,.markdown-main-panel,[data-message-content],[class*=markdown i]';
+  const body = responseBody + ',.markdown,.markdown-body,.prose,.ds-markdown,.markdown-main-panel,[data-message-content],[class*=markdown i]';
   const transcript = '[role=log],main,[role=main],[class*=conversation i],[class*=messages i]';
   const exclude = 'form,nav,aside,button,[role=button],[role=status],[role=alert],[role=dialog],pre,code,' +
     '[data-role=user],[data-message-author-role=user],[data-author=user],.user-message,[aria-hidden=true],[inert]';
@@ -86,6 +88,8 @@
 
   // Select the newest turn even when replies are nested in separate articles.
   function latest(el) {
+    const response = el.closest(responseBody);
+    if (response && response === all(responseBody).filter(visible).at(-1)) return responseBody;
     const block = el.closest('.ds-markdown');
     if (block && block === all('.ds-markdown').at(-1)) return '.ds-markdown';
     for (const base of bases(el, true)) {
@@ -161,6 +165,8 @@
     submitted = true;
     baseline = new Set(all(assistant + ',' + body));
     observer.takeRecords();
+    // Text may already be mounted when its parent becomes visible.
+    if (challenge) timer = setTimeout(settle, 300);
   }
   function onClick(event) {
     if (!event.isTrusted || !field || submitted) return;
@@ -183,7 +189,7 @@
     if (el.closest('[data-role=user],[data-message-author-role=user],[data-author=user],.user-message')) sawUser = true;
     if (el.closest(exclude) || el.closest(editors)) return;
     const role = el.closest(assistant);
-    const content = el.closest('.ds-markdown,.markdown-body,.markdown-main-panel,[data-message-content],.markdown,.prose') || el.closest(body);
+    const content = el.closest(responseBody) || el.closest('.ds-markdown,.markdown-body,.markdown-main-panel,[data-message-content],.markdown,.prose') || el.closest(body);
     const log = el.closest(transcript);
     let target = content || role || (log && el.closest('article,[data-message-id],.message,.bubble,[role=listitem]'));
     if (!target && log?.matches('[role=log]') && el !== log) {
@@ -200,13 +206,15 @@
   function settle() {
     if (location.origin !== origin) return finish({error:'wrong_tab'});
     if (challenge) {
+      const newest = all(responseBody).filter(visible).at(-1);
+      if (newest && !baseline.has(newest)) consider(newest);
       const exact = [...changed.keys()].filter(el => el.isConnected && visible(el) &&
         !baseline.has(el) && el.innerText.trim() === challenge && !el.closest('[aria-busy=true],[data-streaming=true]'));
       for (const el of exact.reverse()) {
         const css = latest(el);
         if (css) return finish({selectors:{...selectors,'answer-box':css}});
       }
-      if (exact.length || changed.size) timer = setTimeout(settle, 400);
+      timer = setTimeout(settle, 350);
       return;
     }
     const candidates = [...changed].filter(([el, info]) =>

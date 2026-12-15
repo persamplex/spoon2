@@ -71,10 +71,14 @@ async def learn_chat(browser, url, on_ready=None, *, automatic=False, rules=(), 
         challenge = str(100000 + secrets.randbelow(900000)) if automatic else None
         async def prepare(key):
             await probe(tab, url, key, challenge, browser, rules, system)
+            if on_ready:
+                await on_ready("auto_detect_sent")
         result = await observe(tab, url, LEARN, on_ready, challenge, prepare if automatic else None)
         selectors = result.get("selectors")
         if not isinstance(selectors, dict):
             raise ValueError("browser_command_failed")
+        if automatic and on_ready and "answer-box" in selectors:
+            await on_ready("auto_detect_checking")
         passed = {}
         for kind in KINDS:
             if kind not in selectors:
