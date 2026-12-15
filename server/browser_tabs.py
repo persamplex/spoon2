@@ -51,7 +51,12 @@ def restore_tabs(browser, registry):
     browser.action_tabs = registry.managed_tabs(browser.device.id)
     browser.owned_tabs = dict.fromkeys(browser.action_tabs.values(), monotonic() + IDLE_SECONDS)
     for key,target in browser.action_tabs.items():
-        if key.endswith("#spoon2-idle-"+target):
+        if key.endswith("#spoon2-api-"+target):
+            # Conversation fingerprints do not survive a reconnect. The page
+            # still needs the API expiry guard, including its visibility age.
+            browser.api_used[target] = (key.split("#")[0], float("-inf"))
+            browser.owned_tabs[target] = float("inf")
+        elif key.endswith("#spoon2-idle-"+target):
             browser.idle_pages[target] = key.split("#")[0]
             browser.owned_tabs[target] = float("inf")
 
@@ -148,8 +153,17 @@ IDLE_CHECK = """({url, ms, apiChat=false}) => {
         modal.querySelectorAll('input').length !== 1 || !modal.querySelector('form input[type=email]') ||
         modal.querySelector('textarea,[contenteditable=true],select')) return false;
   }
-  const busy = el => el.matches('audio,video') ? !el.paused :
-    el.isContentEditable ? el.textContent.trim() || el.querySelector('img,video') : el.value;
+  if (location.hostname === 'gapgpt.ir' &&
+      [...document.querySelectorAll('.composer-trailing button')].some(button =>
+        button.querySelector('i')?.textContent.trim() === 'stop' ||
+        /توقف پاسخ|stop (generating|response)/i.test(button.getAttribute('aria-label') || ''))) return false;
+  const busy = el => {
+    // GapGPT's read-only Quasar dropdowns mirror their selected option.
+    if (location.hostname === 'gapgpt.ir' && el.matches('input.q-select__focus-target[readonly]') &&
+        el.value === el.defaultValue) return false;
+    return el.matches('audio,video') ? !el.paused :
+      el.isContentEditable ? el.textContent.trim() || el.querySelector('img,video') : el.value;
+  };
   return ![...document.querySelectorAll('audio,video,textarea,[contenteditable]:not([contenteditable=false]),' +
     'input:not([type=hidden],[type=button],[type=submit],[type=checkbox],[type=radio],[type=range],[type=color])')].some(busy);
 }"""

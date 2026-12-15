@@ -27,6 +27,9 @@ def track(browser, target, url, kind):
     key = url.split("#",1)[0] + "#spoon2-" + kind + "-" + target
     if browser.registry:
         browser.registry.track_tab(browser.device.id,target,key)
+    for old, existing in list(browser.action_tabs.items()):
+        if existing == target and old != key:
+            del browser.action_tabs[old]
     browser.action_tabs[key] = target
     # The general panel heartbeat must never retire a reserved or in-flight tab.
     browser.owned_tabs[target] = float("inf")
@@ -61,7 +64,10 @@ async def claim_idle(browser, channel, url, selector):
 async def preload(browser, channel, sites, wanted):
     # Create one page per pass and reserve the target before the next request.
     counts = Counter(browser.idle_pages.values())
+    occupied = {url for url, _ in browser.api_used.values()}
     for url in sites:
+        if url in occupied:
+            continue
         if counts[url] < wanted:
             target = (await command(channel,"Target.createTarget",{"url":url,"background":True}))["targetId"]
             track(browser,target,url,"idle")
@@ -80,22 +86,30 @@ async def maintain(browser, prefs, sites, *, audit=False):
         if url not in sites or counts[url] > wanted:
             due[target] = (url,0)
             counts[url] -= 1
-    for target,(url,used) in browser.api_used.items():
-        if not prefs["memory"] or url not in sites:
+    # Only the newest completed chat per site stays warm. In-flight tabs
+    # are absent from api_used and protected by the operator lock.
+    warm = set()
+    for target,(url,used) in sorted(browser.api_used.items(), key=lambda row: -row[1][1]):
+        if used == float("-inf"):
+            due[target] = (url, prefs["keep_seconds"] if prefs["keep_alive"] else 120)
+        elif not prefs["memory"] or url not in sites:
             due[target] = (url,0)
         elif prefs["keep_alive"] and now-used >= prefs["keep_seconds"]:
             due[target] = (url,prefs["keep_seconds"])
-    missing = any(counts[url] < wanted for url in sites)
+        elif url in warm:
+            due[target] = (url,0)
+        else:
+            warm.add(url)
+    occupied = {url for url, _ in browser.api_used.values()}
+    missing = any(counts[url] < wanted and url not in occupied for url in sites)
     if browser.operator_lock.locked():
-        # Refill while a reply is streaming, using the existing CDP reader.
-        if missing and browser.api_pool.active and not browser.api_pool.slots.locked():
-            async with asyncio.timeout(4), browser.api_pool.acquire(browser) as channel:
-                await preload(browser,channel,sites,wanted)
+        # Wait until requests finish before deciding whether a spare is needed.
         return
     if not due and not missing and not (audit and (browser.api_used or browser.idle_pages)):
         return
     async with browser.operator_lock, asyncio.timeout(4):
         tabs = await pages(browser)
+        budget = 3
         for target in list(browser.idle_pages) + list(browser.api_used):
             url = browser.idle_pages.get(target) or browser.api_used[target][0]
             info = tabs.get(target)
@@ -104,6 +118,12 @@ async def maintain(browser, prefs, sites, *, audit=False):
                 continue
             if target not in due or info.get("attached") or len(tabs) < 2:
                 continue
+            if not budget:
+                break
+            budget -= 1
+            # Rotate protected targets so one draft cannot starve the queue.
+            pool = browser.api_used if target in browser.api_used else browser.idle_pages
+            pool[target] = pool.pop(target)
             _,seconds = due[target]
             # A user can close a page between listing and attaching.
             with suppress(ValueError,KeyError):
@@ -114,7 +134,8 @@ async def maintain(browser, prefs, sites, *, audit=False):
                         forget(browser,target)
                         tabs.pop(target)
                         trace("api.page",browser.device.id,action="retired",idle_seconds=seconds)
-        await preload(browser,browser.socket,sites,wanted)
+        if missing:
+            await preload(browser,browser.socket,sites,wanted)
 
 
 async def supervise(browser):

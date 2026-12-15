@@ -29,7 +29,6 @@ def continuation(browser, scope, turns, prefs):
 
 
 def remember(browser, target, url, scope, turns, raw):
-    track(browser,target,url,"api")
     browser.api_used[target] = (url,monotonic())
     browser.conversations[target] = (scope,len(turns),signature(turns),digest(raw))
 
@@ -39,14 +38,20 @@ async def request_tab(browser, url, target, socket):
     if not target:
         created = await command(socket, "Target.createTarget", {"url": url, "background": True})
         target = created["targetId"]
+    # Persist ownership before navigation / streaming can be interrupted.
+    track(browser,target,url,"api")
     try:
         async with attached(socket, target) as tab:
             yield target, tab
     finally:
         if target not in browser.conversations:
+            browser.api_used[target] = (url, float("-inf"))
             with suppress(TimeoutError, ConnectionClosed, ValueError, KeyError):
                 async with asyncio.timeout(3):
                     current = (await pages(browser,channel=socket)).get(target)
                     if current and web_origin(current["url"]) == web_origin(url):
-                        await command(socket, "Target.closeTarget", {"targetId":target})
-                    forget(browser,target)
+                        closed = await command(socket, "Target.closeTarget", {"targetId":target})
+                        if closed.get("success"):
+                            forget(browser,target)
+                    else:
+                        forget(browser,target)
