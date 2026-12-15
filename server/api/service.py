@@ -13,7 +13,7 @@ from trace_log import trace
 from time import monotonic
 
 
-async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None, details=None, replace_preview=False):
+async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None, details=None, replace_preview=False, on_sent=None):
     turns, effort = parse(data,responses)
     owner, site = identity
     with closing(registry.connect()) as db:
@@ -26,6 +26,8 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
                 prefs["tool_prompt"] = tool_guide(data,responses)
                 if prefs["repair"]:
                     prefs["check_reply"] = lambda raw: unpack(raw,data,responses,uid)
+        if owner == "ai-detection":
+            prefs.update(structured=False, panel_text=True, memory=False, on_sent=on_sent)
         if owner == "panel":
             if not prefs["playground"]:
                 raise ValueError("playground_disabled")

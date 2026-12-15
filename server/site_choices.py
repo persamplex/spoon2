@@ -48,10 +48,22 @@ def library(db, site, data):
                                                 (*site, name_of(previous))).rowcount:
                 raise ValueError("unknown_choice")
         count = db.execute("SELECT count(*) FROM site_choices" + where, site).fetchone()[0]
-        if count + len(items) > 64:
+        updates = [item for item in items if "replaceSteps" in item]
+        if count + len(items) - len(updates) > 64:
             raise ValueError("choice_limit")
         try:
             for item in items:
+                if "replaceSteps" in item:
+                    name = name_of(item.get("name"))
+                    row = db.execute("SELECT steps FROM site_choices" + where + " AND name=?",
+                                     (*site, name)).fetchone()
+                    if not row or json.loads(row[0]) != validate(item["replaceSteps"]):
+                        raise ValueError("choice_changed")
+                    changed = db.execute("UPDATE site_choices SET steps=?" + where + " AND name=? AND steps=?",
+                                         (json.dumps(validate(item.get("steps"))), *site, name, row[0]))
+                    if not changed.rowcount:
+                        raise ValueError("choice_changed")
+                    continue
                 db.execute("INSERT INTO site_choices VALUES (?,?,?,?,?)",
                            (*site, name_of(item.get("name")), json.dumps(validate(item.get("steps")))))
         except sqlite3.IntegrityError:

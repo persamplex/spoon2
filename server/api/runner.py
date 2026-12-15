@@ -204,6 +204,8 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                             if reuse and digest(before["answer"]) != previous:
                                 raise ValueError("conversation_changed")
                         await submit(run,message,selectors["input-box"],reserved=bool(diag.get("preloaded")))
+                    if prefs.get("on_sent"):
+                        await prefs["on_sent"]()
                     before = await receive(run,tab,context,url,system,before,output,prefs)
                     stage("decode")
                     raw = before["answer"]

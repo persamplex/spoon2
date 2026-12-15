@@ -1,4 +1,4 @@
-async ({url, key, steps}) => {
+async ({url, key, steps, scan}, inspect) => {
   const origin = new URL(url).origin;
   const control = 'button,[role=button],[role=combobox],[role=option],[role^=menuitem],[role=radio],[role=tab],[aria-haspopup],summary,select,input[type=range]';
   const group = '[role=menu],[role=listbox],[role=radiogroup],[role=tablist],[popover],ul,[data-radix-menu-content]';
@@ -99,6 +99,8 @@ async ({url, key, steps}) => {
     }
     return false;
   }
+  if (scan && inspect) return inspect(scan, {origin, control, group, enabled, label, describe,
+    find, power, powerChoices, sliderChoices});
   if (steps) {
     let resets = 0;
     for (const [index, [css, text]] of steps.entries()) {

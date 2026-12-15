@@ -11,3 +11,5 @@ open_tab.py
 !api/
 !api/*.py
 api/__pycache__/
+
+!ai_scan.js

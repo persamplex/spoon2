@@ -1,0 +1,78 @@
+import asyncio
+from contextlib import closing
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
+import ai_detection as ai
+from device_registry import DeviceRegistry
+
+
+class DetectionTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.db = DeviceRegistry(str(Path(folder)/"test.db"), "fixture")
+        device = self.db.add("Target")
+        self.site = device, "https://example.test/"
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO sites VALUES (?,?)", self.site)
+        self.browser = SimpleNamespace(device=SimpleNamespace(id=device), operator_lock=asyncio.Lock())
+        self.progress = AsyncMock()
+
+    def detect(self, kind):
+        data = dict(id=self.site[0], url=self.site[1], kind=kind)
+        return ai.detect(self.db, [self.browser], data, "fixture", self.progress)
+
+    async def test_unverified_blocks_scan_and_model(self):
+        with patch.object(ai, "inspect") as scan, patch.object(ai, "chat") as chat:
+            for kind in ai.PROMPTS:
+                with self.assertRaisesRegex(ValueError, "ai_unverified"):
+                    await self.detect(kind)
+            scan.assert_not_called()
+            chat.assert_not_called()
+
+    async def test_auto_menu_discovery(self):
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO verified_site_actions VALUES (?,?)", self.site)
+        first = dict(documentId=5, candidates=[dict(info=dict(id=1,type="open"),ref=["#private"])])
+        item = dict(name="High", steps=[["#private"],["#power","2"]])
+        second = dict(documentId=5,candidates=[dict(info=dict(id=1,type="slider"),choices=[item])])
+        replies = iter(['{"open":1}', '```json\n{"ids":[1]}\n```'])
+
+        async def answer(registry, browsers, body, identity, uid, emit, on_sent):
+            self.assertEqual(body["model"], "auto")
+            self.assertNotIn("#private", str(body))
+            await on_sent()
+            return next(replies)
+
+        with patch.object(ai, "inspect", side_effect=[first,{"opened":True},second,second]) as scan, \
+                patch.object(ai, "chat", side_effect=answer):
+            self.assertEqual(await self.detect("thinking"), {"items":[item]})
+            self.assertEqual(scan.await_args_list[1].args[-1], ["#private"])
+            self.assertIn("reading", [call.args[0] for call in self.progress.await_args_list])
+
+    def test_refuse_arbitrary_clicks_and_wrong_control_types(self):
+        rows = [dict(info=dict(id=1,type="editor"))]
+        for reply in ['{"open":"#delete"}','{"open":1}','{"ids":[99]}','{"ids":[true]}','bad']:
+            with self.assertRaisesRegex(ValueError, "ai_invalid"):
+                ai.decision(reply, rows, "models")
+        with self.assertRaisesRegex(ValueError, "ai_invalid"):
+            ai.decision('{"send":1}', rows, "chat")
+
+    def test_correct_stale_menu_path_without_losing_effort(self):
+        from site_choices import library
+        site = (*self.site, "thinking")
+        old, new = [["#old"]], [["#new"]]
+        with closing(self.db.connect()) as db, db:
+            library(db, site, dict(action="choice-save",items=[dict(name="Strong",steps=old)]))
+            library(db, site, dict(action="choice-map",name="Strong",level="high"))
+            update = dict(action="choice-save",items=[dict(name="Strong",steps=new,replaceSteps=old)])
+            result = library(db, site, update)
+            self.assertEqual(result["mapping"]["high"], "Strong")
+            self.assertEqual(result["items"][0]["steps"], new)
+            with self.assertRaisesRegex(ValueError, "choice_changed"):
+                library(db, site, update)

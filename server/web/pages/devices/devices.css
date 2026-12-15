@@ -340,3 +340,9 @@
 [data-efforts] > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .6rem; margin-top: .7rem; }
 [data-efforts] label { min-width: 0; font-size: .85rem; }
 [data-efforts] select { padding: .55rem; }
+
+[data-ai-detect] { color: var(--accent); }
+[data-error-library] > .card-heading { flex-wrap: wrap; gap: .5rem; }
+dialog.ai-progress { width: min(26rem, 90vw); }
+.ai-progress progress { display: block; width: 100%; height: .65rem; margin: 1rem 0; accent-color: var(--accent); }
+.ai-progress p { line-height: 1.5; min-height: 3em; }

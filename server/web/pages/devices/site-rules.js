@@ -1,3 +1,4 @@
+import { mountDetection } from "./ai-detection.js";
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 import { createCardList } from "../../shared/components/cards.js";
 
@@ -198,6 +199,11 @@ export function mountRules(root, lifetime, request) {
 
   tile.onclick = showLibrary;
   add.onclick = () => openRule();
+  mountDetection(errors.dialog, request, () => ({url:current?.url, kind:"error"}), result => {
+    openError();
+    selector.value = result.selector;
+    errors.notify("Selector found. Name and test the error before saving.", "success");
+  }, errors.notify);
   library.querySelector("[data-add-error]").onclick = () => openError();
   reaction.onchange = showWarning;
   errors.form.querySelector("[data-rule-test]").onclick = () => submit(errors, "rule-test", {selector:selector.value.trim()});

@@ -1,3 +1,4 @@
+import { mountDetection } from "./ai-detection.js";
 import { ruleMessage } from "./site-rules.js";
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 
@@ -66,12 +67,29 @@ export function mountSiteActions(root, lifetime, request) {
       field.button.disabled = !ready || !field.input.value.trim();
       field.row.toggleAttribute("data-passed", Boolean(field.proof));
     }
+    form.querySelector("[data-ai-detect]").disabled = !ready;
     final.disabled = !ready || fields.some(field => !field.proof);
     close.disabled = Boolean(view?.runningFinal);
     manual.hidden = !ready || !view?.fallback;
     learn.disabled = !view?.learning && !ready;
     learn.querySelector("span").textContent = view?.learning ? "Stop detection" : "Auto Detect";
   }
+
+  mountDetection(dialog, request, () => ({url:view?.url, kind:"chat"}), result => {
+    clearProofs();
+    let passed = 0;
+    for (const field of fields) {
+      const selector = result.selectors[field.kind];
+      if (selector) field.input.value = selector;
+      field.proof = result.proofs[field.kind];
+      if (field.proof) passed++;
+      field.status.textContent = field.proof ? "AI · Passed" : selector ? "Review and test" : "Not detected";
+    }
+    view.fallback = passed !== fields.length;
+    paint();
+    report(view.fallback ? "Review the remaining fields and test them manually." :
+      "All controls passed. Run the final test to verify and save.", view.fallback ? "warning" : "success");
+  }, report);
 
   function clearProofs() {
     for (const field of fields) {

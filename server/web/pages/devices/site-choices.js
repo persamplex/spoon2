@@ -1,7 +1,9 @@
+import { mountDetection } from "./ai-detection.js";
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 import { createCardList } from "../../shared/components/cards.js";
 
 const errors = {
+  choice_changed:"Saved steps changed. Reopen this menu and run detection again.",
   invalid_steps:"Use click(\"selector\") or click(\"selector\", \"label\") on each line.",
   invalid_name:"Enter a name of up to 64 characters.",
   reserved_name:"Default is reserved for the current site setting.",
@@ -80,19 +82,22 @@ export function mountChoices(root, request) {
     show(form, (item ? "Edit " : "Add ") + (kind === "models" ? "model" : "thinking level"));
     name.focus();
   }
-  function reviewMenu(result) {
-    const seen = new Set(items.map(item => item.name.toLowerCase()));
+  function reviewMenu(result, refresh = false) {
+    const saved = new Map(items.map(item => [item.name.toLowerCase(), item]));
+    const seen = new Set();
     const options = get("[data-options]");
     options.replaceChildren();
     for (const item of result.items) {
       const key = item.name.toLowerCase();
-      if (seen.has(key)) continue;
+      const existing = saved.get(key);
+      if (seen.has(key) || (existing && (!refresh ||
+          JSON.stringify(existing.steps) === JSON.stringify(item.steps)))) continue;
       seen.add(key);
       const label = document.createElement("label"), box = document.createElement("input");
       box.type = "checkbox";
-      box.checked = true;
-      box.value = JSON.stringify(item);
-      label.append(box, item.name);
+      box.checked = !existing;
+      box.value = JSON.stringify(existing ? {...item,name:existing.name,replaceSteps:existing.steps} : item);
+      label.append(box, existing ? existing.name + " · Update saved steps" : item.name);
       options.append(label);
     }
     if (!options.childElementCount) {
@@ -158,6 +163,7 @@ export function mountChoices(root, request) {
     get("[data-options]").replaceChildren();
     form.reset();
   };
+  mountDetection(dialog, request, () => ({url, kind}), result => reviewMenu(result, true), notify);
   get("[data-record]").onclick = () => run("record", {}, reviewMenu);
   get("[data-import]").onclick = () => {
     const selected = [...review.querySelectorAll("input:checked")].map(box => JSON.parse(box.value));
