@@ -52,6 +52,7 @@ export function mountChoices(root, request) {
     dialog.scrollTop = 0;
   }
   function display(result) {
+    get("[data-options]").replaceChildren();
     items = result.items;
     render(items);
     show(library);
@@ -138,7 +139,11 @@ export function mountChoices(root, request) {
     if (library.hidden) show(library);
     else dialog.close();
   };
-  dialog.onclose = reset;
+  dialog.onclose = () => {
+    reset();
+    get("[data-options]").replaceChildren();
+    form.reset();
+  };
   get("[data-record]").onclick = () => run("record", {}, reviewMenu);
   get("[data-import]").onclick = () => {
     const selected = [...review.querySelectorAll("input:checked")].map(box => JSON.parse(box.value));

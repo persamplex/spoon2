@@ -553,6 +553,10 @@ async function inspect(browser, width, reducedMotion) {
     if (kind === "models") {
       await choices.locator("[data-add]").click();
       await choices.getByLabel("Name",{exact:true}).fill("Pro");
+      await choices.locator("textarea").fill("alert(1)");
+      await choices.locator("[data-test]").click();
+      await choices.getByText(/Use click/).waitFor();
+      await choices.locator(".notice-close").click();
       await choices.locator("textarea").fill('click("#pro");');
       await choices.getByRole("button",{name:"Save",exact:true}).click();
       await choices.getByText("Pro",{exact:true}).waitFor();
