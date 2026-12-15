@@ -559,7 +559,7 @@ async function inspect(browser, width, reducedMotion) {
     } else {
       await choices.locator("[data-record]").click();
       await choices.locator("[data-import]").click();
-      await choices.getByText("Fast",{exact:true}).first().click();
+      await choices.locator("[data-library]").getByText("Fast",{exact:true}).click();
       await choices.locator("[data-delete]").click();
       await choices.locator("[data-delete]").click();
       await choices.locator("[data-library]").waitFor();
