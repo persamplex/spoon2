@@ -268,6 +268,21 @@ def instructions(data):
     return ""
 
 
+def tool_guide(data, responses):
+    names = list(definitions(data, responses))
+    if isinstance(data.get("tool_choice"), dict):
+        names = [choice(data)]
+    allowed = compact(names)
+    if len(allowed) > 1600:
+        allowed = "see the tools array in the transcript"
+    return (
+        "Allowed function names: " + allowed + ". Use only exact names and declared arguments. "
+        "Follow tool_choice. Do not execute tools. Return only raw JSON without markdown. "
+        'For a call set content to null and tool_calls to an array of objects with name and arguments. '
+        'For a final reply use {"content":"answer","tool_calls":[]}.'
+    )
+
+
 def unpack(answer, data, responses, uid):
     calls = []
     if not uses_tools(data) and output_format(data)["type"] == "text":

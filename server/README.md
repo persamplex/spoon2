@@ -341,3 +341,8 @@ For EcoGPT function requests that become a pasted-text card, Spoon2 adds
 a short JSON response instruction outside the card. Both the unmodified
 transcript and this exact instruction are verified again before sending.
 Other text and attachments still block submission.
+For tool calls, the guide lists the allowed names when they fit in 1,600
+characters. With repair enabled, an invalid completed tool response allows
+one formatting correction in the same tab. No tool is executed by Spoon2.
+The trace includes repair_reason. The corrected output must independently
+pass the original validation rules. Timeouts never trigger this correction.

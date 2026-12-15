@@ -35,7 +35,9 @@ function submitTurn() {
      content:prompt.startsWith('Your previous response') ? 'fixed' : answer,
      tool_calls:[{name:"never-stream-this"}]
    });
-   if(prompt==='user: weather') a.textContent=JSON.stringify({
+   if(prompt==='user: repair-tool') a.textContent='{"tool_calls":[{"name":"unlisted","arguments":{}}]}';
+   if(prompt==='user: weather' || (prompt.startsWith('Reformat your previous response only.') &&
+       prompt.includes('unknown_tool') && prompt.includes('["weather"]'))) a.textContent=JSON.stringify({
      content:null,tool_calls:[{name:"weather",arguments:{city:"Tehran"}}]
    });
    a.ariaBusy='false';
@@ -88,6 +90,9 @@ async def exercise(folder, browser):
             events = [e async for e in stream]
             assert events[-1].response.output[0].name == "weather"
             assert any(e.type=="response.function_call_arguments.delta" for e in events)
+            fixed = await sdk.chat.completions.create(model=default.id,tools=tools,
+                messages=[dict(role="user",content="repair-tool")],tool_choice="required")
+            assert fixed.choices[0].message.tool_calls[0].function.name == "weather"
             repaired = await sdk.responses.create(model=default.id,input="broken")
             assert repaired.output_text == "fixed"
             prompts = [f"parallel-{i}" for i in range(6)]

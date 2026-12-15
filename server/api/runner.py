@@ -7,7 +7,7 @@ from time import monotonic
 
 from api.keys import digest
 from api.memory import continuation, remember, request_tab
-from api.protocol import render
+from api.protocol import render, Problem
 from api.reply import CORRECT, FORMAT, Output, decode, partial
 from browser_tabs import attached, pages, web_origin
 from site_browser_actions import evaluate
@@ -150,6 +150,16 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     stage("decode")
                     raw = before["answer"]
                     diag["reply_chars"] = len(raw)
+                    if not attempt and prefs.get("check_reply"):
+                        try:
+                            await asyncio.to_thread(prefs["check_reply"],raw)
+                        except Problem as exc:
+                            if exc.body["error"]["code"] != "invalid_model_json":
+                                raise
+                            diag["repair_reason"] = exc.reason
+                            message = ("Reformat your previous response only. No tool ran. "
+                                       "Validation error: " + exc.reason + ". " + prefs["tool_prompt"])
+                            continue
                     answer = decode(raw) if prefs["structured"] else raw
                     if answer:
                         await output.write(answer,final=True)

@@ -235,7 +235,7 @@ async function inspectBrowserActions(browser) {
       editor.pmViewDesc = {node:{childCount:1,firstChild:{childCount:1,type:{name:"paragraph"},firstChild:node}}};
     };
   });
-  const toolTurn = {url:eco,toolPrompt:true,message:"user: test\n" + "abc ".repeat(15000)};
+  const toolTurn = {url:eco,toolPrompt:"Follow tool_choice. Allowed names: weather",message:"user: test\n" + "abc ".repeat(15000)};
   assert.deepEqual(await execute({...toolTurn,kind:"input-box",selector:"#card"}),{ok:true});
   assert.match(await page.locator("#card").innerText(),/Follow tool_choice/);
   const send = {...toolTurn,kind:"send-button",selector:"#submit",composer:"#card"};

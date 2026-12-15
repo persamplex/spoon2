@@ -15,10 +15,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   // EcoGPT renders a long paste as a card. Never compare its preview or
   // accept an editor containing additional text, files or other atoms.
   // Put the output contract in the actual composer, outside the attached transcript.
-  const hint = ' Read the attached conversation and tool definitions. Answer the latest user or tool turn. ' +
-    'Return only raw JSON, no markdown. Follow tool_choice. For a tool call use ' +
-    '{"content":null,"tool_calls":[{"name":"function_name","arguments":{}}]}. ' +
-    'For a final reply use {"content":"answer","tool_calls":[]}. Do not execute tools.';
+  const hint = ' Read the attached conversation and tool definitions. Answer the latest user or tool turn. ' + toolPrompt;
   const guide = toolPrompt && location.hostname === "ecogpt.com";
   function pastedText(el, withHint=false) {
     const doc = el.pmViewDesc?.node;

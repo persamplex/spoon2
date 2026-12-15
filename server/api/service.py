@@ -6,7 +6,7 @@ from api.catalog import options, resolve, routes
 from api.memory import signature
 from api.protocol import parse, Problem
 from api.runner import execute
-from api.options import uses_tools, output_format
+from api.options import uses_tools, output_format, tool_guide, unpack
 from site_logs import activity
 from trace_log import trace
 from time import monotonic
@@ -18,7 +18,11 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     with closing(registry.connect()) as db:
         prefs = options(db)
         if uses_tools(data) or output_format(data)["type"] != "text":
-            prefs = dict(prefs, tool_prompt=uses_tools(data), structured=False, memory=False, live=False)
+            prefs = dict(prefs, structured=False, memory=False, live=False)
+            if uses_tools(data):
+                prefs["tool_prompt"] = tool_guide(data,responses)
+                if prefs["repair"]:
+                    prefs["check_reply"] = lambda raw: unpack(raw,data,responses,uid)
         if owner == "panel" and not prefs["playground"]:
             raise ValueError("playground_disabled")
         config = resolve(db,dict(routes(db,site)),data["model"],effort)
