@@ -29,47 +29,104 @@ diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 
 ### Where to make changes
 
-| Concern | Files relative to the repository root |
+Paths in this table are relative to `server/`. The Windows launcher, connection
+settings and bridge live under `bridge/windows/` at the repository root.
+
+| Concern | Files |
 | --- | --- |
-| Server start, environment and dispatch | `server/app.py`, `config.py`, `routing.py` in the same folder |
-| Authentication, presence and management | `server/connections.py`, `device_admin.py`, `device_registry.py`, `panel_session.py` |
-| Tab ownership, scoped actions and learning | `server/browser_tabs.py`, `sites.py`, `site_browser_actions.py`, `site_action_learning.py`, `chat_learning.js` |
-| Models and Thinking | `server/thinking.py`, `server/site_choices.py`, `server/menu.js` and `server/web/pages/devices/site-choices.js` |
-| Site activity | `server/site_logs.py` and `server/web/pages/devices/site-logs.js` |
-| Named errors and reactions | `server/site_rules.py` and `server/web/pages/devices/site-rules.js` |
-| HTTP /v1 and protocol | `server/api/http.py`, `protocol.py` |
-| Key lifecycle, permissions and model routing | `server/api/keys.py`, `catalog.py` |
-| Browser transactions, concurrency, memory and replies | `server/api/service.py`, `runner.py`, `parallel.py`, `memory.py`, `reply.py` |
-| Home, dock, settings and chat | `server/web/pages/home/` and `server/web/pages/devices/devices.js` |
-| Panel shell, icons, transitions, notifications | `server/web/shared/` |
-| Device and site views | `server/web/pages/devices/` including `view.html`, `devices.css`, `sites.js` and `site-actions.js` |
-| Web asset revision and response headers | `server/panel.py` |
+| Startup, configuration and dispatch | `app.py`, `config.py`, `routing.py` |
+| Browser connections, enrollment and presence | `connections.py`, `device_admin.py`, `device_registry.py`, `device_presence.py` |
+| Panel sessions, static assets and revision | `panel_session.py`, `panel.py` |
+| Target ownership and lifecycle | `browser_tabs.py`, `open_tab.py`, `api/page_pool.py`, `api/memory.py` |
+| Site management, selector proofs and verification | `sites.py`, `site_action_learning.py`, `chat_learning.js`, `site_browser_actions.py` |
+| Model choices and Thinking levels | `site_choices.py`, `menu.js`, `thinking.py` |
+| Errors, rule order and reactions | `site_rules.py`, `system_rules.py`, `web/pages/devices/rule-order.js` |
+| Activity and trace events | `site_logs.py`, `trace_log.py`, `web/pages/devices/site-logs.js` |
+| API authentication, model catalog and Auto routing | `api/keys.py`, `api/catalog.py`, `api/auto.py` |
+| HTTP, request parsing, tools and response formats | `api/http.py`, `api/protocol.py`, `api/options.py` |
+| Shared execution, concurrency and reply decoding | `api/service.py`, `api/runner.py`, `api/parallel.py`, `api/reply.py` |
+| Web shell, page templates and navigation | `web/index.html`, `web/shared/app/`, `web/pages/devices/view.html`, `web/pages/devices/devices.js`, `web/pages/home/home.js` |
+| Devices, sites, downloads and action editors | `web/pages/devices/` |
+| Playground, API keys and settings | `web/pages/home/` |
+| Theme, cards, icons, breadcrumbs and motion | `web/shared/theme/`, `web/shared/components/`, `web/shared/motion/view-transition.js` |
 
-### Runtime and maintenance guide
+### Request flow and access boundaries
 
-See [agent.md](agent.md) for request flow, releases, storage, tests and debugging.
-All backend imports assume `server/` is on the Python path. Keep the API
-package in the Docker context and check `.dockerignore` for new folders.
+- Compose maps the bridge and panel to `127.0.0.1:19512` (container 8765)
+  and the OpenAI-compatible API to `127.0.0.1:19513` (container 8766).
+  Both listeners share an event loop. Keep Chrome port 9222 private.
+- The Windows bridge connects to `/spoon2/native/ws`. Panel sessions use
+  `/spoon2/api/panel-session`. The panel sends device operations and Playground
+  requests over `/spoon2/devices/ws`. Operator routes have separate access checks.
+- Only issued global or site-scoped keys can access `/v1`. Keep browser,
+  selector and admin operations outside it. Both `/v1/chat/completions` and
+  `/v1/responses` go through `api/service.py` and `api/runner.py`.
+- Explicit model IDs stay pinned. The optional `auto` alias ranks eligible
+  online routes within the caller's scope and requested Thinking level before
+  sending. It considers response time, load, matching conversation history and
+  a 45-second failure penalty. Estimates are process-local. Never resend on a
+  timeout or lost acknowledgment.
+- Playground uses plain text. Clients opting into `replace_preview` accept both
+  appended deltas and replacement previews when a site rewrites rendered text.
+  The final answer is authoritative. Keep this option out of the public API
+  parser. Validate tool calls and requested JSON formats before delivering them.
+- Diagnose requests by trace ID across `api.plan`, `api.browser`, `api.stream`
+  and `api.request` where present. Check stage timings, `first_response_ms`,
+  `reused`, `preloaded`, `idle_result` and `preview_rewrites`. Keep message
+  content, credentials and raw browser frames out of logs.
 
-### Behavior to preserve
+### Browser tabs and memory
 
-- /v1 uses port 8766 in the same event loop as the bridge. Only issued global or scoped keys
-  may access it. Keep selector, browser and admin operations out of /v1.
-  Reuse a page only for an exact conversation match in api/memory.py. Never resend on timeout or lost acknowledgment.
-- Use the existing page and card helpers. Keep action tiles square, four per
-  desktop row and two on small screens. Render only real actions. Respect
-  reduced motion and keyboard focus. Auto Detect belongs inside Chat action.
-- Auto Detect learns the three selectors from a manual turn in the selected tab.
-  The final test requires current selector proofs, sends one number challenge
-  and checks the exact reply. Do not retry sends on ambiguous results.
+- Use target IDs and verify origin. Persist Spoon2 ownership in `managed_tabs`
+  before sending. Restore ownership on reconnect. Conversation fingerprints
+  are in memory only. Never infer ownership from a matching URL alone.
+- `api/parallel.py` multiplexes up to four concurrent API turns per browser.
+  Keep interactive operations exclusive. Preserve the EcoGPT composer lock
+  around input and send while allowing replies to stream independently.
+- Prefer an exact scoped conversation prefix. Otherwise reserve a clean Idle
+  Page for the requested site before creating a new target. A visible reserved
+  page can qualify. Protect drafts, attachments and existing conversations.
+  A transient readiness failure must not discard the reservation.
+- Idle Page and Keep Alive are separate settings. Preloading defaults to off,
+  with one spare per verified site when enabled (configurable from 1 to 10).
+  Refill after active requests finish. A completed conversation is not a spare.
+- Keep the newest completed conversation per site warm. Keep Alive defaults
+  to 900 seconds and uses the configured `keep_seconds`. Older conversations
+  become eligible for guarded cleanup. General panel tabs have a separate
+  15-minute idle timer. Preserve checks for visibility, focus, active generation,
+  drafts, media, attached clients and the last remaining browser tab.
+
+### Panel and site actions
+
+- Home, Devices, Playground, Settings and API use hash navigation. Keep device
+  and site navigation in `device-details.js`. Use the shared transition for
+  forward and back navigation, respect reduced motion, and preserve focus,
+  dock keyboard controls, breadcrumbs and Escape handling.
+- Keep action tiles square, four per desktop row and two on small screens.
+  Render only real actions. Use the existing page and card helpers.
+- Auto Detect belongs inside Chat action. Its automatic path finds the editor,
+  observes controls before and after typing, sends one multiline numeric
+  challenge and verifies the latest response body. Report the ready, sent and
+  checking stages. Save and mark verified only after the exact answer matches.
+- Manual learning observes a user turn. Manual final verification requires
+  current proofs for input, send and answer selectors. Keep stale proofs from
+  authorizing edited selectors. Do not retry an ambiguous send.
+- Keep detection and replay aligned. Ignore hidden duplicates, bind Send to
+  the correct composer, and recheck the complete message before clicking.
+  Preserve GapGPT blank lines, code text and Stop state, DeepSeek's latest
+  Markdown block, Fastpass response bodies and EcoGPT placeholder handling.
 - Named errors store a name and a CSS selector. A separate site rule assigns a
   reaction. Deleting a rule keeps the detector. Renaming a detector keeps its
   link. Rules run during final tests and operator chat actions, not while idle.
   All conditions are opt-in. Preserve the mixed priority order on edit.
   Test sign-out and cache clearing only on isolated fixtures.
-- Keep tab reuse bound to the target ID and origin. Idle cleanup considers
-  only Spoon2-created tabs after 15 minutes. Restore registered device target
-  IDs from managed_tabs on reconnect. Restarts clear admin sessions. Never expose Chrome port 9222.
+
+### Storage and deployment
+
+See [agent.md](agent.md) for additional maintenance notes. Backend imports
+assume `server/` is on the Python path. Check `server/.dockerignore` and
+`server/Dockerfile` when adding runtime files. Restarts clear admin sessions.
+
 - SQLite lives at `/data/devices.sqlite` in the Compose volume `device-data`.
   Preserve the volume and the existing device secret when deploying. Back up
   SQLite consistently before schema changes. Keep `.env` outside Git. Set
