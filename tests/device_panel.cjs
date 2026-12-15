@@ -337,13 +337,14 @@ async function inspect(browser, width, reducedMotion) {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("api-")) {
       if (action === "api-playground") {
+        assert.equal(JSON.parse(raw).effort,"high");
         const input = JSON.parse(raw).messages.at(-1).content;
         return void setTimeout(() => ws.send(JSON.stringify({answer:"Reply to " + input})), input === "Preview" ? 600 : 5);
       }
       const settings = {global_keys:true,playground:true,memory:true,structured:true,repair:true,live:true};
       if (action === "api-settings") settings[JSON.parse(raw).name] = JSON.parse(raw).enabled;
       const site = {id:"laptop-id", name:"Laptop", url:"https://example.net/", levels:["high"], models:{"sample-default":"Default"}};
-      const keys = action === "api-create" ? [{device_id:site.id,url:site.url,id:"fixture",created:now}] : [];
+      const keys = action === "api-create" ? [{name:JSON.parse(raw).name,device_id:site.id,url:site.url,id:"fixture",created:now}] : [];
       return ws.send(JSON.stringify({settings,sites:[site],keys,key:keys.length ? "test-key-only" : undefined}));
     }
     if (action === "site-logs") {
@@ -422,6 +423,7 @@ async function inspect(browser, width, reducedMotion) {
   assert.ok(await page.getByRole("switch",{name:"Automatic correction"}).isDisabled());
   await dock.getByRole("link",{name:"Playground"}).click();
   const composer = page.locator("#playground textarea");
+  await page.locator("#playground [name=effort]").selectOption("high");
   await composer.fill("Preview");
   await composer.press("Enter");
   await page.locator("#playground textarea").fill("Second");
@@ -439,7 +441,9 @@ async function inspect(browser, width, reducedMotion) {
   await dock.getByRole("link",{name:"API"}).click();
   await page.locator("#api-endpoint").waitFor();
   const api = page.locator("#api");
+  await api.locator("[data-key-name]").fill("Desktop key");
   await api.locator("[data-create]").click();
+  await api.getByText("Desktop key",{exact:true}).waitFor();
   await api.getByText("test-key-only",{exact:true}).waitFor();
   await api.locator("[data-hide]").click();
   assert.equal(await api.locator("[data-secret] pre").textContent(),"");
@@ -667,7 +671,8 @@ async function inspect(browser, width, reducedMotion) {
     } else {
       await choices.locator("[data-record]").click();
       await choices.locator("[data-import]").click();
-      await choices.locator("[data-library]").getByText("Fast",{exact:true}).click();
+      await choices.locator("[data-efforts] select").first().selectOption("Fast");
+      await choices.locator("[data-library] ul").getByText("Fast",{exact:true}).click();
       await choices.locator("[data-delete]").click();
       await choices.locator("[data-delete]").click();
       await choices.locator("[data-library]").waitFor();

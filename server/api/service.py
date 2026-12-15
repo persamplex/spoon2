@@ -2,10 +2,10 @@
 import asyncio
 from contextlib import closing
 
-from api_catalog import options, resolve, routes
-from api_memory import signature
-from api_protocol import parse, Problem
-from api_runner import execute
+from api.catalog import options, resolve, routes
+from api.memory import signature
+from api.protocol import parse, Problem
+from api.runner import execute
 from site_logs import activity
 
 
@@ -43,7 +43,8 @@ async def playground(socket,registry,browsers,data,uid):
     async def emit(delta):
         await socket.send(json.dumps({"progress":delta}))
     try:
-        body = dict(model=data.get("model"),messages=data.get("messages"),user=data.get("user"))
+        body = dict(model=data.get("model"),messages=data.get("messages"),user=data.get("user"),
+                    reasoning_effort=data.get("effort"))
         return {"answer":await chat(registry,browsers,body,("panel",None),uid,emit)}
     except Problem as exc:
         return {"error":exc.body["error"]["code"]}

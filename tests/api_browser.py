@@ -14,7 +14,7 @@ from browser_integration import Browser
 from test_server_api import DeviceRegistry, create_api, provision
 from connections import NativeBrowser
 from browser_tabs import pages, command
-from api_catalog import administer
+from api.catalog import administer
 
 HTML = r"""<button id="pro" onclick="window.model='pro'">Pro</button>
 <input id="power" type="range" min="0" max="2" value="0">

@@ -18,6 +18,7 @@
 <form data-section id="playground" hidden>
   <div class="chat-tools">
     <label data-icon="models"><select aria-label="Model" name="model" disabled></select></label>
+    <label data-icon="thinking" hidden><select name="effort" aria-label="Thinking"></select></label>
     <button type="button" data-reset data-icon="add">New chat</button>
   </div>
   <div class="chat-stage">
@@ -51,6 +52,7 @@
   <pre id="api-endpoint"></pre>
   <p><span data-scope></span> Requests use the connected browser’s signed-in profile and the site’s own usage limits.</p>
   <label>Device and website<select data-site></select></label>
+  <label>Key name<input data-key-name maxlength="64" autocomplete="off" dir="auto" placeholder="e.g. Desktop app"></label>
   <div class="button-group">
     <button type="button" class="button-primary" data-create disabled>Create API key</button>
     <button type="button" data-refresh>Refresh</button>
@@ -218,6 +220,11 @@
       <button type="button" data-record data-icon="scan">Record menu</button>
       <button type="button" data-add data-icon="add" class="button-primary">Add</button>
     </div>
+    <section data-efforts hidden>
+      <strong>Thinking levels</strong>
+      <small>Map each API level to a saved menu option. Auto matches familiar names.</small>
+      <div></div>
+    </section>
     <div class="choice-default"><strong>Default</strong><small>Use the site’s current setting</small></div>
     <ul class="rule-list"></ul>
   </section>

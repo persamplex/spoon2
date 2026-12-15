@@ -7,10 +7,11 @@ from time import monotonic
 from aiohttp import web
 from websockets.exceptions import ConnectionClosed
 
-from api_catalog import authenticate, routes, verified
-from api_protocol import Problem, Frames
-from api_service import chat
-from api_runner import execute
+from api.keys import authenticate
+from api.catalog import routes, verified
+from api.protocol import Problem, Frames
+from api.service import chat
+from api.runner import execute
 from site_rules import RuleHit
 from trace_log import trace, trace_id
 

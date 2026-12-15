@@ -55,6 +55,20 @@ export function mountChoices(root, request) {
     get("[data-options]").replaceChildren();
     items = result.items;
     render(items);
+    const levels = get("[data-efforts]");
+    levels.hidden = kind !== "thinking" || !items.length;
+    const grid = levels.querySelector("div");
+    grid.replaceChildren();
+    if (!levels.hidden) for (const level of ["low","medium","high"]) {
+      const label = document.createElement("label");
+      const select = document.createElement("select");
+      select.add(new Option("Auto",""));
+      for (const item of items) select.add(new Option(item.name,item.name));
+      select.value = result.mapping?.[level] || "";
+      select.onchange = () => run("map",{level,name:select.value || null},display);
+      label.append(level[0].toUpperCase()+level.slice(1),select);
+      grid.append(label);
+    }
     show(library);
   }
   function edit(item) {

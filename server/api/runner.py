@@ -1,12 +1,12 @@
-"""Serialized browser turns shared by the API and Playground."""
+"""Independent browser turns shared by the API and Playground."""
 import asyncio
 from types import SimpleNamespace
 from time import monotonic
 
-from api_catalog import digest
-from api_memory import continuation, remember, request_tab
-from api_protocol import render
-from api_reply import CORRECT, FORMAT, Output, decode, partial
+from api.keys import digest
+from api.memory import continuation, remember, request_tab
+from api.protocol import render
+from api.reply import CORRECT, FORMAT, Output, decode, partial
 from browser_tabs import attached, pages, web_origin
 from site_browser_actions import evaluate
 from site_choices import apply_steps
@@ -51,18 +51,22 @@ async def exchange(run, tab, context, url, system, before, message, output, pref
     await wait_control(run, "send-button", 4, composer=composer, message=message)
     deadline = monotonic() + REPLY_TIMEOUT
     last, since = "", monotonic()
+    live = prefs["live"] and output.emit is not None
     while monotonic() < deadline:
+        started = monotonic()
         current = await snapshot(run)
         raw = current["answer"]
         if raw != last:
             last, since = raw, monotonic()
         if raw.strip() and (raw != before["answer"] or current["count"] > before["count"]):
-            if prefs["live"]:
+            if live:
                 await output.write(partial(raw) if prefs["structured"] else raw)
             valid = prefs["structured"] and decode(raw)
             if not current["busy"] and monotonic() - since >= (.35 if valid else 1.25):
                 return current
-        await asyncio.sleep(.15)
+        # Include the CDP round trip in the live sampling budget.
+        interval = .04 if live else .15
+        await asyncio.sleep(max(0, interval - (monotonic() - started)))
     if last and last != before["answer"]:
         raise ValueError("answer_incomplete")
     await trigger("no_reply",system,tab,context,url)

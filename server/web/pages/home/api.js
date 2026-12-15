@@ -3,6 +3,7 @@ import { manageDevice } from "../devices/device-api.js";
 export function mountApi(panel) {
   const get = selector => panel.querySelector(selector);
   const select = get("[data-site]"), create = get("[data-create]");
+  const keyName = get("[data-key-name]");
   const secret = get("[data-secret]"), status = get("[role=status]");
   const base = location.origin + "/v1";
   get("#api-endpoint").textContent = base;
@@ -34,8 +35,8 @@ export function mountApi(panel) {
     keys.replaceChildren();
     for (const key of state.keys) {
       const match = state.sites.find(s => s.id === key.device_id && s.url === key.url);
-      const line = row(!key.url ? (global ? "All verified sites" : "Global key · paused") : (match?.name || "Unverified") + " · " + new URL(key.url).host,
-        key.id.slice(0,8) + " · " + new Date(key.created).toLocaleString());
+      const scope = !key.url ? (global ? "All verified sites" : "Global key · paused") : (match?.name || "Unverified") + " · " + new URL(key.url).host;
+      const line = row(key.name || "Unnamed key", scope + " · " + key.id.slice(0,8) + " · " + new Date(key.created).toLocaleString());
       const revoke = document.createElement("button");
       revoke.type = "button";
       revoke.className = "button-danger";
@@ -72,6 +73,10 @@ export function mountApi(panel) {
     try {
       const result = await manageDevice({action,...fields},controller.signal);
       if (controller.signal.aborted) return;
+      if (result.error === "invalid_key_name") {
+        status.textContent = "Enter a printable name up to 64 characters.";
+        return;
+      }
       if (!result.sites || !result.keys) throw Error();
       const {key, ...data} = result;
       state = data;
@@ -82,6 +87,7 @@ export function mountApi(panel) {
       status.textContent = create.disabled ? "Verify a site in Devices to enable API access." :
         action === "api-revoke" ? "Key revoked." : "";
       if (key) {
+        keyName.value = "";
         secret.querySelector("pre").textContent = key;
         secret.hidden = false;
       }
@@ -95,9 +101,10 @@ export function mountApi(panel) {
 
   select.onchange = () => { clearKey(); render(); };
   create.onclick = () => {
-    if (state.settings.global_keys) return load("api-create");
+    const name = keyName.value.trim();
+    if (state.settings.global_keys) return load("api-create",{name});
     const {id,url} = state.sites[select.selectedIndex];
-    load("api-create",{id,url});
+    load("api-create",{id,url,name});
   };
   get("[data-refresh]").onclick = () => load("api-list");
   get("[data-hide]").onclick = clearKey;
@@ -110,6 +117,7 @@ export function mountApi(panel) {
   return visible => {
     task?.abort();
     task = state = null;
+    keyName.value = "";
     panel.inert = create.disabled = true;
     clearKey();
     select.replaceChildren();

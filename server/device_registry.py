@@ -1,12 +1,13 @@
 """Persistent enrollment and per-device authentication keys."""
 
+import thinking
 import hmac
 from contextlib import closing
 import sqlite3
 
 from site_rules import install_rules
 from site_logs import install_logs
-from api_catalog import install as install_api
+from api.catalog import install as install_api
 from trace_log import trace_id
 
 
@@ -47,6 +48,7 @@ class DeviceRegistry:
                 FOREIGN KEY (device_id, url) REFERENCES sites(device_id, url) ON DELETE CASCADE)""")
             install_rules(db)
             install_logs(db)
+            thinking.install(db)
             install_api(db)
 
     def connect(self):

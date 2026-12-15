@@ -82,3 +82,13 @@
   .page-panel:has(#playground:not([hidden])) { padding-block: .5rem; }
   .page-panel:has(#playground:not([hidden])) #lock { min-height: 2rem; padding-block: .25rem; }
 }
+
+.chat-tools [data-icon="models"] { flex: 1; justify-content: start; }
+.chat-tools [data-icon="thinking"] { flex: none; width: 10rem; }
+@media (max-width: 42rem) {
+  .chat-tools:has([name=effort]):has(label:nth-child(2):not([hidden])) {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .45rem;
+  }
+  .chat-tools [data-icon="models"] { grid-column: 1/-1; }
+  .chat-tools [data-icon="thinking"] { width: 100%; }
+}

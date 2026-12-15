@@ -1,4 +1,5 @@
 """Shared, site-scoped model and reasoning menu paths. Never evaluate editor text."""
+import thinking
 import asyncio
 import json
 import sqlite3
@@ -10,7 +11,7 @@ from site_action_learning import observe
 from sites import action_context, connected_browser, KINDS
 
 MENU = Path(__file__).with_name("menu.js").read_text()
-CHOICE_ACTIONS = ("choice-list", "choice-save", "choice-delete", "choice-record", "choice-test")
+CHOICE_ACTIONS = ("choice-list", "choice-map", "choice-save", "choice-delete", "choice-record", "choice-test")
 
 
 def name_of(value):
@@ -55,8 +56,22 @@ def library(db, site, data):
                            (*site, name_of(item.get("name")), json.dumps(validate(item.get("steps")))))
         except sqlite3.IntegrityError:
             raise ValueError("duplicate_choice") from None
+    if site[2] == "thinking":
+        if action == "choice-delete":
+            db.execute("DELETE FROM thinking_map WHERE device_id=? AND url=? AND name=?", (*site[:2],data["name"]))
+        if action == "choice-save" and previous is not None:
+            db.execute("UPDATE thinking_map SET name=? WHERE device_id=? AND url=? AND name=?",
+                       (name_of(items[0]["name"]),*site[:2],previous))
     rows = db.execute("SELECT name,steps FROM site_choices" + where + " ORDER BY rowid", site)
-    return {"items": [{"name": name, "steps": json.loads(steps)} for name, steps in rows]}
+    result = {"items": [{"name": name, "steps": json.loads(steps)} for name, steps in rows]}
+    names = [item["name"] for item in result["items"]]
+    if action == "choice-map":
+        if site[2] != "thinking":
+            raise ValueError("invalid_kind")
+        thinking.assign(db, site[:2], data, names)
+    if site[2] == "thinking" and names:
+        result["mapping"] = thinking.mapping(db,site[:2],names)
+    return result
 
 
 async def manage_choices(registry, browsers, data, ready):
@@ -65,7 +80,7 @@ async def manage_choices(registry, browsers, data, ready):
         raise ValueError("invalid_kind")
     with closing(registry.connect()) as db, db:
         device, url, _ = action_context(db, {**data, "kind": KINDS[0]})
-        if data["action"] in ("choice-list", "choice-save", "choice-delete"):
+        if data["action"] in ("choice-list", "choice-map", "choice-save", "choice-delete"):
             return library(db, (device, url, kind), data)
     record = data["action"] == "choice-record"
     steps = None if record else validate(data.get("steps"))

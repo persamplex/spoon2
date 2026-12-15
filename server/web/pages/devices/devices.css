@@ -313,3 +313,9 @@
   #site-logs li { grid-template-columns: minmax(0,1fr); }
   #site-logs :is(code,time) { text-align: left; }
 }
+
+[data-efforts] { padding: .8rem; background: var(--card); border: 1px solid var(--rim); border-radius: 14px; }
+[data-efforts] small { display: block; color: var(--muted); }
+[data-efforts] > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: .6rem; margin-top: .7rem; }
+[data-efforts] label { min-width: 0; font-size: .85rem; }
+[data-efforts] select { padding: .55rem; }

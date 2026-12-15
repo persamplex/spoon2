@@ -7,3 +7,7 @@ open_tab.py
 !web/**
 !chat_learning.js
 !menu.js
+
+!api/
+!api/*.py
+api/__pycache__/

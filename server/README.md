@@ -220,7 +220,7 @@ enrollment and the API listener. Include the /v1/ location from nginx.conf.
 Keep port 19513 on loopback. The existing operator WebSocket remains separate.
 
 1. Choose a new-chat URL on an authorized device and verify Chat action.
-2. In Home → API, create a key and copy it immediately to
+2. In Home → API, optionally enter a key name (up to 64 characters), create a key and copy it immediately to
    your server's secret store as OPENAI_API_KEY. Only a SHA-256 digest persists.
    Revoking a key prevents subsequent requests. Global keys can use all verified
    sites, including future additions. Settings can pause global keys and
@@ -245,9 +245,11 @@ print(reply.choices[0].message.content)
 | POST /v1/chat/completions | model, messages, optional reasoning_effort and stream |
 | POST /v1/responses | model, input, optional instructions, reasoning.effort and stream |
 
-A missing effort leaves the current website setting alone. The console lists
-accepted names and aliases. Fast and Instant map to low. Hard and Thinking
-map to high. Default skips the model picker. The API cannot discover the
+A missing effort leaves the current website setting alone. Under Devices → site → Thinking, map saved menu paths to low, medium and high.
+Known labels such as Fast, Medium and Hard are recognized automatically.
+Select Auto to remove a manual mapping. The Playground only offers resolved levels.
+Use reasoning_effort in Chat Completions or reasoning.effort in Responses.
+Existing recorded names still work unless they conflict with a mapped level. Default skips the model picker. The API cannot discover the
 actual site default. Model IDs change if a choice is renamed.
 
 The HTTP server and browser bridge share an event loop and device lock.

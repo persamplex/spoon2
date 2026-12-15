@@ -5,8 +5,8 @@ import json
 
 from websockets.exceptions import ConnectionClosed
 
-from api_catalog import ADMIN, administer
-from api_service import playground
+from api.catalog import ADMIN, administer
+from api.service import playground
 from site_rules import RuleHit
 from site_logs import activity, recent
 from site_choices import manage_choices, CHOICE_ACTIONS

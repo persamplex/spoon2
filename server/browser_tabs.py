@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from websockets.exceptions import ConnectionClosed
 
-from api_parallel import Channel
+from api.parallel import Channel
 
 IDLE_SECONDS = 15 * 60
 

@@ -6,7 +6,7 @@ from time import monotonic
 
 from websockets.exceptions import ConnectionClosed
 
-from api_catalog import digest
+from api.keys import digest
 from browser_tabs import IDLE_SECONDS, attached, command, forget, pages, web_origin
 
 

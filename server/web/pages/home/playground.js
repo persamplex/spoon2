@@ -3,7 +3,7 @@ import { manageDevice } from "../devices/device-api.js";
 
 export function mountPlayground(root) {
   const form = root.querySelector("#playground");
-  const {model,message} = form.elements;
+  const {model,message,effort} = form.elements;
   const log = form.querySelector("[data-chat]");
   const status = form.querySelector("[role=status]");
   const reset = form.querySelector("[data-reset]");
@@ -24,7 +24,7 @@ export function mountPlayground(root) {
   function update() {
     const count = pending.size;
     status.textContent = count > 1 ? count + " replies in progress" : "";
-    reset.disabled = model.disabled = count > 0;
+    reset.disabled = effort.disabled = model.disabled = count > 0;
   }
 
   function clear() {
@@ -96,7 +96,7 @@ export function mountPlayground(root) {
   }
 
   function busy(value) {
-    message.disabled = model.disabled = reset.disabled = value;
+    message.disabled = effort.disabled = model.disabled = reset.disabled = value;
     for (const prompt of prompts) prompt.disabled = value;
     resize();
   }
@@ -113,17 +113,27 @@ export function mountPlayground(root) {
           const host = new URL(site.url).host;
           const option = new Option([label,host,site.name].join(" · "),id);
           option.dataset.name = label === "Default" ? host : label;
+          option.dataset.levels = JSON.stringify(site.levels);
           model.add(option);
         }
       }
       status.textContent = model.length ? "" : "Verify a site in Devices first.";
+      loadLevels();
       busy(!model.length);
     } catch {
       if (!signal.aborted) status.textContent = "Could not load models.";
     }
   }
 
-  reset.onclick = model.onchange = () => { clear(); message.focus(); };
+  function loadLevels() {
+    const levels = JSON.parse(model.selectedOptions[0]?.dataset.levels || "[]");
+    effort.replaceChildren(new Option("Default",""));
+    for (const level of levels) effort.add(new Option(level[0].toUpperCase()+level.slice(1),level));
+    effort.closest("label").hidden = !levels.length;
+  }
+
+  reset.onclick = effort.onchange = () => { clear(); message.focus(); };
+  model.onchange = () => { loadLevels(); clear(); message.focus(); };
   message.oninput = resize;
   message.onkeydown = event => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -151,7 +161,7 @@ export function mountPlayground(root) {
     update();
     let received = "";
     try {
-      const request = {action:"api-playground",model:model.value,user,messages:turns};
+      const request = {action:"api-playground",model:model.value,effort:effort.value || undefined,user,messages:turns};
       const result = await manageDevice(request,signal,95000,delta => {
         received += delta;
         reply(received);
@@ -179,6 +189,7 @@ export function mountPlayground(root) {
     clear();
     busy(true);
     model.replaceChildren();
+    loadLevels();
     observer.disconnect();
     if (visible) { observer.observe(log); load(); }
   }};

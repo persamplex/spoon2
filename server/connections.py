@@ -8,7 +8,7 @@ import re
 import secrets
 from uuid import UUID
 
-from api_parallel import ApiPool
+from api.parallel import ApiPool
 from browser_tabs import retire_idle_tab, restore_tabs
 from device_registry import DeviceRegistry
 from sites import site_browser_action

@@ -34,20 +34,28 @@ diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 | Server start, environment and dispatch | `server/app.py`, `config.py`, `routing.py` in the same folder |
 | Authentication, presence and management | `server/connections.py`, `device_admin.py`, `device_registry.py`, `panel_session.py` |
 | Tab ownership, scoped actions and learning | `server/browser_tabs.py`, `sites.py`, `site_browser_actions.py`, `site_action_learning.py`, `chat_learning.js` |
-| Models and Thinking | `server/site_choices.py`, `server/menu.js` and `server/web/pages/devices/site-choices.js` |
+| Models and Thinking | `server/thinking.py`, `server/site_choices.py`, `server/menu.js` and `server/web/pages/devices/site-choices.js` |
 | Site activity | `server/site_logs.py` and `server/web/pages/devices/site-logs.js` |
 | Named errors and reactions | `server/site_rules.py` and `server/web/pages/devices/site-rules.js` |
-| HTTP /v1 and browser transactions | `server/api_http.py`, `api_protocol.py`, `api_catalog.py`, `api_runner.py`, `api_service.py`, `api_memory.py`, `api_reply.py` |
+| HTTP /v1 and protocol | `server/api/http.py`, `protocol.py` |
+| Key lifecycle, permissions and model routing | `server/api/keys.py`, `catalog.py` |
+| Browser transactions, concurrency, memory and replies | `server/api/service.py`, `runner.py`, `parallel.py`, `memory.py`, `reply.py` |
 | Home, dock, settings and chat | `server/web/pages/home/` and `server/web/pages/devices/devices.js` |
 | Panel shell, icons, transitions, notifications | `server/web/shared/` |
 | Device and site views | `server/web/pages/devices/` including `view.html`, `devices.css`, `sites.js` and `site-actions.js` |
 | Web asset revision and response headers | `server/panel.py` |
 
+### Runtime and maintenance guide
+
+See [agent.md](agent.md) for request flow, releases, storage, tests and debugging.
+All backend imports assume `server/` is on the Python path. Keep the API
+package in the Docker context and check `.dockerignore` for new folders.
+
 ### Behavior to preserve
 
 - /v1 uses port 8766 in the same event loop as the bridge. Only issued global or scoped keys
   may access it. Keep selector, browser and admin operations out of /v1.
-  Reuse a page only for an exact conversation match in api_memory.py. Never resend on timeout or lost acknowledgment.
+  Reuse a page only for an exact conversation match in api/memory.py. Never resend on timeout or lost acknowledgment.
 - Use the existing page and card helpers. Keep action tiles square, four per
   desktop row and two on small screens. Render only real actions. Respect
   reduced motion and keyboard focus. Auto Detect belongs inside Chat action.

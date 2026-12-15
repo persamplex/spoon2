@@ -5,6 +5,7 @@ import re
 FORMAT = ('Return only raw JSON, no markdown. Use exactly {"content":"your full answer","tool_calls":[]}. '
           'Put content first. Escape newlines and quotes. No tools are available.')
 CORRECT = "Your previous response had an invalid format. Reformat that answer without repeating the question. " + FORMAT
+TRAILING_ESCAPE = re.compile(r'(?:\\u[0-9a-fA-F]{0,3}|\\)$')
 START = re.compile(r'^\s*\{\s*"content"\s*:\s*(")')
 
 
@@ -39,8 +40,13 @@ def partial(raw):
         try:
             value = json.loads(text + '"')
         except ValueError:
-            return ""
+            try:
+                value = json.loads(TRAILING_ESCAPE.sub("",text) + '"')
+            except ValueError:
+                return ""
     try:
+        if value and 0xD800 <= ord(value[-1]) <= 0xDBFF:
+            value = value[:-1]
         value.encode()
         return value
     except UnicodeError:
