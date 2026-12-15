@@ -323,6 +323,40 @@ async function inspectBrowserActions(browser) {
   await page.close();
 }
 
+async function inspectFastpassProject(browser) {
+  const [editor, clean, command, learn] = JSON.parse(execFileSync("python", ["-c", [
+    "import json", "from sites import FASTPASS_EDITOR", "from api.page_pool import CLEAN",
+    "from site_browser_actions import COMMAND", "from site_action_learning import LEARN",
+    "print(json.dumps([FASTPASS_EDITOR, CLEAN, COMMAND, LEARN]))"
+  ].join("\n")], {cwd:path.resolve(__dirname, "../server"), encoding:"utf8"}));
+  const page = await browser.newPage();
+  const url = "https://chats-ai.fastpass-panel.ir/g/example/project";
+  await page.route(url, route => route.fulfill({contentType:"text/html", body:
+    '<form><div data-composer-input><div class="ProseMirror" contenteditable="true" aria-label="New chat in Demo"></div></div>' +
+    '<button aria-label="Send" type="button" onclick="window.sent++">Send</button></form>' +
+    '<button id="outside" onclick="window.sent++">Send</button>'
+  }));
+  await page.goto(url);
+  const run = (script, args) => page.evaluate(`(${script})(${JSON.stringify({url,...args})})`);
+  const input = {kind:"input-box",selector:editor};
+  assert.equal(await run(clean, input), "ready");
+  await page.evaluate(`void (${learn})(${JSON.stringify({url,key:"lesson",challenge:"123456"})})`);
+  assert.equal(await page.evaluate(() => window.lesson.probe("input")), editor);
+  await page.evaluate(() => { window.lesson(); window.sent = 0; });
+  assert.deepEqual(await run(command, {...input, check:true}), {ok:true});
+  assert.deepEqual(await run(command, {...input, message:"hello", requireEmpty:true}), {ok:true});
+  assert.equal(await run(clean, input), "draft");
+  await page.locator(editor).evaluate(el => el.ariaLabel = "Ask ChatGPT");
+  const send = {kind:"send-button", composer:editor, message:"hello"};
+  assert.deepEqual(await run(command, {...send,selector:"#outside"}), {error:"element_missing"});
+  assert.deepEqual(await run(command, {...send,selector:"button[aria-label=Send]"}), {ok:true});
+  assert.equal(await page.evaluate(() => window.sent), 1);
+  await page.evaluate(() => document.body.append(document.querySelector("form").cloneNode(true)));
+  assert.equal(await run(clean, input), "ambiguous");
+  assert.deepEqual(await run(command, {...input,check:true}), {error:"ambiguous_selector"});
+  await page.close();
+}
+
 async function inspectChatVariants(browser) {
   const script = fs.readFileSync(path.resolve(__dirname, "../server/chat_learning.js"), "utf8");
   const url = "https://example.test/variants";
@@ -929,6 +963,7 @@ async function inspectPanelTransition(browser, width) {
   let browser;
   try {
     browser = await chromium.launch({executablePath:process.argv[2],headless:true,args:["--no-sandbox"]});
+    await inspectFastpassProject(browser);
     await inspectMenus(browser);
     await inspectRules(browser);
     await inspectIdleGuard(browser);

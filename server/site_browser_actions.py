@@ -67,7 +67,8 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       const input = inputs[0];
       if (!sameInput(input)) return failed("before_click",input);
       const group = input.closest(gap ? ".composer-surface" : "form,[data-composer],.composer-surface");
-      if (group && (gap || matches.length > 1)) matches = matches.filter(el => group.contains(el));
+      if (group && (gap || location.hostname === "chats-ai.fastpass-panel.ir" || matches.length > 1))
+        matches = matches.filter(el => group.contains(el));
     }
   }
   catch { return {error: "invalid_selector"}; }

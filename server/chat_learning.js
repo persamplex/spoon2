@@ -65,6 +65,11 @@
   }
 
   function controlSelector(el) {
+    // The accessible name switches from the project name to "Ask ChatGPT".
+    if (el === field && location.hostname === 'chats-ai.fastpass-panel.ir') {
+      const editor = 'form [data-composer-input] .ProseMirror[contenteditable=true]';
+      if (unique(editor, el)) return editor;
+    }
     if (field && el !== field && location.hostname === 'gapgpt.ir') {
       const submit = '.composer-surface .composer-trailing button.submit-btn-v2';
       return unique(submit, el) && el.closest('.composer-surface') === field.closest('.composer-surface')

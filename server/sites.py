@@ -14,6 +14,9 @@ from site_action_learning import learn_chat
 from site_browser_actions import KINDS, run_on_tab, validate_selector, verify_chat
 
 
+FASTPASS_EDITOR = "form [data-composer-input] .ProseMirror[contenteditable=true]"
+
+
 def site_url(value):
     if not isinstance(value, str) or not 1 <= len(value) <= 2048 or any(
         c.isspace() or not c.isprintable() or c == chr(92) for c in value
@@ -46,7 +49,14 @@ def configured_selector(db, fields, default=None):
     row = db.execute("SELECT selector FROM site_action_selectors WHERE device_id = ? AND url = ? AND kind = ?",
                      fields).fetchone()
     if row:
-        return row["selector"]
+        selector = row["selector"]
+        _, url, kind = fields
+        # Older lessons captured the conversation label, which changes on a
+        # project start page. Resolve it once for the panel, idle pool and API.
+        if (kind == "input-box" and selector == r"div[aria-label=Ask\ ChatGPT]"
+                and urlsplit(url).hostname == "chats-ai.fastpass-panel.ir"):
+            return FASTPASS_EDITOR
+        return selector
     if default is None:
         raise ValueError("selector_required")
     return default

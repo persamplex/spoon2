@@ -241,6 +241,23 @@ class DeviceIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.manage("site-action-get", **{**fields, "kind": "other"}), {"error": "invalid_action"})
         self.assertEqual(await self.manage("site-action-save", **fields, source="a" * 16001), {"error": "invalid_source"})
 
+    async def test_legacy_fastpass_editor_is_scoped_to_the_saved_input(self):
+        from sites import FASTPASS_EDITOR
+        await self.login()
+        device = await self.manage("add", name="Project chat")
+        project = "https://chats-ai.fastpass-panel.ir/g/example/project"
+        old = r"div[aria-label=Ask\ ChatGPT]"
+        for url, kind, css, expected in (
+            (project, "input-box", old, FASTPASS_EDITOR),
+            (project, "input-box", "#custom", "#custom"),
+            (project, "answer-box", old, old),
+            ("https://example.test/", "input-box", old, old),
+        ):
+            fields = dict(id=device["id"], url=url, kind=kind)
+            await self.manage("site-save", id=device["id"], url=url)
+            await self.manage("site-action-save", **fields, source="manual-only", selector=css)
+            self.assertEqual((await self.manage("site-action-get", **fields))["selector"], expected)
+
     async def test_browser_action_checks_and_api_target_only_the_saved_tab(self):
         await self.login()
         device = await self.manage("add", name="Action tab")
