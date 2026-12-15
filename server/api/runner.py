@@ -70,11 +70,13 @@ async def receive(run, tab, context, url, system, before, output, prefs):
             diag["busy_samples"] = diag.get("busy_samples",0) + 1
             if urlsplit(url).hostname == "ecogpt.com":
                 deadline = start + max(REPLY_TIMEOUT, 70)
-        if raw != last:
+        changed = raw != last
+        if changed:
             last, since = raw, monotonic()
         if raw.strip() and (raw != before["answer"] or current["count"] > before["count"]):
             diag.setdefault("first_text_ms",int(1000*(monotonic()-start)))
-            if live:
+            diag.setdefault("first_response_ms", int(1000*(monotonic()-prefs.get("started_at",start))))
+            if live and changed:
                 preview = raw
                 if prefs.get("tool_prompt"):
                     # Never stream the website envelope or unvalidated tool arguments.
@@ -86,11 +88,15 @@ async def receive(run, tab, context, url, system, before, output, prefs):
                 elif prefs["structured"]:
                     preview = partial(raw)
                 await output.write(preview)
-            valid = prefs["structured"] and decode(raw)
+            valid = not current["busy"] and prefs["structured"] and decode(raw)
             if not current["busy"] and monotonic() - since >= (.35 if valid else 1.25):
                 return current
         # Include the CDP round trip in the live sampling budget.
         interval = .04 if live else .15
+        if current.get("waiting_for_body"):
+            interval = .14
+        elif live and monotonic() - since > .4:
+            interval = .085
         await asyncio.sleep(max(0, interval - (monotonic() - started)))
     if current["busy"] or (last and last != before["answer"]):
         raise ValueError("answer_incomplete")
@@ -102,6 +108,7 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
     output = Output(emit if prefs.get("live",True) else None)
     diag = prefs.get("diagnostics",{})
     started = monotonic()
+    prefs["started_at"] = started
     def stage(name):
         elapsed = int(1000*(monotonic()-started))
         diag["stage"] = name

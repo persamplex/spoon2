@@ -92,3 +92,14 @@
   .chat-tools [data-icon="models"] { grid-column: 1/-1; }
   .chat-tools [data-icon="thinking"] { width: 100%; }
 }
+
+.chat-tools { border: 1px solid var(--rim); padding: .45rem; border-radius: 1.15rem; background: #04172055; }
+.chat-tools select { width: 100%; max-width: none; background-color: #122e39; }
+.chat-tools select[name=model]:has(option[value=auto]:checked) { color: var(--accent); border-color: #68e4d478; }
+.chat-turn header { flex-wrap: wrap; row-gap: .15rem; overflow-wrap: anywhere; }
+.chat-latency { color: #a7dfd7; background: #59e6c911; border-radius: 1rem; padding: .13rem .54rem; font-size: .71rem; font-weight: 500; }
+.chat-turn > div, .composer textarea { text-align: start; line-height: 1.75; }
+.assistant-turn:not(.failed) .assistant { background: linear-gradient(130deg,#193a45,#132e3b); border-color: #99dbff20; }
+.composer { background: #081e29dc; box-shadow: inset 0 1px #ffffff08, 0 6px 20px #0002; }
+.composer button:not(:disabled) { color: #082730; background: linear-gradient(125deg,#aaeee3,#65d6cf); }
+@media (max-height: 38rem) { .chat-prompts { display: none; } .chat-empty { gap: .4rem; } }

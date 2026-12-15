@@ -4,6 +4,7 @@ import { manageDevice } from "../devices/device-api.js";
 export function mountPlayground(root) {
   const form = root.querySelector("#playground");
   const {model,message,effort} = form.elements;
+  message.dir = "auto";
   const log = form.querySelector("[data-chat]");
   const status = form.querySelector("[role=status]");
   const reset = form.querySelector("[data-reset]");
@@ -85,11 +86,23 @@ export function mountPlayground(root) {
     }
     log.append(row);
     scroll();
-    return (value, state = "streaming") => {
+    return (value, state = "streaming", details) => {
+      if (details) {
+        const selected = Array.from(model.options).find(option => option.value === details.selected);
+        if (selected && model.value === "auto") meta.firstChild.textContent = "Auto · " + selected.dataset.name;
+        if (Number.isFinite(details.first_ms)) {
+          const timing = document.createElement("span");
+          timing.className = "chat-latency";
+          timing.textContent = (details.first_ms / 1000).toFixed(1) + "s to first text";
+          meta.insertBefore(timing, time);
+        }
+      }
       const follow = nearEnd();
       row.classList.remove("typing","streaming");
       row.classList.add(state);
-      body.textContent = value;
+      if (state === "streaming" && body.firstChild && value.startsWith(body.textContent)) {
+        body.firstChild.appendData(value.slice(body.firstChild.length));
+      } else if (body.textContent !== value) body.textContent = value;
       if (follow) scroll();
       else jump.hidden = false;
     };
@@ -116,6 +129,12 @@ export function mountPlayground(root) {
           option.dataset.levels = JSON.stringify(site.levels);
           model.add(option);
         }
+      }
+      if (model.length) {
+        const auto = new Option("Auto · Fastest available", "auto");
+        auto.dataset.name = "Auto";
+        auto.dataset.levels = JSON.stringify([...new Set(sites.flatMap(site => site.levels))]);
+        model.add(auto, 0);
       }
       status.textContent = model.length ? "" : "Verify a site in Devices first.";
       loadLevels();
@@ -159,16 +178,19 @@ export function mountPlayground(root) {
     resize();
     message.focus();
     update();
-    let received = "";
+    let received = "", frame;
     try {
       const request = {action:"api-playground",model:model.value,effort:effort.value || undefined,user,messages:turns};
       const result = await manageDevice(request,signal,95000,delta => {
         received += delta;
-        reply(received);
+        frame ??= requestAnimationFrame(() => {
+          frame = undefined;
+          if (!signal.aborted) reply(received);
+        });
       });
       if (signal.aborted) return;
       if (result.error || !result.answer) throw Error(result.error || "Missing answer");
-      reply(result.answer,"done");
+      reply(result.answer,"done",result);
       if (requestTask === latest) messages = [...turns,{role:"assistant",content:result.answer}];
     } catch (error) {
       if (signal.aborted) return;
@@ -180,6 +202,7 @@ export function mountPlayground(root) {
       };
       reply(hints[error.message] || error.message.replaceAll("_"," ") + ". Check the site before retrying.","failed");
     } finally {
+      cancelAnimationFrame(frame);
       if (pending.delete(requestTask)) update();
     }
   };

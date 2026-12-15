@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import closing
 
+from api.auto import choose, sample
 from api.catalog import options, resolve, routes
 from api.memory import signature
 from api.protocol import parse, Problem, delivered
@@ -12,7 +13,7 @@ from trace_log import trace
 from time import monotonic
 
 
-async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None):
+async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None, details=None):
     turns, effort = parse(data,responses)
     owner, site = identity
     with closing(registry.connect()) as db:
@@ -27,10 +28,24 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
                     prefs["check_reply"] = lambda raw: unpack(raw,data,responses,uid)
         if owner == "panel" and not prefs["playground"]:
             raise ValueError("playground_disabled")
-        config = resolve(db,dict(routes(db,site)),data["model"],effort)
+        available = dict(routes(db,site))
         epoch = db.execute("SELECT enabled FROM api_options WHERE name='epoch'").fetchone()
-        scope = signature([owner,data.get("user"),data["model"],effort,config["paths"],
-                           config["selectors"],responses,prefs.get("contract"),epoch[0] if epoch else 0])
+        configs = {}
+
+        def scope_for(model):
+            if model not in configs:
+                cfg = resolve(db, available, model, effort)
+                scope = signature([owner,data.get("user"),model,effort,cfg["paths"],
+                                   cfg["selectors"],responses,prefs.get("contract"),epoch[0] if epoch else 0])
+                configs[model] = cfg, scope
+            return configs[model][1]
+
+        selected = data["model"]
+        if selected == "auto":
+            history = turns[:-1] if prefs.get("contract") else turns
+            selected = choose(available, browsers, effort, scope_for, history, prefs)
+        scope = scope_for(selected)
+        config = configs[selected][0]
     device,url = config["site"]
     outcome = "failed"
     started = monotonic()
@@ -47,6 +62,10 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     trace("api.plan",uid,turns=len(turns),tools=len(data.get("tools",[])),
           stream=bool(data.get("stream")),live=bool(emit and prefs["live"]),
           input_chars=sum(len(value) for _,value in turns),effort=effort is not None)
+    metric = sample(selected, effort)
+    metric.active += 1
+    diag["automatic"] = data["model"] == "auto"
+    diag["route"] = signature(selected)[:10]
     try:
         async with asyncio.timeout(90):
             result = await runner(browsers,turns[-1][1],**config,turns=turns,prefs=prefs,scope=scope,emit=emit)
@@ -55,6 +74,8 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
                     await validate_reply(result)
                 result = formatted
             outcome = "ok"
+            if details is not None:
+                details.update(selected=selected, first_ms=diag.get("first_response_ms"))
             return result
     except ValueError as exc:
         outcome = str(exc)
@@ -78,6 +99,7 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
         outcome = "request_timeout"
         raise
     finally:
+        metric.finish(outcome, diag.get("first_response_ms", 1000*(monotonic()-started))/1000)
         event = "api-playground" if owner == "panel" else "api-response" if responses else "api-chat"
         trace("api.browser",uid,elapsed_ms=int(1000*(monotonic()-started)),**diag)
         activity(registry,dict(id=device,url=url,kind=diag["stage"]),event,outcome,uid)
@@ -90,7 +112,9 @@ async def playground(socket,registry,browsers,data,uid):
     try:
         body = dict(model=data.get("model"),messages=data.get("messages"),user=data.get("user"),
                     reasoning_effort=data.get("effort"))
-        return {"answer":await chat(registry,browsers,body,("panel",None),uid,emit)}
+        details = {}
+        answer = await chat(registry,browsers,body,("panel",None),uid,emit,details=details)
+        return dict(answer=answer, **details)
     except Problem as exc:
         return {"error":exc.body["error"]["code"]}
     except TimeoutError:

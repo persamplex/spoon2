@@ -54,6 +54,8 @@ def create_api(connections, runner=execute):
                 raise Problem("unverified_site","Verify the site again in Spoon2.",status=403)
             if models_route:
                 models = dict(routes(db,site))
+                if models:
+                    models["auto"] = None
                 records = {m:dict(id=m,object="model",created=0,owned_by="spoon2") for m in models}
                 if path == "/v1/models":
                     return dict(object="list",data=list(records.values()))
