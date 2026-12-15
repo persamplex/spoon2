@@ -186,9 +186,9 @@ class Frames:
         self.sequence = 0
         self.created = int(time())
 
-    def result(self, answer):
+    def result(self, answer, *, opening=False):
         data = self.data
-        text, calls = unpack(answer, data, self.responses, self.uid)
+        text, calls = ("", []) if opening else unpack(answer, data, self.responses, self.uid)
         if calls:
             count = len(tokens(compact([c["function"] for c in calls])))
             reason = "tool_calls"
@@ -197,7 +197,7 @@ class Frames:
         else:
             text, reason = limit(text, data)
             count = len(tokens(text))
-        prompt = len(
+        prompt = 0 if opening else len(
             tokens(
                 compact(
                     {
@@ -320,7 +320,7 @@ class Frames:
         opening = not self.sequence
         if opening:
             running = dict(
-                result or self.result(""),
+                result or self.result("",opening=True),
                 status="in_progress",
                 output=[],
                 usage=None,

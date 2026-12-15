@@ -18,7 +18,9 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     with closing(registry.connect()) as db:
         prefs = options(db)
         if uses_tools(data) or output_format(data)["type"] != "text":
-            prefs = dict(prefs, structured=False, live=False, contract=turns[-1][1])
+            # Only normal text with optional tools can be exposed before validation.
+            allow_text = output_format(data)["type"] == "text" and data.get("tool_choice","auto") == "auto"
+            prefs = dict(prefs, structured=False, live=prefs["live"] and allow_text, contract=turns[-1][1])
             if uses_tools(data):
                 prefs["tool_prompt"] = tool_guide(data,responses)
                 if prefs["repair"]:

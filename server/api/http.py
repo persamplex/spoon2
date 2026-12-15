@@ -10,7 +10,7 @@ from websockets.exceptions import ConnectionClosed
 from api.keys import authenticate
 from api.catalog import routes, verified
 from api.protocol import Problem, Frames
-from api.options import cap
+from api.options import live_prefix
 from api.service import chat
 from api.runner import execute
 from site_rules import RuleHit
@@ -66,17 +66,39 @@ def create_api(connections, runner=execute):
         frames = Frames(uid,data,responses)
         stream = web.StreamResponse(headers={**headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"})
 
+        seen = sent = ""
+        chunks = 0
+        start = monotonic()
+
         async def emit(delta):
+            nonlocal seen, sent, chunks
+            seen += delta
+            prefix = await asyncio.to_thread(live_prefix,seen,data)
+            if not prefix.startswith(sent):
+                raise ValueError("stream_changed")
+            if len(prefix) == len(sent):
+                return
             if not stream.prepared:
                 await stream.prepare(request)
-            for block in frames.blocks(delta):
+            for block in frames.blocks(prefix[len(sent):]):
                 await stream.write(block)
+            if not chunks:
+                trace("api.first_delta",uid,elapsed_ms=int(1000*(monotonic()-start)))
+            sent = prefix
+            chunks += 1
 
         streaming = isinstance(data,dict) and data.get("stream")
-        live = streaming and not (cap(data) or data.get("stop") or data.get("tools") or data.get("response_format") or data.get("text"))
         try:
             result = await chat(registry,connections.native_browsers,data,identity,uid,
-                                emit if live else None,responses,runner,finalize=frames.result)
+                                emit if streaming else None,responses,runner,finalize=frames.result)
+            if not streaming:
+                return result
+            if responses:
+                text = result["output"][0].get("content",[{"text":""}])[0]["text"]
+            else:
+                text = result["choices"][0]["message"]["content"] or ""
+            if not text.startswith(sent):
+                raise ValueError("stream_changed")
         except Exception as exc:
             if stream.prepared:
                 request[OUTCOME] = "stream_interrupted"
@@ -88,17 +110,11 @@ def create_api(connections, runner=execute):
             if isinstance(exc,RuleHit):
                 raise Problem("site_rule","Website rule stopped the request.",status=502) from exc
             raise
-        if not streaming:
-            return result
-        delta = ""
         if not stream.prepared:
             await stream.prepare(request)
-            if responses:
-                delta = result["output"][0].get("content",[{"text":""}])[0]["text"]
-            else:
-                delta = result["choices"][0]["message"]["content"]
-        for block in frames.blocks(delta,result):
+        for block in frames.blocks(text[len(sent):],result):
             await stream.write(block)
+        trace("api.stream",uid,live_deltas=chunks,elapsed_ms=int(1000*(monotonic()-start)))
         await stream.write_eof()
         return stream
 

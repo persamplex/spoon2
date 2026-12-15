@@ -75,7 +75,17 @@ async def receive(run, tab, context, url, system, before, output, prefs):
         if raw.strip() and (raw != before["answer"] or current["count"] > before["count"]):
             diag.setdefault("first_text_ms",int(1000*(monotonic()-start)))
             if live:
-                await output.write(partial(raw) if prefs["structured"] else raw)
+                preview = raw
+                if prefs.get("tool_prompt"):
+                    # Never stream the website envelope or unvalidated tool arguments.
+                    body = raw.lstrip()
+                    preview = partial(body.split("\n",1)[-1] if body.startswith("```") else body)
+                    # A short provisional string can be replaced by a function call.
+                    if not output.sent and len(preview) < 8:
+                        preview = ""
+                elif prefs["structured"]:
+                    preview = partial(raw)
+                await output.write(preview)
             valid = prefs["structured"] and decode(raw)
             if not current["busy"] and monotonic() - since >= (.35 if valid else 1.25):
                 return current
@@ -89,7 +99,7 @@ async def receive(run, tab, context, url, system, before, output, prefs):
 
 async def execute(browsers, latest, *, site, selectors, paths, rules, system, turns, prefs, scope, emit):
     device, url = site
-    output = Output(emit)
+    output = Output(emit if prefs.get("live",True) else None)
     diag = prefs.get("diagnostics",{})
     started = monotonic()
     def stage(name):
@@ -171,7 +181,8 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                             continue
                     answer = decode(raw) if prefs["structured"] else raw
                     if answer:
-                        await output.write(answer,final=True)
+                        if not prefs.get("contract"):
+                            await output.write(answer,final=True)
                         reply = await prefs["validate_reply"](answer) if prefs.get("validate_reply") else [("assistant",answer)]
                         if prefs["memory"] and reply:
                             remember(browser,target,url,scope,history+reply,raw)

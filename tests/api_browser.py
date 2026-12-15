@@ -32,6 +32,15 @@ function submitTurn() {
  const answer=[window.model || 'default',power.value,prompt].join('/');
  a.id='answer'; a.ariaBusy='true';
  a.textContent='{"content":"'+answer.slice(0,3);
+ if(prompt==='user: live-test') {
+   a.textContent='{"content":"First segment';
+   setTimeout(()=> { a.textContent='{"content":"First segment next ST'; },400);
+   setTimeout(()=> {
+     a.textContent=JSON.stringify({content:"First segment next STOP hidden",tool_calls:[]});
+     a.ariaBusy='false';
+   },900);
+   return;
+ }
  if(prompt==='broken') a.textContent='invalid';
  setTimeout(()=> {
    a.textContent=prompt==='broken' ? 'invalid' : JSON.stringify({
@@ -127,6 +136,20 @@ async def exercise(folder, browser):
             assert chunks[-1].usage.completion_tokens == 1 and not chunks[-1].choices
             fn = dict(name="weather",parameters={"type":"object"})
             tools = [dict(type="function",function=fn)]
+            stream = await sdk.chat.completions.create(model=default.id,tools=tools,tool_choice="auto",
+                messages=[dict(role="user",content="live-test")],max_completion_tokens=1024,stop=["STOP"],
+                stream=True,stream_options={"include_usage":True})
+            chunks = [c async for c in stream]
+            parts = [c.choices[0].delta.content for c in chunks if c.choices and c.choices[0].delta.content]
+            assert parts == ["First segment"," next "],parts
+            assert chunks[-1].usage and not chunks[-1].choices
+            stream = await sdk.responses.create(model=default.id,input="live-test",
+                tools=[dict(type="function",**fn)],max_output_tokens=1024,stream=True)
+            events = [e async for e in stream]
+            parts = [e.delta for e in events if e.type=="response.output_text.delta"]
+            assert len(parts)>=2 and "".join(parts)=="First segment next STOP hidden",parts
+            assert events[-1].type=="response.completed"
+            assert [e.sequence_number for e in events]==list(range(len(events)))
             result = await sdk.chat.completions.create(model=default.id,tools=tools,tool_choice="auto",
                 messages=[dict(role="user",content="weather")],max_completion_tokens=2048)
             call = result.choices[0].message.tool_calls[0]

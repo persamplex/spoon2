@@ -43,6 +43,34 @@ def cap(data):
     )
 
 
+def live_prefix(text, data):
+    """Only emit text that cannot become part of a cross-chunk stop or exceed the budget."""
+    stops = data.get("stop") or []
+    stops = [stops] if isinstance(stops,str) else stops
+    end = len(text)
+    for stop in stops:
+        index = text.find(stop)
+        if index >= 0:
+            end = min(end,index)
+        else:
+            # Withhold only the suffix that might grow into this stop sequence.
+            start = text.find(stop[0],max(0,len(text)-len(stop)+1))
+            while start >= 0 and start < end:
+                if stop.startswith(text[start:]):
+                    end = start
+                    break
+                start = text.find(stop[0],start+1)
+    text = text[:end]
+    budget = cap(data)
+    if not budget or len(text.encode()) <= budget:
+        return text
+    # Appending text can change the last tokens. Finalization flushes the tail.
+    stable, _ = ENC.encode_with_unstable(text,disallowed_special=())
+    confirmed = ENC.decode(stable[:budget],errors="ignore")
+    byte_prefix = text.encode()[:budget].decode(errors="ignore")
+    return max(confirmed,byte_prefix,key=len)
+
+
 def limit(text, data):
     stops = data.get("stop") or []
     for stop in [stops] if isinstance(stops, str) else stops:
@@ -279,7 +307,7 @@ def tool_guide(data, responses):
         "Allowed function names: " + allowed + ". Use only exact names and declared arguments. "
         "Follow tool_choice. Do not execute tools. Return only raw JSON without markdown. "
         'For a call set content to null and tool_calls to an array of objects with name and arguments. '
-        'For a final reply use {"content":"answer","tool_calls":[]}.'
+        'For a final reply put content first: {"content":"answer","tool_calls":[]}.'
     )
 
 

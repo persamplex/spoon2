@@ -83,6 +83,49 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         for value in ("private-message",self.created["key"],"سلام",self.model):
             self.assertNotIn(value,json.dumps(records,ensure_ascii=False))
 
+    async def test_live_text_before_generation_finishes(self):
+        import asyncio
+        released = asyncio.Event()
+        async def run(browsers, prompt, **plan):
+            self.assertTrue(plan["prefs"]["live"])
+            await plan["emit"]("First sentence. ST")
+            await released.wait()
+            await plan["emit"]("OP not sent")
+            return '{"content":"First sentence. STOP not sent","tool_calls":[]}'
+        http = TestClient(TestServer(create_api(SimpleNamespace(registry=self.db,native_browsers=[]),run)))
+        await http.start_server()
+        self.addAsyncCleanup(http.close)
+        body = dict(model=self.model,stream=True,stream_options={"include_usage":True},
+                    messages=[dict(role="user",content="hello")],max_completion_tokens=512,
+                    tools=[dict(type="function",function=dict(name="weather"))],stop=["STOP"])
+        try:
+            async with asyncio.timeout(3):
+                r = await http.post("/v1/chat/completions",headers=self.headers,json=body)
+                await r.content.readuntil(b"\n\n")
+                frame = await r.content.readuntil(b"\n\n")
+                self.assertEqual(json.loads(frame[6:])["choices"][0]["delta"]["content"],"First sentence. ")
+        finally:
+            released.set()
+        tail = await r.content.read()
+        self.assertNotIn(b"not sent",tail)
+        self.assertNotIn(b"First sentence",tail)
+        self.assertTrue(tail.endswith(b"data: [DONE]\n\n"))
+
+    def test_streaming_budgets_and_stops(self):
+        from api.options import limit,live_prefix
+        for text,options in [
+            ("سلام دنیا 🌐 one two",dict(max_completion_tokens=3)),
+            ("Hello world! This is long",dict(max_output_tokens=2)),
+            ("Hello stop here",dict(stop=["op","stop"])),
+            ("hello END and more",dict(stop="END",max_tokens=10))]:
+            answer,_ = limit(text,options)
+            previous = ""
+            for i in range(len(text)+1):
+                prefix = live_prefix(text[:i],options)
+                self.assertTrue(prefix.startswith(previous))
+                self.assertTrue(answer.startswith(prefix))
+                previous = prefix
+
     async def test_opencode_options(self):
         data = dict(model=self.model, messages=[dict(role="user",content="hello")],
                     max_completion_tokens=50, temperature=0, top_p=1, tools=[],

@@ -330,8 +330,13 @@ in addition to the HTTP dependencies. Docker caches o200k_base at build time.
   locally. References, schema IDs and regex keywords are rejected.
   Invalid structured replies return 502. Website compliance varies.
 - Tool and JSON requests use their own format instructions and support conversation memory.
-  SSE for tools, formats, stop sequences and token limits is buffered until
-  validation. Ordinary text supports live deltas.
+  With Live streaming on, normal answers can stream with optional tools,
+  token limits and stop sequences. Only the content string is streamed.
+  The server holds back incomplete stop sequences and unstable token
+  boundaries. Tool calls, required or named tool choices and strict JSON
+  output are buffered for validation. A website may render text all at once.
+  Compare api.first_delta and api.stream by trace_id for first delivery,
+  live delta count and total time. No response text is logged.
 - Sampling fields (temperature, top_p, penalties, seed), metadata, cache,
   service tier and verbosity hints are accepted for compatibility. They
   do not control the website. Reasoning effort uses configured site menus.
