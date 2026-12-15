@@ -13,7 +13,7 @@ from trace_log import trace
 from time import monotonic
 
 
-async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None, details=None):
+async def chat(registry, browsers, data, identity, uid, emit, responses=False, runner=execute, finalize=None, details=None, replace_preview=False):
     turns, effort = parse(data,responses)
     owner, site = identity
     with closing(registry.connect()) as db:
@@ -30,7 +30,7 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
             if not prefs["playground"]:
                 raise ValueError("playground_disabled")
             # Playground displays website text directly and receives a full final frame.
-            prefs.update(structured=False, panel_text=True)
+            prefs.update(structured=False, panel_text=True, replace_preview=replace_preview)
         available = dict(routes(db,site))
         epoch = db.execute("SELECT enabled FROM api_options WHERE name='epoch'").fetchone()
         configs = {}
@@ -116,7 +116,8 @@ async def playground(socket,registry,browsers,data,uid):
         body = dict(model=data.get("model"),messages=data.get("messages"),user=data.get("user"),
                     reasoning_effort=data.get("effort"))
         details = {}
-        answer = await chat(registry,browsers,body,("panel",None),uid,emit,details=details)
+        answer = await chat(registry,browsers,body,("panel",None),uid,emit,details=details,
+                            replace_preview=data.get("replace_preview") is True)
         return dict(answer=answer, **details)
     except Problem as exc:
         return {"error":exc.body["error"]["code"]}

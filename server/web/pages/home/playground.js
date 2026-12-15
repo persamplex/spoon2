@@ -180,9 +180,9 @@ export function mountPlayground(root) {
     update();
     let received = "", frame;
     try {
-      const request = {action:"api-playground",model:model.value,effort:effort.value || undefined,user,messages:turns};
+      const request = {action:"api-playground",replace_preview:true,model:model.value,effort:effort.value || undefined,user,messages:turns};
       const result = await manageDevice(request,signal,95000,delta => {
-        received += delta;
+        received = typeof delta === "string" ? received + delta : delta.replace;
         frame ??= requestAnimationFrame(() => {
           frame = undefined;
           if (!signal.aborted) reply(received);

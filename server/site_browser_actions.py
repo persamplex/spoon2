@@ -212,14 +212,32 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   // turns so two consecutive identical replies are still distinguishable.
   const count = document.querySelectorAll(eco ? '[data-role=assistant]' : selector).length;
   const pending = eco && bodies.length !== 1;
-  const generating = pending || !!(eco && document.querySelector('[data-testid="composer-stop"]')) ||
+  const gapBusy = gap && [...document.querySelectorAll(".composer-trailing button.submit-btn-v2")].some(
+    button => usable(button) && (button.querySelector("i")?.textContent.trim() === "stop" ||
+      /توقف پاسخ|stop (generating|response)/i.test(button.getAttribute("aria-label") || "")));
+  const generating = gapBusy || pending || !!(eco && document.querySelector('[data-testid="composer-stop"]')) ||
     !!(content.closest(busy) || content.querySelector(busy));
   if (final && generating) return {ok:true};
   if (pending) return snapshot ? {ok:true,answer:"",count,
     busy:true,waitingForBody:true} : {ok:true,answer:""};
-  if ((snapshot || final) && content.innerText.length > 32000) return {error:"answer_too_long"};
-  if (!snapshot) return {ok:true, answer:content.innerText.slice(0,32000)};
-  return {ok: true, answer: content.innerText.slice(0,32000),
+  let text = content.innerText;
+  if (gap && content.querySelector("pre > .code-header")) {
+    // GapGPT puts a copy button and a language label inside each pre.
+    // Read the code verbatim when it is the entire answer, preserving mixed prose otherwise.
+    const blocks = content.querySelectorAll("pre");
+    const code = blocks[0].querySelector(":scope > code");
+    if (blocks.length === 1 && code && text.trim() === blocks[0].innerText.trim()) {
+      text = code.textContent;
+    } else {
+      for (const header of content.querySelectorAll("pre > .code-header")) {
+        const label = header.innerText;
+        if (label) text = text.replace(label + "\n", "");
+      }
+    }
+  }
+  if ((snapshot || final) && text.length > 32000) return {error:"answer_too_long"};
+  if (!snapshot) return {ok:true, answer:text.slice(0,32000)};
+  return {ok: true, answer: text.slice(0,32000),
           count, busy: generating};
 }"""
 

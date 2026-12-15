@@ -10,7 +10,7 @@ from api.memory import continuation, remember, request_tab
 from api.page_pool import claim_idle
 from api.protocol import render, Problem
 from api.reply import CORRECT, FORMAT, Output, decode, partial
-from browser_tabs import attached, pages, web_origin
+from browser_tabs import attached, command, pages, web_origin
 from site_browser_actions import evaluate
 from site_choices import apply_steps
 from sites import connected_browser
@@ -59,6 +59,9 @@ async def receive(run, tab, context, url, system, before, output, prefs):
     deadline = start + REPLY_TIMEOUT
     diag = prefs.get("diagnostics",{})
     last, since = "", monotonic()
+    gap = urlsplit(url).hostname == "gapgpt.ir"
+    stopped_at = None
+    saw_busy = False
     live = prefs["live"] and output.emit is not None
     while monotonic() < deadline:
         started = monotonic()
@@ -66,6 +69,11 @@ async def receive(run, tab, context, url, system, before, output, prefs):
         raw = current["answer"]
         if current.get("waiting_for_body"):
             diag["placeholder_samples"] = diag.get("placeholder_samples",0) + 1
+        if gap:
+            if current["busy"]:
+                saw_busy, stopped_at = True, None
+            elif saw_busy and stopped_at is None:
+                stopped_at = monotonic()
         if current["busy"]:
             diag["busy_samples"] = diag.get("busy_samples",0) + 1
             if urlsplit(url).hostname == "ecogpt.com":
@@ -76,6 +84,9 @@ async def receive(run, tab, context, url, system, before, output, prefs):
         if raw.strip() and (raw != before["answer"] or current["count"] > before["count"]):
             diag.setdefault("first_text_ms",int(1000*(monotonic()-start)))
             diag.setdefault("first_response_ms", int(1000*(monotonic()-prefs.get("started_at",start))))
+            if changed:
+                # A growing reply is making progress even on sites without aria-busy.
+                deadline = max(deadline, min(start + 75, since + 8))
             if live and changed:
                 preview = raw
                 if prefs.get("tool_prompt"):
@@ -87,15 +98,23 @@ async def receive(run, tab, context, url, system, before, output, prefs):
                         preview = ""
                 elif prefs["structured"]:
                     preview = partial(raw)
-                await output.write(preview)
+                if prefs.get("replace_preview") and not preview.startswith(output.sent):
+                    await output.emit({"replace": preview})
+                    output.sent = preview
+                    diag["preview_rewrites"] = diag.get("preview_rewrites",0) + 1
+                else:
+                    await output.write(preview)
             valid = not current["busy"] and prefs["structured"] and decode(raw)
-            if not current["busy"] and monotonic() - since >= (.35 if valid else 1.25):
+            # GapGPT pauses between chunks while Stop is still present.
+            # Allow the final render to settle after that control disappears.
+            stable = .35 if valid or stopped_at is not None else 1.25
+            if not current["busy"] and monotonic() - max(since, stopped_at or since) >= stable:
                 return current
         # Include the CDP round trip in the live sampling budget.
         interval = .04 if live else .15
         if current.get("waiting_for_body"):
             interval = .14
-        elif live and monotonic() - since > .4:
+        elif live and not prefs.get("panel_text") and monotonic() - since > .4:
             interval = .085
         await asyncio.sleep(max(0, interval - (monotonic() - started)))
     if current["busy"] or (last and last != before["answer"]):
@@ -153,8 +172,21 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     pending.append(("developer",prefs.get("tool_prompt") or prefs["contract"]))
                 stage("render")
                 message = render(pending)
+                gap = urlsplit(url).hostname == "gapgpt.ir"
+                if gap:
+                    # Keep rendering active without activating the user's tab.
+                    # Chrome releases the override when request_tab detaches the session.
+                    try:
+                        await command(channel, "Emulation.setFocusEmulationEnabled", {"enabled": True}, tab[1])
+                        diag["focus_emulated"] = True
+                    except ValueError as exc:
+                        if str(exc) != "browser_command_failed":
+                            raise
+                        diag["focus_emulated"] = False
                 if prefs["structured"]:
-                    message += "\n\n" + FORMAT
+                    # Inline Markdown typography can change JSON quotes. GapGPT
+                    # renders a fenced block as a verbatim code node.
+                    message += "\n\n" + (FORMAT.replace("raw JSON, no markdown", "one fenced json code block") if gap else FORMAT)
                 for attempt in range(2):
                     diag.update(attempt=attempt+1,message_chars=len(message))
                     # EcoGPT tabs share preferences and drafts. Release on click
@@ -198,4 +230,4 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                         return answer
                     if attempt or not prefs["repair"]:
                         raise ValueError("invalid_model_json")
-                    message = CORRECT
+                    message = CORRECT.replace("raw JSON, no markdown", "one fenced json code block") if gap else CORRECT
