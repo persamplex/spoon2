@@ -40,6 +40,8 @@ export function mountDeviceDetails(root, lifetime, motion, trail, setListActions
         navigation = undefined;
       }, {
         header, outgoing: surface(), incoming: surface, direction: view === null ? -1 : 1,
+        source: view === null ? surface() : sites.buttonFor(view),
+        destination: () => view === null ? sites.buttonFor(previous) : surface(),
       });
     } finally {
       if (navigation === run) navigation = undefined;
@@ -97,6 +99,7 @@ export function mountDeviceDetails(root, lifetime, motion, trail, setListActions
       }, {
         outgoing,
         header,
+        direction: previous ? -1 : 1,
         source: previous ? outgoing : sourceCard,
         destination: () => selected ? detail : cardFor(previous)?.querySelector(".device-open"),
         incoming: () => selected ? detail : list,
@@ -114,6 +117,7 @@ export function mountDeviceDetails(root, lifetime, motion, trail, setListActions
 
   return {
     surface: () => selected ? surface() : list,
+    back: () => siteView !== null ? openSiteView(null) : navigate(),
     render(items) {
       devices = items;
       if (selected && !lookup(selected) && !navigation) void navigate();

@@ -1,13 +1,15 @@
 :root {
   color-scheme: dark;
   --ink: #edf8fb;
-  --muted: #9db8c4;
-  --accent: #9ae9e1;
-  --rim: #a4ecff30;
+  --muted: #aac3d1;
+  --accent: #80ebdc;
+  --rim: #abdfff29;
   --surface: #0c202a;
   --card: #a4ecff0a;
   --radius: 26px;
-  font: 16px/1.5 system-ui, sans-serif;
+  font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: #07141c;
 }
@@ -19,9 +21,9 @@ body {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background:
-    radial-gradient(ellipse at 75% -12%, #19505a 0%, transparent 58%),
-    radial-gradient(ellipse at 0% 40%, #102f48 0%, transparent 54%),
-    #07141c;
+    radial-gradient(ellipse at 82% 4%, #0c4349 0%, transparent 52%),
+    radial-gradient(ellipse at 12% 66%, #102d49 0%, transparent 54%),
+    linear-gradient(145deg,#061522,#06121c 75%);
 }
 .shell { width: min(64rem, calc(100% - 2rem)); margin-inline: auto; }
 #app-view {
@@ -35,11 +37,11 @@ body {
   display: flex;
   flex-direction: column;
   inline-size: 100%;
-  max-inline-size: 58rem;
+  max-inline-size: 62rem;
   margin-inline: auto;
   min-block-size: 0;
   overflow: clip;
-  margin-block: 0;
+  margin-block: auto;
 }
 .page-panel > .page-header, .page-panel > [role="status"] { flex-shrink: 0; }
 .page-header:has(~ .page-content:not([hidden])) {
@@ -82,7 +84,7 @@ body {
   border: 1px solid var(--rim);
 }
 .panel {
-  background: linear-gradient(145deg, #163846e8, #0d2530eb 54%, #091d29f5);
+  background: linear-gradient(142deg, #153444ec, #0b222fec 52%, #091d29f5);
   border: 1px solid var(--rim);
   border-radius: var(--radius);
   padding: clamp(1.15rem, 4vw, 2.25rem);
@@ -132,8 +134,8 @@ button:disabled { opacity: .6; cursor: wait; }
 .card {
   padding: 1rem;
   border: 1px solid var(--rim);
-  border-radius: 16px;
-  background: linear-gradient(155deg, #ffffff0b, #ffffff03);
+  border-radius: 19px;
+  background: linear-gradient(150deg,#bcf1ff0b,#c3edff04);
 }
 .card-symbol {
   position: relative;
@@ -255,7 +257,45 @@ option { color: var(--ink); background: var(--surface); }
 
 .page-header { gap: .75rem; }
 .page-header h1 { letter-spacing: -.035em; text-wrap: balance; }
-.scroll-card { scrollbar-gutter: auto; }
+.page-panel .page-header h1 {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(1.7rem, 3.8vw, 2.45rem); letter-spacing: -.042em; font-weight: 680;
+}
+.page-panel .page-header { flex-wrap: wrap; }
+.page-actions { align-items: center; }
+.page-actions button { min-height: 2.65rem; padding: .55rem .9rem; font-size: .9rem; font-weight: 550; }
+.page-actions #lock { color: var(--muted); background: transparent; }
+.page-actions #lock:hover { color: var(--ink); background: var(--card); }
+#page-title { text-wrap: pretty; }
+.crumbs span { color: var(--accent); }
+.crumbs button { border-radius: .65rem; }
+button, .button-link, input, select { border-radius: .85rem; }
+input:not([type=checkbox],[type=radio]), select { background-color: #071d29; }
+.button-primary { background: linear-gradient(120deg,#a5f2e3,#78dbd7); color: #092a34; }
+.panel-dialog { background: linear-gradient(145deg,#133545,#0b212e 68%); }
+.panel-dialog::backdrop { background: #020b11a6; backdrop-filter: blur(8px); }
+@media (prefers-reduced-motion:no-preference) {
+  .panel-dialog[open] { animation: dialog-in .26s cubic-bezier(.18,.83,.26,1.08); }
+  .panel-dialog[open]::backdrop { animation: veil-in .18s ease-out; }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(14px) scale(.966); } }
+  @keyframes veil-in { from { opacity: 0; } }
+  @supports (transition-behavior: allow-discrete) {
+    .panel-dialog { transition: display .16s allow-discrete, overlay .16s allow-discrete, opacity .15s, translate .16s; }
+    .panel-dialog:not([open]) { opacity: 0; translate: 0 8px; }
+  }
+}
+@media (max-width: 40rem) {
+  .shell { width: calc(100% - 1.25rem); }
+  .panel.page-panel { padding: .95rem; border-radius: 21px; }
+  .page-actions { gap: .4rem; }
+  .page-actions button { font-size: .83rem; padding-inline: .62rem; }
+  .crumbs { flex: 1; }
+  .crumbs > :last-child { flex: 1; }
+}
+@media (max-height: 34rem) {
+  .page-panel .page-header h1 { font-size: 1.45rem; }
+  .page-actions button { min-height: 2.25rem; padding-block: .35rem; }
+}
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .button-link:hover, button:hover:enabled { border-color: #8dece480; box-shadow: 0 4px 14px #0002; }
 }

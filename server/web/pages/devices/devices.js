@@ -21,6 +21,7 @@ function mountDevices(root, lifetime) {
   const submit = form.querySelector("button");
   const lock = root.querySelector("#lock");
   const status = root.querySelector("#status");
+  const onlineCount = root.querySelector("[data-online-count]");
   let session;
   let timer;
   let pending, snapshot, section;
@@ -52,7 +53,17 @@ function mountDevices(root, lifetime) {
 
   function navigate(next) {
     if (!session || lock.disabled || (next === section && surface() === root.querySelector("#" + next))) return;
-    void transition(surface(), surface, () => display(next));
+    const previous = section;
+    const shortcut = id => root.querySelector('#home a[href="#' + id + '"]');
+    void motion.run(() => {
+      display(next);
+      if (next === "home") shortcut(previous)?.focus({ preventScroll: true });
+    }, {
+      outgoing: surface(), incoming: surface, header,
+      direction: home.direction(previous, next) || -1,
+      source: previous === "home" ? shortcut(next) : surface(),
+      destination: () => next === "home" ? shortcut(previous) : surface(),
+    });
   }
 
   function showStatus(message, trace) {
@@ -105,6 +116,8 @@ function mountDevices(root, lifetime) {
       devices = result.devices;
       const next = JSON.stringify(devices);
       const count = devices.filter(device => device.online).length;
+      onlineCount.textContent = count + " online";
+      onlineCount.classList.toggle("online", count > 0);
       showStatus(count ? count + (count === 1 ? " device online" : " devices online") : "No devices connected.");
       if (!session) {
         const enter = () => {
@@ -152,6 +165,13 @@ function mountDevices(root, lifetime) {
   }
 
   const listeners = { signal: lifetime };
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !session || lock.disabled || event.defaultPrevented ||
+        event.isComposing || event.target.closest("input,textarea,select,[contenteditable]") ||
+        root.querySelector("dialog[open]")) return;
+    if (section === "devices" && details.surface() !== list) details.back();
+    else if (section !== "home") location.hash = "home";
+  }, listeners);
   form.addEventListener("submit", event => {
     event.preventDefault();
     const password = input.value;
