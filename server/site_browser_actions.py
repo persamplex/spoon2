@@ -9,7 +9,7 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, verifyInput}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   let matches;
   try { matches = document.querySelectorAll(selector); }
@@ -34,6 +34,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final}) => {
       const fieldType = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
       Object.getOwnPropertyDescriptor(fieldType.prototype, "value").set.call(element, message);
       element.dispatchEvent(new Event("input", {bubbles: true}));
+      if (verifyInput && element.value !== message.replace(/\r\n?/g, "\n")) return {error:"input_failed"};
     } else {
       const original = element.innerText;
       const matchesMessage = () => element.isConnected && element.innerText.trim() === message.trim();
@@ -72,8 +73,8 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final}) => {
   const content = bodies.length === 1 ? bodies[0] : element;
   const busy = '[aria-busy=true],[data-streaming=true]';
   if (final && (content.closest(busy) || content.querySelector(busy))) return {ok: true};
-  if (content.innerText.length > 32000) return {error:"answer_too_long"};
-  return {ok: true, answer: content.innerText};
+  if (final && content.innerText.length > 32000) return {error:"answer_too_long"};
+  return {ok: true, answer: content.innerText.slice(0,32000)};
 }"""
 
 

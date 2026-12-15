@@ -317,6 +317,11 @@ async function inspect(browser, width, reducedMotion) {
   ];
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
+    if (action.startsWith("api-")) {
+      const site = {id:"laptop-id", name:"Laptop", url:"https://example.net/", levels:["high"], models:{"sample-default":"Default"}};
+      const keys = action === "api-create" ? [{device_id:site.id,url:site.url,id:"fixture",created:now}] : [];
+      return ws.send(JSON.stringify({sites:[site],keys,key:keys.length ? "test-key-only" : undefined}));
+    }
     if (action === "site-logs") {
       logReads++;
       return ws.send(JSON.stringify({logs:Array.from({length:50}, (_,i) => ({
@@ -392,6 +397,14 @@ async function inspect(browser, width, reducedMotion) {
   await page.waitForFunction(() => document.querySelector("#playground pre").textContent.includes("Preview"));
   await dock.getByRole("link",{name:"API"}).click();
   await page.locator("#api-endpoint").waitFor();
+  const api = page.locator("#api");
+  await api.locator("[data-create]").click();
+  await api.getByText("test-key-only",{exact:true}).waitFor();
+  await api.locator("[data-hide]").click();
+  assert.equal(await api.locator("[data-secret] pre").textContent(),"");
+  await api.getByRole("button",{name:"Revoke",exact:true}).click();
+  await api.getByRole("button",{name:"Confirm revoke"}).click();
+  await api.getByText("Key revoked.").waitFor();
   await page.goBack();
   await page.locator("#playground").waitFor();
   await dock.getByRole("link",{name:"Devices"}).click();

@@ -1,6 +1,6 @@
 # Spoon2 server
 
-Run the backend with Docker Compose and include `nginx.conf` in the TLS virtual host. Install `nginx-rate-limits.conf` in the Nginx `http` context, such as `/etc/nginx/conf.d/`, before loading the virtual host configuration. Compose publishes the container only at `127.0.0.1:19512`.
+Run the backend with Docker Compose and include `nginx.conf` in the TLS virtual host. Install `nginx-rate-limits.conf` in the Nginx `http` context, such as `/etc/nginx/conf.d/`, before loading the virtual host configuration. Compose publishes the container on loopback ports `19512` (panel and bridge) and `19513` (text API).
 
 Create a root-readable `.env` next to `compose.yaml` before starting. Generate distinct values with `openssl rand -hex 32` for `SPOON2_SECRET` and `SPOON2_OPERATOR_KEY`. Optionally set `SPOON2_EXTENSION_ORIGIN=chrome-extension://EXTENSION_ID` to restrict the legacy extension diagnostics route to one installed extension.
 
@@ -212,3 +212,60 @@ Logs shows the newest 50 action outcomes for the selected site and device.
 Opening the card and Refresh both read the current history. Read-only list
 requests are excluded. Entries contain a timestamp, event, kind, outcome
 and trace ID. Request bodies, selectors, credentials and chat text are excluded.
+
+## Webs2API
+
+Serve the text API under `https://HOST/v1`. The panel password enables device
+enrollment and the API listener. Include the /v1/ location from nginx.conf.
+Keep port 19513 on loopback. The existing operator WebSocket remains separate.
+
+1. Choose a new-chat URL on an authorized device and verify Chat action.
+2. In Home → API select the site. Create a key and copy it immediately to
+   your server's secret store as OPENAI_API_KEY. Only a SHA-256 digest persists.
+   Revoking a key prevents subsequent requests. Each key allows every saved
+   model on its one site. Deleting the device removes its keys.
+3. Use a current openai Python client. Keep automatic retries off because
+   an interrupted response may follow a successful send.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://HOST/v1", timeout=100, max_retries=0)
+model = client.models.list().data[0].id
+reply = client.chat.completions.create(
+    model=model, messages=[{"role": "user", "content": "Hello"}]
+)
+print(reply.choices[0].message.content)
+```
+
+| Endpoint | Contract |
+| --- | --- |
+| GET /v1/models, GET /v1/models/{id} | Default plus saved model choices for the verified site |
+| POST /v1/chat/completions | model, messages, optional reasoning_effort and stream |
+| POST /v1/responses | model, input, optional instructions, reasoning.effort and stream |
+
+A missing effort leaves the current website setting alone. The console lists
+accepted names and aliases. Fast and Instant map to low. Hard and Thinking
+map to high. Default skips the model picker. The API cannot discover the
+actual site default. Model IDs change if a choice is renamed.
+
+The HTTP server and browser bridge share an event loop and device lock.
+Each request snapshots its rules and selectors, opens a separate background
+tab at the approved URL, applies saved choices, enters text, sends once and
+waits for a changed answer. Normal cleanup closes only the request tab on
+the configured origin. Requests on the same busy device return 429.
+Rule reactions can affect the whole signed-in profile. Use a dedicated test
+profile and a site that starts a clean chat per visit. Tabs share cookies
+and site storage. Websites can retain prompts, charge for usage or restore
+older conversations. This is a trusted single-admin service.
+
+The API is stateless. Send history each time. Multiple turns are flattened
+to role-prefixed text, so roles cannot enforce a security boundary. The last
+message must be from the user. Limits are 128 turns, 16,000 input characters,
+32,000 output characters, 256 KiB body and 90 seconds per browser transaction.
+The 28-second reply window uses busy indicators and 1.25 seconds of stable
+text. Slow streaming can cause incomplete results. SSE frames are emitted
+after completion. No token counts are fabricated. No tools, files, images,
+logprobs, generation parameters, response storage or previous_response_id.
+Errors use the error envelope and x-request-id. Inspect site Logs using
+the request ID without its req_ prefix. Never log API keys or messages.

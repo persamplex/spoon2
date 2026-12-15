@@ -23,7 +23,7 @@ def create_api(connections, runner=execute):
 
     async def dispatch(request, uid, headers):
         site = authenticate(registry, request.headers.get("Authorization", ""))
-        if not site:
+        if not site or len(request.headers.getall("Authorization",[])) != 1:
             headers["WWW-Authenticate"] = "Bearer"
             raise Problem("invalid_api_key","Invalid or revoked API key.",status=401)
         path = request.path
@@ -44,6 +44,8 @@ def create_api(connections, runner=execute):
                 raise Problem("invalid_json","Invalid JSON body.") from None
             prompt, effort = parse(data,responses)
         with closing(registry.connect()) as db:
+            if not models_route and authenticate(registry, request.headers["Authorization"]) != site:
+                raise Problem("invalid_api_key", "Revoked API key.", status=401)
             if not verified(db, site):
                 raise Problem("unverified_site","Verify the site again in Spoon2.",status=403)
             models, levels = catalog(db, site)

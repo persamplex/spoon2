@@ -90,6 +90,6 @@ async def execute(browsers, prompt, *, site, selectors, paths, rules, system):
                 if str(exc) not in ("element_missing","element_unavailable"):
                     raise
                 baseline = ""
-            await run("input-box", message=prompt, requireEmpty=True)
+            await run("input-box", message=prompt, requireEmpty=True, verifyInput=True)
             await wait_control(run, "send-button", 4)
             return await receive(run, tab, context, url, system, baseline)
