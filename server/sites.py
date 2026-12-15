@@ -164,7 +164,12 @@ def connected_browser(browsers, identifier, *, shared=False):
 async def learn_site_flow(registry, browsers, data, on_ready=None):
     with closing(registry.connect()) as db:
         identifier, url, _ = action_context(db, {**data, "kind": KINDS[0]})
-    selectors = await learn_chat(connected_browser(browsers, identifier), url, on_ready)
+        rules = read_rules(db, (identifier, url))
+        system = settings(db, (identifier, url))
+    automatic = data.get("automatic") is True
+    with device_guard(system):
+        selectors = await learn_chat(connected_browser(browsers, identifier), url, on_ready,
+                                     automatic=automatic, rules=rules, system=system)
     saved = set(selectors) == set(KINDS)
     verified = False
     if saved:
@@ -175,6 +180,8 @@ async def learn_site_flow(registry, browsers, data, on_ready=None):
                 db.execute("DELETE FROM verified_site_actions WHERE device_id = ? AND url = ?", (identifier, url))
                 for kind, selector in selectors.items():
                     save_selector(db, (identifier, url, kind), selector)
+            if automatic:
+                db.execute("INSERT OR REPLACE INTO verified_site_actions VALUES (?, ?)", (identifier, url))
             verified = bool(db.execute("SELECT 1 FROM verified_site_actions WHERE device_id = ? AND url = ?",
                                        (identifier, url)).fetchone())
     expires = int(time()) + 600

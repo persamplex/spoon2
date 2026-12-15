@@ -9,7 +9,7 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft, toolPrompt}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft, toolPrompt, undoProbe}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
   // EcoGPT renders a long paste as a card. Never compare its preview or
@@ -54,7 +54,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   let matches;
   try { matches = document.querySelectorAll(selector); }
   catch { return {error: "invalid_selector"}; }
-  if (snapshot && kind === "answer-box" && matches.length) matches = [matches[matches.length-1]];
+  if ((snapshot || selector === ".ds-markdown") && kind === "answer-box" && matches.length) matches = [matches[matches.length-1]];
   if (matches.length !== 1) return {error: matches.length ? "ambiguous_selector" : "element_missing"};
   const element = matches[0];
   const visible = element instanceof HTMLElement && element.checkVisibility({
@@ -67,6 +67,16 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     const editable = element.isContentEditable && !element.parentElement?.isContentEditable;
     if ((!field && !editable) || element.matches(":disabled, [readonly], [aria-disabled=true]")) {
       return {error: "element_unavailable"};
+    }
+    if (undoProbe) {
+      if ((field ? element.value : element.innerText).trim() !== undoProbe) return {ok:true};
+      if (field) {
+        const proto = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto,"value").set.call(element,"");
+        element.dispatchEvent(new Event("input",{bubbles:true}));
+        return {ok:true};
+      }
+      clearDraft = true;
     }
     if (clearDraft) {
       // Text fields are overwritten by the native setter. Rich editors keep their own model.
@@ -147,8 +157,12 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     return {ok: true};
   }
   if (kind === "send-button") {
-    if (!element.matches('button, input[type=submit], [role=button]') ||
-        (!check && element.matches(":disabled, [aria-disabled=true]"))) return {error: "element_unavailable"};
+    if (!element.matches('button, input[type=submit], input[type=button], [role=button], .ds-icon-button, [data-testid*=send i], [tabindex]:has(svg), div:has(> svg), span:has(> svg)') ||
+        element.closest("a,nav,aside") ||
+        (!check && (element.matches(":disabled, [aria-disabled=true], [data-disabled=true], .ds-icon-button--disabled") ||
+          getComputedStyle(element).pointerEvents === "none" ||
+          /(?:^|[-_ ])disabled(?:$| )/i.test(element.className) ||
+          /stop generating|stop response|توقف|停止生成/i.test([element.title,element.getAttribute("aria-label"),element.dataset.testid].join(" "))))) return {error: "element_unavailable"};
     if (composer && !check) {
       const inputs = document.querySelectorAll(composer);
       if (inputs.length !== 1) return failed("composer_count");
@@ -299,8 +313,7 @@ async def verify_chat(browser, url, selectors, *, rules=(), system=None):
             return await evaluate(tab, {"url": url, "kind": kind, "selector": selectors[kind], **fields},
                                   browser=browser, rules=rules, system=system)
 
-        for kind in KINDS[:2]:
-            await run(kind, check=True)
+        await run("input-box", check=True)
         baseline = (await run("answer-box")).get("answer", "").strip()
         number = str(100000 + secrets.randbelow(900000))
         if number == baseline:

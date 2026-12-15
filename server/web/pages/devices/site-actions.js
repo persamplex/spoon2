@@ -2,6 +2,8 @@ import { ruleMessage } from "./site-rules.js";
 import { createNotificationCenter } from "../../shared/components/notifications/notifications.js";
 
 const ERRORS = {
+  missing_input: "No single chat editor found. Sign in or use Learn manually.",
+  "missing_send-button": "No clear Send control. Use Learn manually and click Send once.",
   no_reply: "No new reply arrived within 28 seconds.",
   site_unavailable: "The browser could not load the website.",
   offline: "Connect this device and try again.",
@@ -29,6 +31,12 @@ export function mountSiteActions(root, lifetime, request) {
   const help = form.querySelector("[data-action-help]");
   const guide = form.querySelector("#site-action-help");
   const learn = form.querySelector("[data-action-learn]");
+  const manual = document.createElement("button");
+  manual.type = "button";
+  manual.textContent = "Learn manually";
+  manual.hidden = true;
+  learn.after(manual);
+  learn.title = "Detect and verify with one numeric message";
   const instructions = form.querySelector("[data-action-instructions]");
   const final = form.querySelector("[type=submit]");
   const fields = [...form.querySelectorAll("[data-action-field]")].map(row => ({
@@ -60,6 +68,7 @@ export function mountSiteActions(root, lifetime, request) {
     }
     final.disabled = !ready || fields.some(field => !field.proof);
     close.disabled = Boolean(view?.runningFinal);
+    manual.hidden = !ready || !view?.fallback;
     learn.disabled = !view?.learning && !ready;
     learn.querySelector("span").textContent = view?.learning ? "Stop detection" : "Auto Detect";
   }
@@ -111,7 +120,7 @@ export function mountSiteActions(root, lifetime, request) {
     help.setAttribute("aria-expanded", String(!guide.hidden));
   }, options);
 
-  async function startDetection() {
+  async function startDetection(automatic = true) {
     if (view?.learning) {
       view.learning.abort();
       dismiss?.();
@@ -127,11 +136,11 @@ export function mountSiteActions(root, lifetime, request) {
     instructions.textContent = "Opening the website on the connected device…";
     function onProgress(progress) {
       if (progress === "auto_detect_ready" && view === current && !operation.signal.aborted) {
-        instructions.textContent = "Switch to the website on the connected device. Type a message, click Send, and wait for the reply. Auto Detect listens for up to 45 seconds.";
+        instructions.textContent = automatic ? "Detecting controls and verifying with one numeric message…" : "Switch to the website on the connected device. Type a message, click Send, and wait for the reply. Auto Detect listens for up to 45 seconds.";
       }
     }
     try {
-      const result = await request("site-flow-learn", current.url, {}, 67000, operation.signal, onProgress);
+      const result = await request("site-flow-learn", current.url, {automatic}, 70000, operation.signal, onProgress);
       if (view !== current || operation.signal.aborted) return;
       clearProofs();
       const missing = [];
@@ -150,11 +159,13 @@ export function mountSiteActions(root, lifetime, request) {
       }
       if (result.saved) {
         current.verified = result.verified;
-        report("Selectors detected and saved. Ready for the final test.", "success");
+        current.fallback = false;
+        report(result.verified ? "Chat verified and saved." : "Selectors detected and saved. Ready for the final test.", "success");
       }
       else if (missing.length < fields.length) report(`Not detected: ${missing.join(", ")}. Retry or test these fields manually.`, "warning");
       else report("No elements detected. Try again and click the send button when replying.", "warning");
     } catch (error) {
+      if (automatic && !operation.signal.aborted) current.fallback = true;
       if (view === current && !operation.signal.aborted) report(ERRORS[error.message] ?? "Could not learn from this tab.", "error");
     } finally {
       if (view === current) {
@@ -166,6 +177,7 @@ export function mountSiteActions(root, lifetime, request) {
     }
   }
 
+  manual.addEventListener("click", () => void startDetection(false), options);
   learn.addEventListener("click", () => void startDetection(), options);
 
   for (const field of fields) {

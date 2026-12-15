@@ -1,4 +1,4 @@
-"""Find selectors from one user-driven chat turn without collecting chat text."""
+"""Find selectors from one automatic or user-driven chat turn without collecting chat text."""
 import asyncio
 import json
 import secrets
@@ -12,9 +12,9 @@ from site_browser_actions import KINDS, evaluate, validate_selector
 LEARN = Path(__file__).with_name("chat_learning.js").read_text(encoding="utf-8").strip()
 
 
-async def install_observer(socket, session, url, key, result_key, script):
+async def install_observer(socket, session, url, key, result_key, script, challenge=None):
     expected = f"new URL({json.dumps(url)}).origin"
-    args = json.dumps({"url": url, "key": key})
+    args = json.dumps({"url": url, "key": key, "challenge": challenge})
     expression = (
         f'location.origin === {expected} && document.readyState !== "loading" && '
         f'Boolean(globalThis[{result_key}] = ({script})({args}))'
@@ -32,9 +32,46 @@ async def install_observer(socket, session, url, key, result_key, script):
         raise ValueError("site_not_ready") from None
 
 
-async def learn_chat(browser, url, on_ready=None):
+async def probe(tab, url, key, challenge, browser, rules, system):
+    socket, session = tab
+
+    async def find(phase, seconds):
+        deadline = asyncio.get_running_loop().time() + seconds
+        while True:
+            result = await command(socket, "Runtime.evaluate", {
+                "expression": f"globalThis[{json.dumps(key)}]?.probe({json.dumps(phase)})",
+                "returnByValue": True,
+            }, session)
+            css = result.get("result", {}).get("value")
+            if css:
+                return validate_selector(css)
+            if asyncio.get_running_loop().time() >= deadline:
+                raise ValueError("missing_" + phase)
+            await asyncio.sleep(.2)
+
+    async def run(kind, selector, **fields):
+        return await evaluate(tab, dict(url=url, kind=kind, selector=selector, **fields),
+                              browser=browser, rules=rules, system=system)
+
+    editor = await find("input", 9)
+    message = "Reply with exactly this number and nothing else: " + challenge
+    await run("input-box", editor, message=message, requireEmpty=True)
+    await asyncio.sleep(.25)
+    try:
+        send = await find("send-button", 3)
+    except ValueError as exc:
+        if str(exc) == "missing_send-button":
+            await run("input-box", editor, undoProbe=message)
+        raise
+    await run("send-button", send, message=message, composer=editor)
+
+
+async def learn_chat(browser, url, on_ready=None, *, automatic=False, rules=(), system=None):
     async with configured_tab(browser, url, open_missing=True) as tab:
-        result = await observe(tab, url, LEARN, on_ready)
+        challenge = str(100000 + secrets.randbelow(900000)) if automatic else None
+        async def prepare(key):
+            await probe(tab, url, key, challenge, browser, rules, system)
+        result = await observe(tab, url, LEARN, on_ready, challenge, prepare if automatic else None)
         selectors = result.get("selectors")
         if not isinstance(selectors, dict):
             raise ValueError("browser_command_failed")
@@ -43,6 +80,10 @@ async def learn_chat(browser, url, on_ready=None):
             if kind not in selectors:
                 continue
             selector = validate_selector(selectors[kind])
+            if kind == "send-button":
+                # Captured while actionable. Some sites replace Send with Stop or remove it.
+                passed[kind] = selector
+                continue
             try:
                 await evaluate(tab, {"url": url, "kind": kind, "selector": selector, "check": True})
             except ValueError as error:
@@ -50,17 +91,27 @@ async def learn_chat(browser, url, on_ready=None):
                     raise
             else:
                 passed[kind] = selector
+        if automatic:
+            if len(passed) != len(KINDS):
+                raise ValueError("answer_not_verified")
+            await asyncio.sleep(.4)
+            reply = await evaluate(tab, dict(url=url, kind="answer-box", selector=passed["answer-box"], final=True),
+                                   browser=browser, rules=rules, system=system)
+            if reply.get("answer", "").strip() != challenge:
+                raise ValueError("answer_not_verified")
         return passed
 
 
-async def observe(tab, url, script, on_ready):
+async def observe(tab, url, script, on_ready, challenge=None, prepare=None):
     socket, session = tab
     key = "__spoon_learning_" + secrets.token_hex(12)
     result_key = json.dumps(key + "_result")
     try:
-        await install_observer(socket, session, url, key, result_key, script)
+        await install_observer(socket, session, url, key, result_key, script, challenge)
         if on_ready:
             await on_ready()
+        if prepare:
+            await prepare(key)
         async with asyncio.timeout(49):
             reply = await command(socket, "Runtime.evaluate", {
                 "expression": f"globalThis[{result_key}]", "awaitPromise": True, "returnByValue": True,
