@@ -106,7 +106,8 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                 stage("ready" if fields.get("check") else "clear" if fields.get("clearDraft") else kind)
                 if kind == "answer-box":
                     diag["snapshots"] = diag.get("snapshots",0) + 1
-                return await evaluate(tab, dict(url=url,kind=kind,selector=selectors[kind],**fields),
+                return await evaluate(tab, dict(url=url,kind=kind,selector=selectors[kind],
+                                      toolPrompt=prefs.get("tool_prompt",False),**fields),
                                       browser=context, rules=rules, system=system)
 
             target, offset, previous = continuation(browser,scope,turns) if prefs["memory"] else (None,0,None)

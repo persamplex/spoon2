@@ -18,7 +18,7 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
     with closing(registry.connect()) as db:
         prefs = options(db)
         if uses_tools(data) or output_format(data)["type"] != "text":
-            prefs = dict(prefs, structured=False, memory=False, live=False)
+            prefs = dict(prefs, tool_prompt=uses_tools(data), structured=False, memory=False, live=False)
         if owner == "panel" and not prefs["playground"]:
             raise ValueError("playground_disabled")
         config = resolve(db,dict(routes(db,site)),data["model"],effort)

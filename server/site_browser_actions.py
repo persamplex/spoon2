@@ -9,18 +9,25 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput, clearDraft, composer, apiDraft, toolPrompt}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   const normalize = text => text.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ").trim();
   // EcoGPT renders a long paste as a card. Never compare its preview or
   // accept an editor containing additional text, files or other atoms.
-  function pastedText(el) {
+  // Put the output contract in the actual composer, outside the attached transcript.
+  const hint = ' Read the attached conversation and tool definitions. Answer the latest user or tool turn. ' +
+    'Return only raw JSON, no markdown. Follow tool_choice. For a tool call use ' +
+    '{"content":null,"tool_calls":[{"name":"function_name","arguments":{}}]}. ' +
+    'For a final reply use {"content":"answer","tool_calls":[]}. Do not execute tools.';
+  const guide = toolPrompt && location.hostname === "ecogpt.com";
+  function pastedText(el, withHint=false) {
     const doc = el.pmViewDesc?.node;
     const block = doc?.firstChild;
     const node = block?.firstChild;
     const chip = el.querySelector('[data-composer-pasted-text]');
     if (!chip || doc?.childCount !== 1 || block?.type.name !== "paragraph" ||
-        block.childCount !== 1 || node?.type.name !== "pasted_text" ||
+        block.childCount !== (withHint ? 2 : 1) || node?.type.name !== "pasted_text" ||
+        (withHint && (!block.lastChild?.isText || block.lastChild.text !== hint || block.lastChild.marks.length)) ||
         chip.pmViewDesc?.node !== node || typeof node.attrs.text !== "string" ||
         el.querySelectorAll('[data-composer-pasted-text]').length !== 1 ||
         [...el.querySelectorAll('img,video,audio,[contenteditable=false]')].some(n => !chip.contains(n) && !n.matches("img.ProseMirror-separator:not([src])"))) return null;
@@ -29,7 +36,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   function sameInput(el) {
     if (el.matches("input,textarea")) return normalize(el.value) === normalize(message);
     if (el.querySelector('[data-composer-pasted-text],[contenteditable=false],img,video,audio')) {
-      const full = pastedText(el);
+      const full = pastedText(el,guide);
       return full !== null && full.replace(/\r\n?/g,"\n") === message.replace(/\r\n?/g,"\n");
     }
     return normalize(el.innerText) === normalize(message);
@@ -67,7 +74,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     if (clearDraft) {
       // Text fields are overwritten by the native setter. Rich editors keep their own model.
       if (field) return {ok:true};
-      const card = pastedText(element);
+      const card = pastedText(element) ?? pastedText(element,true);
       const replaceCard = generatedDraft(card);
       if (!replaceCard && element.querySelector('img,video,audio,[contenteditable=false],[data-composer-pasted-text]'))
         return failed("protected_draft",element);
@@ -106,9 +113,9 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     } else {
       const original = element.innerText;
       const matchesMessage = () => element.isConnected && sameInput(element);
-      const paste = () => {
+      const paste = (value=message) => {
         const data = new DataTransfer();
-        data.setData("text/plain", message);
+        data.setData("text/plain", value);
         const event = new ClipboardEvent("paste", {clipboardData:data, bubbles:true, cancelable:true});
         element.dispatchEvent(event);
         return event.defaultPrevented;
@@ -117,6 +124,9 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
       const multiline = /[\r\n]/.test(message) && !original.trim();
       if (multiline) {
         const handled = paste();
+        if (guide && pastedText(element)?.replace(/\r\n?/g,"\n") === message.replace(/\r\n?/g,"\n")) {
+          paste(hint);
+        }
         if (matchesMessage()) return {ok:true};
         if (handled || !element.isConnected || element.innerText !== original) return failed("paste_mismatch",element);
       }

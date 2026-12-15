@@ -216,6 +216,32 @@ async function inspectBrowserActions(browser) {
   assert.deepEqual(await readEco(),{ok:true,answer:"Thinking",count:1,busy:true});
   await page.locator("button").evaluate(el => el.remove());
   assert.deepEqual(await readEco(),{ok:true,answer:"Thinking",count:1,busy:false});
+  await page.setContent('<div id="card" contenteditable="true"></div><button id="submit">Send</button>');
+  await page.evaluate(() => {
+    const editor = document.querySelector("#card");
+    editor.onpaste = event => {
+      event.preventDefault();
+      const text = event.clipboardData.getData("text/plain");
+      if (editor.pmViewDesc) {
+        const block = editor.pmViewDesc.node.firstChild;
+        block.childCount = 2;
+        block.lastChild = {isText:true,text,marks:[]};
+        editor.append(text);
+        return;
+      }
+      editor.innerHTML = '<span data-composer-pasted-text contenteditable="false">preview</span>';
+      const node = {type:{name:"pasted_text"},attrs:{text}};
+      editor.firstChild.pmViewDesc = {node};
+      editor.pmViewDesc = {node:{childCount:1,firstChild:{childCount:1,type:{name:"paragraph"},firstChild:node}}};
+    };
+  });
+  const toolTurn = {url:eco,toolPrompt:true,message:"user: test\n" + "abc ".repeat(15000)};
+  assert.deepEqual(await execute({...toolTurn,kind:"input-box",selector:"#card"}),{ok:true});
+  assert.match(await page.locator("#card").innerText(),/Follow tool_choice/);
+  const send = {...toolTurn,kind:"send-button",selector:"#submit",composer:"#card"};
+  assert.deepEqual(await execute(send),{ok:true});
+  await page.locator("#card").evaluate(e => e.pmViewDesc.node.firstChild.lastChild.text += "changed");
+  assert.equal((await execute(send)).reason,"before_click");
   await page.goto(url);
   await page.setContent(`<div contenteditable="true" id="editor"><p><br></p></div>
     <button id="submit" disabled>Send</button><dialog><input value="untouched"></dialog>`);

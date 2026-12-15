@@ -336,3 +336,8 @@ the Spoon2 envelope can be cleared on API draft recovery. A mismatching
 preview alone never authorizes a send. For option_missing check the models
 or thinking stage and the one-based menu_step before re-recording a choice.
 Never include prompt bodies, page contents, credentials or selectors in logs.
+
+For EcoGPT function requests that become a pasted-text card, Spoon2 adds
+a short JSON response instruction outside the card. Both the unmodified
+transcript and this exact instruction are verified again before sending.
+Other text and attachments still block submission.
