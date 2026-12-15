@@ -16,6 +16,9 @@ const messages = {
   ai_empty: "No matching controls found. Make the relevant menu, reply or alert visible and try again.",
   ai_changed: "The page changed during detection. Reopen the site and try again.",
   ai_invalid: "AI returned an unusable selection. Try again or use manual detection.",
+  ai_no_reply: "Auto sent the request but detected no reply. Check the provider’s answer selector and sign-in status.",
+  ai_answer_incomplete: "The AI reply did not finish in time. No changes were saved.",
+  ai_timeout: "Auto timed out waiting for the browser. No changes were saved.",
   ai_request_failed: "Auto could not finish the request. Check the verified chat site and its connection.",
 };
 

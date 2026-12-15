@@ -2,7 +2,7 @@
 import asyncio
 from contextlib import closing
 
-from api.auto import choose, sample
+from api.auto import choose, sample, detection_costs
 from api.catalog import options, resolve, routes
 from api.memory import signature
 from api.protocol import parse, Problem, delivered
@@ -34,6 +34,8 @@ async def chat(registry, browsers, data, identity, uid, emit, responses=False, r
             # Playground displays website text directly and receives a full final frame.
             prefs.update(structured=False, panel_text=True, replace_preview=replace_preview)
         available = dict(routes(db,site))
+        if owner == "ai-detection":
+            prefs.update(detection_costs=detection_costs(db, available), reply_timeout=65)
         epoch = db.execute("SELECT enabled FROM api_options WHERE name='epoch'").fetchone()
         configs = {}
 

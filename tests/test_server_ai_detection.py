@@ -55,6 +55,13 @@ class DetectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(scan.await_args_list[1].args[-1], ["#private"])
             self.assertIn("reading", [call.args[0] for call in self.progress.await_args_list])
 
+    def test_rendered_language_header(self):
+        row = dict(info=dict(id=1,type="open"),ref=["#menu"])
+        for text in ['json\n\n{"open":1}', 'JSON\n{"open":1}', '{"open":1}']:
+            self.assertEqual(ai.decision(text, [row], "thinking"), {"open":row})
+        with self.assertRaisesRegex(ValueError, "ai_invalid"):
+            ai.decision('{"open":1} {"open":2}', [row], "thinking")
+
     def test_refuse_arbitrary_clicks_and_wrong_control_types(self):
         rows = [dict(info=dict(id=1,type="editor"))]
         for reply in ['{"open":"#delete"}','{"open":1}','{"ids":[99]}','{"ids":[true]}','bad']:
@@ -87,3 +94,27 @@ class DetectionTests(unittest.IsolatedAsyncioTestCase):
             inserted, removed = [call.args[1] for call in run.await_args_list]
             self.assertTrue(inserted["requireEmpty"])
             self.assertEqual(removed["undoProbe"], inserted["message"])
+
+    def test_auto_avoids_silent_site_after_restart_and_recovers(self):
+        from api.auto import detection_costs, choose
+        from site_logs import activity
+        device, url = self.site
+        other = (device, "https://other.test/")
+        with closing(self.db.connect()) as db, db:
+            db.execute("INSERT INTO sites VALUES (?,?)", other)
+        self.browser.api_pool = SimpleNamespace(slots=asyncio.Semaphore(4), active=0)
+        routes = {"a":(self.site, {}, {}), "b":(other, {}, {})}
+
+        def record(site, outcome):
+            activity(self.db, dict(id=device,url=site[1]), "api-chat", outcome, "test")
+
+        def pick():
+            with closing(self.db.connect()) as db:
+                prefs = dict(memory=False, detection_costs=detection_costs(db, routes))
+            return choose(routes, [self.browser], None, None, [], prefs)
+
+        record(other, "ok")
+        record(self.site, "no_reply")
+        self.assertEqual(pick(), "b")
+        record(self.site, "ok")
+        self.assertEqual(pick(), "a")

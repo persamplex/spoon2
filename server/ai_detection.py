@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import closing
 import json
+import re
 import secrets
 from time import time
 from pathlib import Path
@@ -30,7 +31,7 @@ FIELDS = dict(zip(("editor", "send", "answer"), KINDS))
 def prompt(kind, rows, depth):
     task = PROMPTS[kind] + (MENU_TASK if kind in ("models", "thinking") else "")
     return ("Classify UI controls. Use only actual numeric IDs from the data. Reply with one JSON object "
-            "inside a json code block, no explanation. " + task + f" Menus already opened: {depth}. Data: "
+            "on one line, without Markdown, code fences or commentary. " + task + f" Menus already opened: {depth}. Data: "
             + json.dumps([row["info"] for row in rows], ensure_ascii=False, separators=(",", ":")))
 
 
@@ -38,6 +39,8 @@ def decision(answer, rows, kind):
     raw = answer.strip()
     if raw.startswith("```") and raw.endswith("```"):
         raw = raw[3:-3].strip().removeprefix("json").strip()
+    # Some chat UIs render the language header as a separate line above the JSON.
+    raw = re.sub(r"^json\s+(?=\{)", "", raw, flags=re.I)
     try:
         result = json.loads(raw)
     except (ValueError, RecursionError):
@@ -154,7 +157,13 @@ async def detect(registry, browsers, data, uid, progress):
         try:
             answer = await chat(registry, browsers, body, ("ai-detection", None), uid, None,
                                 on_sent=lambda: progress("reading"))
-        except (Problem, TimeoutError, ValueError):
+        except TimeoutError:
+            raise ValueError("ai_timeout") from None
+        except ValueError as exc:
+            if str(exc) in ("no_reply", "answer_incomplete"):
+                raise ValueError("ai_" + str(exc)) from None
+            raise ValueError("ai_request_failed") from None
+        except Problem:
             raise ValueError("ai_request_failed") from None
         await progress("validating")
         selected = decision(answer, rows, kind)

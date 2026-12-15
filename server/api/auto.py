@@ -37,6 +37,21 @@ def sample(model, effort):
     return _samples.setdefault(key, Sample())
 
 
+def detection_costs(db, available):
+    """Use recent browser outcomes across restarts, including other models on the same site."""
+    costs = {}
+    for site, _, _ in available.values():
+        if site in costs:
+            continue
+        rows = db.execute("""SELECT outcome FROM site_logs WHERE device_id=? AND url=?
+            AND event IN ('api-chat','api-response','api-playground')
+            AND outcome IN ('ok','no_reply','answer_incomplete','request_timeout')
+            AND julianday(time) >= julianday('now','-24 hours') ORDER BY id DESC LIMIT 5""", site)
+        history = [row[0] for row in rows]
+        costs[site] = 4 if not history else (30 if history[0] != "ok" else 0)
+    return costs
+
+
 def choose(available, browsers, effort, scope_for, history, prefs):
     if not available:
         raise ValueError("model_not_found")
@@ -71,6 +86,7 @@ def choose(available, browsers, effort, scope_for, history, prefs):
         blocked = pool.slots.locked() or (not pool.active and browser.operator_lock.locked())
         estimate = item.seconds if now - item.updated < 900 else 6
         score = estimate + 2 * item.active + pool.active - (5 if warm else 0)
+        score += prefs.get("detection_costs", {}).get(site, 0)
         candidates.append((item.retry_at > now, blocked, score, model))
     if not candidates:
         raise ValueError("offline" if supported else "unsupported_effort")

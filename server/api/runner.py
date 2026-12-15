@@ -56,7 +56,7 @@ async def submit(run, message, composer, *, reserved=False):
 
 async def receive(run, tab, context, url, system, before, output, prefs):
     start = monotonic()
-    deadline = start + REPLY_TIMEOUT
+    deadline = start + prefs.get("reply_timeout", REPLY_TIMEOUT)
     diag = prefs.get("diagnostics",{})
     last, since = "", monotonic()
     gap = urlsplit(url).hostname == "gapgpt.ir"
