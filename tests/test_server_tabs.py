@@ -130,3 +130,44 @@ class ParallelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await asyncio.wait_for(asyncio.gather(tasks[0],tasks[2]),1),[0,2])
         self.assertFalse(browser.operator_lock.locked())
         self.assertTrue(browser.api_pool.channel.reader.done())
+
+    async def test_ecogpt_serializes_selection_until_send_only(self):
+        import asyncio
+        from contextlib import asynccontextmanager
+        from types import SimpleNamespace
+        from api import runner
+
+        browser = NativeBrowser(SimpleNamespace(recv=asyncio.Queue().get))
+        events = []
+        both_sent = asyncio.Event()
+
+        @asynccontextmanager
+        async def tab(*args):
+            yield "target", None
+
+        async def select(tab, url, path, **kwargs):
+            events.append(("select",path))
+            await asyncio.sleep(.01)
+
+        async def evaluate(tab, fields, **kwargs):
+            if fields["kind"] == "send-button":
+                events.append(("send",fields["message"]))
+                if len(events) == 4:
+                    both_sent.set()
+            return dict(answer="",count=0,busy=False)
+
+        async def receive(*args):
+            await both_sent.wait()
+            return dict(answer="ok")
+
+        async def chat(level):
+            return await runner.execute([browser],level,site=(browser.device.id,"https://ecogpt.com/"),
+                selectors={name:name for name in ("input-box","send-button","answer-box")},
+                paths=[[],level],rules=[],system={},turns=[("user",level)],
+                prefs=dict(memory=False,structured=False),scope="",emit=None)
+
+        with patch.multiple(runner,request_tab=tab,apply_steps=select,evaluate=evaluate,receive=receive):
+            answers = await asyncio.wait_for(asyncio.gather(chat("low"),chat("high")),2)
+        self.assertEqual(answers,["ok","ok"])
+        self.assertEqual(events,[("select","low"),("send","low"),("select","high"),("send","high")])
+        self.assertFalse(browser.api_pool.eco_composer.locked())

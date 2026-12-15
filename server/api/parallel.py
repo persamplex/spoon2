@@ -46,6 +46,7 @@ class ApiPool:
     def __init__(self):
         self.slots = asyncio.Semaphore(4)
         self.gate = asyncio.Lock()
+        self.eco_composer = asyncio.Lock()
         self.active = 0
 
     @asynccontextmanager

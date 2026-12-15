@@ -1,5 +1,7 @@
 """Independent browser turns shared by the API and Playground."""
 import asyncio
+from contextlib import nullcontext
+from urllib.parse import urlsplit
 from types import SimpleNamespace
 from time import monotonic
 
@@ -39,7 +41,7 @@ async def snapshot(run):
         return dict(answer="",count=0,busy=False)
 
 
-async def exchange(run, tab, context, url, system, before, message, output, prefs, composer):
+async def submit(run, message, composer):
     try:
         await run("input-box", message=message, requireEmpty=True, verifyInput=True)
     except ValueError as exc:
@@ -49,6 +51,9 @@ async def exchange(run, tab, context, url, system, before, message, output, pref
         await asyncio.sleep(.2)
         await run("input-box", message=message, requireEmpty=True, verifyInput=True)
     await wait_control(run, "send-button", 4, composer=composer, message=message)
+
+
+async def receive(run, tab, context, url, system, before, output, prefs):
     deadline = monotonic() + REPLY_TIMEOUT
     last, since = "", monotonic()
     live = prefs["live"] and output.emit is not None
@@ -109,14 +114,6 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
             diag["reused"] = reuse
             async with request_tab(browser,url,target,channel) as (target,tab):
                 await wait_control(run,"input-box",22,check=True,fresh=not reuse)
-                if not reuse:
-                    for name,path in zip(("models","thinking"),paths):
-                        if path:
-                            stage(name)
-                            await apply_steps(tab,url,path,diagnostics=diag)
-                before = await snapshot(run)
-                if reuse and digest(before["answer"]) != previous:
-                    raise ValueError("conversation_changed")
                 pending = turns[offset:] if reuse else turns
                 stage("render")
                 message = render(pending)
@@ -124,7 +121,22 @@ async def execute(browsers, latest, *, site, selectors, paths, rules, system, tu
                     message += "\n\n" + FORMAT
                 for attempt in range(2):
                     diag.update(attempt=attempt+1,message_chars=len(message))
-                    before = await exchange(run,tab,context,url,system,before,message,output,prefs,selectors["input-box"])
+                    # EcoGPT tabs share preferences and drafts. Release on click
+                    # acknowledgement so independent answers can still stream together.
+                    eco = urlsplit(url).hostname == "ecogpt.com"
+                    stage("composer_queue")
+                    async with browser.api_pool.eco_composer if eco else nullcontext():
+                        if not attempt:
+                            if not reuse:
+                                for name,path in zip(("models","thinking"),paths):
+                                    if path:
+                                        stage(name)
+                                        await apply_steps(tab,url,path,diagnostics=diag)
+                            before = await snapshot(run)
+                            if reuse and digest(before["answer"]) != previous:
+                                raise ValueError("conversation_changed")
+                        await submit(run,message,selectors["input-box"])
+                    before = await receive(run,tab,context,url,system,before,output,prefs)
                     stage("decode")
                     raw = before["answer"]
                     diag["reply_chars"] = len(raw)

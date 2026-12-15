@@ -72,6 +72,31 @@ async function inspectMenus(browser) {
   assert.equal(levels.choices[0].steps.length, 2);
   assert.deepEqual(await run(levels.choices[0].steps), {ok:true});
   assert.equal(await page.locator("input").inputValue(), "0");
+  // The fieldset and its range can share a label. Simulate a delayed
+  // preference restore replacing the slider after the first input event.
+  await page.evaluate(() => {
+    const slider = document.querySelector("input");
+    const parent = document.createElement("fieldset");
+    parent.ariaLabel = "Power";
+    slider.replaceWith(parent);
+    parent.append(slider);
+    slider.oninput = () => setTimeout(() => {
+      const replacement = slider.cloneNode();
+      replacement.value = "0";
+      slider.replaceWith(replacement);
+    },50);
+  });
+  assert.deepEqual(await run(levels.choices[2].steps), {ok:true,resets:1});
+  assert.equal(await page.locator("input").inputValue(), "2");
+  await page.evaluate(() => {
+    const slider = document.querySelector("input");
+    slider.oninput = () => { slider.value = "2"; };
+  });
+  const blocked = await run(levels.choices[1].steps);
+  assert.equal(blocked.detail,"range_unstable");
+  assert.equal(blocked.step,2);
+  assert.equal(blocked.error,"option_missing");
+  assert.equal((await run([['[aria-label="Power"]','9']])).detail,"range_invalid");
   await page.close();
 }
 

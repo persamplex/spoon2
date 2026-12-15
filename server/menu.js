@@ -47,6 +47,7 @@ async ({url, key, steps}) => {
     });
   }
   if (steps) {
+    let resets = 0;
     for (const [index, [css, text]] of steps.entries()) {
       const deadline = performance.now() + 3500;
       while (true) {
@@ -56,14 +57,27 @@ async ({url, key, steps}) => {
         if (matches.length === 1) {
           const el = matches[0];
           if (el.matches('input[type=range]')) {
-            if (!text || !Number.isFinite(Number(text)) || !text.trim()) return {step:index+1,error:'option_missing'};
+            const target = Number(text);
+            const fail = detail => ({step:index+1,error:'option_missing',detail,resets});
+            if (!text?.trim() || !Number.isFinite(target)) return fail("range_invalid");
             const probe = el.cloneNode();
             probe.value = text;
-            if (Number(probe.value) !== Number(text) || !probe.checkValidity()) return {step:index+1,error:'option_missing'};
-            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el, text);
-            for (const type of ['input','change']) el.dispatchEvent(new Event(type, {bubbles:true}));
-            await wait(120);
-            if (el.isConnected && Number(el.value) !== Number(text)) return {step:index+1,error:'option_missing'};
+            if (Number(probe.value) !== target || !probe.checkValidity()) return fail("range_invalid");
+            // Controlled sliders may reset or remount while site preferences load.
+            // Reapply only this absolute value, never the menu click or the send.
+            if (Number(el.value) !== target) {
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el, text);
+              for (const type of ['input','change']) el.dispatchEvent(new Event(type, {bubbles:true}));
+            }
+            await wait(250);
+            const current = find(css,text);
+            if (current.length !== 1 || !current[0].matches("input[type=range]") ||
+                Number(current[0].value) !== target) {
+              if (++resets >= 4 || performance.now() >= deadline) return fail("range_unstable");
+              await wait(150);
+              continue;
+            }
+            break;
           } else if (el instanceof HTMLSelectElement) {
             const options = [...el.options].filter(o => !o.matches(':disabled,[hidden]') && o.label === text);
             if (options.length !== 1) return {step:index+1,error:'option_missing'};
@@ -79,7 +93,7 @@ async ({url, key, steps}) => {
       }
       await wait(125);
     }
-    return {ok:true};
+    return resets ? {ok:true,resets} : {ok:true};
   }
   return new Promise(resolve => {
     const path = [], events = new AbortController();

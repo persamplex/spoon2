@@ -104,6 +104,12 @@ async def apply_steps(tab, url, steps, *, diagnostics=None):
             "expression": f"({MENU})({args})", "awaitPromise": True, "returnByValue": True,
         }, session)
     result = reply.get("result", {}).get("value")
+    if diagnostics is not None and isinstance(result,dict):
+        resets = result.get("resets")
+        if type(resets) is int and 0 <= resets <= 4:
+            diagnostics["range_resets"] = resets
+        if result.get("detail") in ("range_invalid","range_unstable"):
+            diagnostics["menu_detail"] = result["detail"]
     if not isinstance(result, dict) or result.get("ok") is not True:
         if diagnostics is not None and isinstance(result,dict):
             if result.get("error") in ("wrong_tab","invalid_selector","ambiguous_selector","option_missing"):
