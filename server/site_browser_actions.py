@@ -9,11 +9,12 @@ from system_rules import REPLY_TIMEOUT, trigger
 
 ANSWER_STABLE_SECONDS = .35
 KINDS = ("input-box", "send-button", "answer-box")
-COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, verifyInput}) => {
+COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapshot, verifyInput}) => {
   if (location.origin !== new URL(url).origin) return {error: "wrong_tab"};
   let matches;
   try { matches = document.querySelectorAll(selector); }
   catch { return {error: "invalid_selector"}; }
+  if (snapshot && kind === "answer-box" && matches.length) matches = [matches[matches.length-1]];
   if (matches.length !== 1) return {error: matches.length ? "ambiguous_selector" : "element_missing"};
   const element = matches[0];
   const visible = element instanceof HTMLElement && element.checkVisibility({
@@ -73,8 +74,9 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, verify
   const content = bodies.length === 1 ? bodies[0] : element;
   const busy = '[aria-busy=true],[data-streaming=true]';
   if (final && (content.closest(busy) || content.querySelector(busy))) return {ok: true};
-  if (final && content.innerText.length > 32000) return {error:"answer_too_long"};
-  return {ok: true, answer: content.innerText.slice(0,32000)};
+  if ((snapshot || final) && content.innerText.length > 32000) return {error:"answer_too_long"};
+  return {ok: true, answer: content.innerText.slice(0,32000),
+          count: document.querySelectorAll(selector).length, busy: !!(content.closest(busy) || content.querySelector(busy))};
 }"""
 
 
@@ -131,6 +133,8 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
     if result.get("ok") is not True:
         raise ValueError("browser_command_failed")
     answer = result.get("answer")
+    if fields.get("snapshot") and isinstance(answer,str):
+        return dict(answer=answer[:32000],busy=result.get("busy",False),count=result.get("count",1))
     return {"ok": True, **({"answer": answer[:32000]} if
             fields["kind"] == "answer-box" and isinstance(answer, str) else {})}
 

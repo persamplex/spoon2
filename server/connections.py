@@ -56,6 +56,7 @@ class NativeBrowser:
     pending_replies: dict[str, tuple] = field(default_factory=dict)
     recovery_until: dict[str, float] = field(default_factory=dict)
     owned_tabs: dict[str, float] = field(default_factory=dict)
+    conversations: dict = field(default_factory=dict)
     registry: DeviceRegistry | None = None
 
 

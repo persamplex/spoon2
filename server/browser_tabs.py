@@ -50,6 +50,7 @@ def forget(browser, target):
     if target in browser.owned_tabs and browser.registry:
         browser.registry.track_tab(browser.device.id, target)
     browser.owned_tabs.pop(target, None)
+    getattr(browser,"conversations",{}).pop(target,None)
     browser.recovery_until.pop(target, None)
     browser.pending_replies.pop(target, None)
     browser.action_tabs = {url: tab for url, tab in browser.action_tabs.items() if tab != target}
@@ -66,7 +67,7 @@ async def find_target(browser, url, open_missing):
             raise ValueError("wrong_tab")
     elif target:
         forget(browser, target)
-    matches = [key for key, tab in tabs.items() if tab["url"].split("#", 1)[0] == url]
+    matches = [key for key, tab in tabs.items() if key not in browser.conversations and tab["url"].split("#", 1)[0] == url]
     if len(matches) > 1:
         raise ValueError("multiple_tabs")
     if matches:

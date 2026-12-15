@@ -26,12 +26,15 @@ export function mountApi(panel) {
   }
 
   function render() {
-    const selected = state.sites[select.selectedIndex];
+    const global = state.settings.global_keys;
+    select.closest("label").hidden = global;
+    get("[data-scope]").textContent = global ? "New keys cover all verified sites and devices." : "New keys are site-specific.";
+    const sites = global ? state.sites : state.sites.slice(select.selectedIndex,select.selectedIndex+1);
     const keys = get("[data-keys]");
     keys.replaceChildren();
     for (const key of state.keys) {
       const match = state.sites.find(s => s.id === key.device_id && s.url === key.url);
-      const line = row((match?.name || "Unverified") + " · " + new URL(key.url).host,
+      const line = row(!key.url ? (global ? "All verified sites" : "Global key · paused") : (match?.name || "Unverified") + " · " + new URL(key.url).host,
         key.id.slice(0,8) + " · " + new Date(key.created).toLocaleString());
       const revoke = document.createElement("button");
       revoke.type = "button";
@@ -44,10 +47,9 @@ export function mountApi(panel) {
       line.append(revoke);
       keys.append(line);
     }
-    const models = Object.entries(selected?.models || {});
+    const models = sites.flatMap(s => Object.entries(s.models).map(([id,label]) => [id, s.name + " · " + new URL(s.url).host + " · " + label]));
     get("[data-models]").replaceChildren(...models.map(([id,label]) => row(label,id)));
-    get("[data-levels]").textContent = selected?.levels.length ?
-      "Reasoning effort · " + selected.levels.join(", ") : "Uses the website’s default thinking level.";
+    get("[data-levels]").textContent = sites.filter(s => s.levels.length).map(s => s.name + " · " + new URL(s.url).host + " · " + s.levels.join(", ")).join(" / ");
     get("[data-example]").textContent = [
       "from openai import OpenAI",
       'client = OpenAI(base_url="' + base + '", timeout=100, max_retries=0)',
@@ -93,6 +95,7 @@ export function mountApi(panel) {
 
   select.onchange = () => { clearKey(); render(); };
   create.onclick = () => {
+    if (state.settings.global_keys) return load("api-create");
     const {id,url} = state.sites[select.selectedIndex];
     load("api-create",{id,url});
   };

@@ -1,3 +1,4 @@
+import { mountSettings } from "./settings.js";
 import { mountApi } from "./api.js";
 import { decorateButtons } from "../../shared/components/icons.js";
 import { mountPlayground } from "./playground.js";
@@ -5,7 +6,8 @@ import { mountPlayground } from "./playground.js";
 const sections = {
   home: ["Home"],
   devices: ["Devices", "Manage connected browsers and sites"],
-  playground: ["Playground", "Build and preview a request"],
+  playground: ["Playground", "Choose a model and chat"],
+  settings: ["Settings", "Control access and replies"],
   api: ["API", "Manage keys and explore models"],
 };
 
@@ -31,6 +33,7 @@ export function mountHome(root, lifetime, trail, navigate) {
   const dock = document.querySelector("#dock");
   const home = root.querySelector("#home");
   const pages = root.querySelectorAll("[data-section]");
+  const settings = mountSettings(root.querySelector("#settings"));
   const playground = mountPlayground(root);
   for (const id of Object.keys(sections)) {
     dock.append(link(id));
@@ -54,6 +57,7 @@ export function mountHome(root, lifetime, trail, navigate) {
       else anchor.removeAttribute("aria-current");
     }
     for (const page of pages) page.hidden = page.id !== id;
+    settings(id === "settings");
     showApi(id === "api");
     playground.show(id === "playground" ? devices : null);
     if (!id || id === "devices") return;

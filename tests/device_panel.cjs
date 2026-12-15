@@ -318,9 +318,12 @@ async function inspect(browser, width, reducedMotion) {
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("api-")) {
+      if (action === "api-playground") return ws.send(JSON.stringify({answer:"Fixture reply"}));
+      const settings = {global_keys:true,playground:true,memory:true,structured:true,repair:true,live:true};
+      if (action === "api-settings") settings[JSON.parse(raw).name] = JSON.parse(raw).enabled;
       const site = {id:"laptop-id", name:"Laptop", url:"https://example.net/", levels:["high"], models:{"sample-default":"Default"}};
       const keys = action === "api-create" ? [{device_id:site.id,url:site.url,id:"fixture",created:now}] : [];
-      return ws.send(JSON.stringify({sites:[site],keys,key:keys.length ? "test-key-only" : undefined}));
+      return ws.send(JSON.stringify({settings,sites:[site],keys,key:keys.length ? "test-key-only" : undefined}));
     }
     if (action === "site-logs") {
       logReads++;
@@ -390,11 +393,16 @@ async function inspect(browser, width, reducedMotion) {
   await page.goto("http://127.0.0.1:"+server.address().port+"/spoon2/panel/");
   await page.getByRole("heading",{name:"Home",exact:true}).waitFor();
   const dock = page.getByRole("navigation", {name:"Main navigation"});
-  assert.equal(await page.locator("#home a").count(), 3);
+  assert.equal(await page.locator("#home a").count(), 4);
   assert.equal(await dock.locator("[aria-current]").getAttribute("href"), "#home");
-  await page.locator("#home a[href='#playground']").click();
+  await page.locator("#home a[href='#settings']").click();
+  await page.getByRole("switch",{name:"JSON replies"}).click();
+  await page.getByText("Saved",{exact:true}).waitFor();
+  assert.ok(await page.getByRole("switch",{name:"Automatic correction"}).isDisabled());
+  await dock.getByRole("link",{name:"Playground"}).click();
   await page.locator("#playground input").fill("Preview");
-  await page.waitForFunction(() => document.querySelector("#playground pre").textContent.includes("Preview"));
+  await page.locator("#playground [type=submit]").click();
+  await page.getByText("Fixture reply").waitFor();
   await dock.getByRole("link",{name:"API"}).click();
   await page.locator("#api-endpoint").waitFor();
   const api = page.locator("#api");

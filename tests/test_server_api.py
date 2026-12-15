@@ -78,3 +78,30 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         r = await self.http.post("/v1/responses",headers=self.headers,json=dict(model=self.model,input="busy"))
         self.assertEqual(r.status,429)
         self.assertEqual(r.headers["x-should-retry"],"false")
+
+
+    async def test_universal_key_and_switch(self):
+        provision(self.db,"https://other.test/")
+        key = administer(self.db,{"action":"api-create"})["key"]
+        headers = {"Authorization":"Bearer "+key}
+        r = await self.http.get("/v1/models",headers=headers)
+        models = (await r.json())["data"]
+        self.assertEqual(len(models),4)
+        for model in models:
+            r = await self.http.post("/v1/responses",headers=headers,json=dict(model=model["id"],input="hi"))
+            self.assertEqual(r.status,200)
+        self.assertEqual(len({plan["site"] for _,plan in self.calls}),2)
+        administer(self.db,dict(action="api-settings",name="global_keys",enabled=False))
+        self.assertEqual((await self.http.get("/v1/models",headers=headers)).status,401)
+        self.assertEqual((await self.http.get("/v1/models",headers=self.headers)).status,200)
+
+    def test_partial_json(self):
+        from api_reply import partial, decode
+        text = 'سلام "content" \n 🌍'
+        raw = json.dumps(dict(content=text,tool_calls=[{"content":"hidden"}]))
+        for end in range(len(raw)+1):
+            self.assertTrue(text.startswith(partial(raw[:end])))
+        self.assertEqual(decode(raw),text)
+        self.assertEqual(partial(raw),text)
+        for bad in ['{}','{"content":"a","content":"b","tool_calls":[]}',"junk"]:
+            self.assertIsNone(decode(bad))

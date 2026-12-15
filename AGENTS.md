@@ -37,17 +37,17 @@ diagnostics client. See `bridge/windows/README.md`, `server/README.md` and
 | Models and Thinking | `server/site_choices.py`, `server/menu.js` and `server/web/pages/devices/site-choices.js` |
 | Site activity | `server/site_logs.py` and `server/web/pages/devices/site-logs.js` |
 | Named errors and reactions | `server/site_rules.py` and `server/web/pages/devices/site-rules.js` |
-| HTTP /v1 and browser transactions | `server/api_http.py`, `api_protocol.py`, `api_catalog.py`, `api_runner.py` |
-| Home, dock and request preview | `server/web/pages/home/` and `server/web/pages/devices/devices.js` |
+| HTTP /v1 and browser transactions | `server/api_http.py`, `api_protocol.py`, `api_catalog.py`, `api_runner.py`, `api_service.py`, `api_memory.py`, `api_reply.py` |
+| Home, dock, settings and chat | `server/web/pages/home/` and `server/web/pages/devices/devices.js` |
 | Panel shell, icons, transitions, notifications | `server/web/shared/` |
 | Device and site views | `server/web/pages/devices/` including `view.html`, `devices.css`, `sites.js` and `site-actions.js` |
 | Web asset revision and response headers | `server/panel.py` |
 
 ### Behavior to preserve
 
-- /v1 uses port 8766 in the same event loop as the bridge. Only issued site keys
+- /v1 uses port 8766 in the same event loop as the bridge. Only issued global or scoped keys
   may access it. Keep selector, browser and admin operations out of /v1.
-  Use a fresh page per request. Never resend on timeout or lost acknowledgment.
+  Reuse a page only for an exact conversation match in api_memory.py. Never resend on timeout or lost acknowledgment.
 - Use the existing page and card helpers. Keep action tiles square, four per
   desktop row and two on small screens. Render only real actions. Respect
   reduced motion and keyboard focus. Auto Detect belongs inside Chat action.

@@ -2,60 +2,90 @@ import { manageDevice } from "../devices/device-api.js";
 
 export function mountPlayground(root) {
   const form = root.querySelector("#playground");
-  const {device, site, kind, message} = form.elements;
-  const output = form.querySelector("pre");
-  const copy = form.querySelector("button");
-  let pending;
+  const {model,message} = form.elements;
+  const log = form.querySelector("[data-chat]");
+  const status = form.querySelector("[role=status]");
+  const reset = form.querySelector("[data-reset]");
+  const send = form.querySelector("[type=submit]");
+  let task, messages, user;
 
-  function preview() {
-    const input = kind.value === "input-box";
-    message.closest("label").hidden = !input;
-    const body = {type:"site.action", id:device.value, url:site.value, kind:kind.value};
-    if (input) body.message = message.value;
-    output.textContent = site.value ? JSON.stringify(body, null, 2) : "";
-    copy.disabled = !site.value || (input && !message.value);
-    copy.textContent = "Copy JSON";
+  function clear() {
+    messages = [];
+    user = crypto.randomUUID();
+    log.replaceChildren();
+    message.value = status.textContent = "";
   }
 
-  async function loadSites() {
-    pending?.abort();
-    const task = pending = new AbortController();
-    site.replaceChildren(new Option(device.value ? "Loading…" : "Add a device first", ""));
-    preview();
-    if (!device.value) return;
+  function bubble(role,text) {
+    const item = document.createElement("div");
+    item.dir = "auto";
+    item.className = role;
+    item.textContent = text;
+    log.append(item);
+    log.scrollTop = log.scrollHeight;
+    return item;
+  }
+
+  function busy(value) {
+    message.disabled = model.disabled = send.disabled = reset.disabled = value;
+  }
+
+  async function load() {
+    const {signal} = task = new AbortController();
+    status.textContent = "Loading models…";
     try {
-      const result = await manageDevice({action:"site-list", id:device.value}, task.signal);
-      if (task.signal.aborted) return;
-      site.replaceChildren(...result.sites.map(url => new Option(url, url)));
-      if (!site.length) site.add(new Option("Add a site in Devices", ""));
+      const {settings,sites} = await manageDevice({action:"api-list"},signal);
+      if (signal.aborted) return;
+      if (!settings.playground) return void (status.textContent = "Enable Playground in Settings.");
+      for (const site of sites) {
+        for (const [id,label] of Object.entries(site.models)) {
+          model.add(new Option([label,new URL(site.url).host,site.name].join(" · "),id));
+        }
+      }
+      status.textContent = model.length ? "" : "Verify a site in Devices first.";
+      busy(!model.length);
     } catch {
-      if (task.signal.aborted) return;
-      site.replaceChildren(new Option("Could not load sites", ""));
+      if (!signal.aborted) status.textContent = "Could not load models.";
     }
-    preview();
   }
 
-  form.onsubmit = event => event.preventDefault();
-  device.onchange = loadSites;
-  site.onchange = kind.onchange = message.oninput = preview;
-  copy.onclick = async () => {
+  reset.onclick = model.onchange = clear;
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (send.disabled || !message.value.trim()) return;
+    const {signal} = task = new AbortController();
+    const turns = [...messages,{role:"user",content:message.value}];
+    const question = bubble("user",message.value);
+    const reply = bubble("assistant","");
+    busy(true);
+    status.textContent = "Waiting for reply…";
     try {
-      await navigator.clipboard.writeText(output.textContent);
-      copy.textContent = "Copied";
-    } catch { copy.textContent = "Select the JSON to copy"; }
+      const request = {action:"api-playground",model:model.value,user,messages:turns};
+      const result = await manageDevice(request,signal,95000,delta => {
+        reply.textContent += delta;
+        log.scrollTop = log.scrollHeight;
+      });
+      if (signal.aborted) return;
+      if (result.error || !result.answer) throw Error(result.error || "Missing answer");
+      reply.textContent = result.answer;
+      messages = [...turns,{role:"assistant",content:result.answer}];
+      status.textContent = message.value = "";
+      log.scrollTop = log.scrollHeight;
+    } catch (error) {
+      if (signal.aborted) return;
+      question.remove();
+      reply.remove();
+      status.textContent = error.message.replaceAll("_"," ") + ". Check the site before retrying.";
+    } finally {
+      if (!signal.aborted) { busy(false); message.focus(); }
+    }
   };
 
-  return {
-    show(devices) {
-      pending?.abort();
-      form.reset();
-      site.replaceChildren();
-      device.replaceChildren();
-      output.textContent = "";
-      if (!devices) return;
-      for (const item of devices.filter(d => d.registered)) device.add(new Option(item.name, item.id));
-      if (!device.length) device.add(new Option("No registered devices", ""));
-      void loadSites();
-    },
-  };
+  return {show(visible) {
+    task?.abort();
+    clear();
+    busy(true);
+    model.replaceChildren();
+    if (visible) load();
+  }};
 }

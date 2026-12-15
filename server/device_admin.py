@@ -6,6 +6,7 @@ import json
 from websockets.exceptions import ConnectionClosed
 
 from api_catalog import ADMIN, administer
+from api_service import playground
 from site_rules import RuleHit
 from site_logs import activity, recent
 from site_choices import manage_choices, CHOICE_ACTIONS
@@ -45,8 +46,13 @@ async def manage_device(socket, registry, delete_device, browsers=()):
         if not isinstance(data, dict):
             raise ValueError("invalid_request")
         action = data.get("action")
-        if len(raw) > 2304 and action not in CHOICE_ACTIONS and action not in ("rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
+        if len(raw) > 2304 and action not in CHOICE_ACTIONS and action not in ("api-playground", "rule-order", "error-save", "rule-save", "rule-test", "site-action-save", "site-action-check", "site-flow-verify"):
             raise ValueError("invalid_request")
+        if action == "api-playground":
+            event = action
+            result = await learn_until_closed(socket, playground(socket,registry,browsers,data,identifier))
+            outcome = result.get("error","ok") if result else "cancelled"
+            return
         if action in ADMIN:
             event = action
             await socket.send(json.dumps(administer(registry, data)))

@@ -7,14 +7,14 @@ from time import monotonic
 from aiohttp import web
 from websockets.exceptions import ConnectionClosed
 
-from api_catalog import authenticate, catalog, plan, verified
-from api_protocol import Problem, completion, parse, response, sse
+from api_catalog import authenticate, routes, verified
+from api_protocol import Problem, Frames
+from api_service import chat
 from api_runner import execute
-from site_logs import activity
 from site_rules import RuleHit
 from trace_log import trace, trace_id
 
-STATUS = {"browser_busy":429,"offline":503,"browser_unavailable":503,"no_reply":504,
+STATUS = {"invalid_model_json":502,"stream_changed":502,"conversation_changed":409,"browser_busy":429,"offline":503,"browser_unavailable":503,"no_reply":504,
           "answer_incomplete":504, "model_not_found":404,"unsupported_effort":400}
 
 
@@ -22,8 +22,8 @@ def create_api(connections, runner=execute):
     registry = connections.registry
 
     async def dispatch(request, uid, headers):
-        site = authenticate(registry, request.headers.get("Authorization", ""))
-        if not site or len(request.headers.getall("Authorization",[])) != 1:
+        identity = authenticate(registry, request.headers.get("Authorization", ""))
+        if not identity or len(request.headers.getall("Authorization",[])) != 1:
             headers["WWW-Authenticate"] = "Bearer"
             raise Problem("invalid_api_key","Invalid or revoked API key.",status=401)
         path = request.path
@@ -42,14 +42,14 @@ def create_api(connections, runner=execute):
                     json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
             except (ValueError,RecursionError):
                 raise Problem("invalid_json","Invalid JSON body.") from None
-            prompt, effort = parse(data,responses)
+        _, site = identity
         with closing(registry.connect()) as db:
-            if not models_route and authenticate(registry, request.headers["Authorization"]) != site:
+            if not models_route and authenticate(registry, request.headers["Authorization"]) != identity:
                 raise Problem("invalid_api_key", "Revoked API key.", status=401)
-            if not verified(db, site):
+            if site and not verified(db, site):
                 raise Problem("unverified_site","Verify the site again in Spoon2.",status=403)
-            models, levels = catalog(db, site)
             if models_route:
+                models = dict(routes(db,site))
                 records = {m:dict(id=m,object="model",created=0,owned_by="spoon2") for m in models}
                 if path == "/v1/models":
                     return dict(object="list",data=list(records.values()))
@@ -57,29 +57,34 @@ def create_api(connections, runner=execute):
                 if model not in records:
                     raise Problem("model_not_found","Model unavailable.","model",404)
                 return records[model]
-            config = plan(db,site,models,levels,data["model"],effort)
-        outcome = "failed"
-        try:
-            async with asyncio.timeout(90):
-                answer = await runner(connections.native_browsers, prompt, **config)
-            outcome = "ok"
-        except RuleHit as exc:
-            outcome = "site_rule_" + exc.details["outcome"]
-            raise Problem("site_rule","Website rule stopped the request: " + outcome,status=502) from exc
-        except ValueError as exc:
-            outcome = str(exc)
-            raise
-        except TimeoutError:
-            outcome = "request_timeout"
-            raise
-        finally:
-            activity(registry,dict(id=site[0],url=site[1]),"api-response" if responses else "api-chat",outcome,uid)
-        result = response(uid,data["model"],answer,data) if responses else completion(uid,data["model"],answer)
-        if not data.get("stream"):
-            return result
+        frames = Frames(uid,data,responses)
         stream = web.StreamResponse(headers={**headers,"Content-Type":"text/event-stream","X-Accel-Buffering":"no"})
-        await stream.prepare(request)
-        for block in sse(result):
+
+        async def emit(delta):
+            if not stream.prepared:
+                await stream.prepare(request)
+            for block in frames.blocks(delta):
+                await stream.write(block)
+
+        streaming = isinstance(data,dict) and data.get("stream")
+        try:
+            answer = await chat(registry,connections.native_browsers,data,identity,uid,
+                                emit if streaming else None,responses,runner)
+        except Exception as exc:
+            if stream.prepared:
+                error = {"error":{"message":"Website response interrupted.","code":"stream_interrupted",
+                                  "type":"server_error","param":None}}
+                await stream.write(("data: "+json.dumps(error)+"\n\n").encode())
+                await stream.write_eof()
+                return stream
+            if isinstance(exc,RuleHit):
+                raise Problem("site_rule","Website rule stopped the request.",status=502) from exc
+            raise
+        if not streaming:
+            return frames.result(answer)
+        if not stream.prepared:
+            await emit(answer)
+        for block in frames.blocks(answer,done=True):
             await stream.write(block)
         await stream.write_eof()
         return stream

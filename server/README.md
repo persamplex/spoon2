@@ -220,10 +220,11 @@ enrollment and the API listener. Include the /v1/ location from nginx.conf.
 Keep port 19513 on loopback. The existing operator WebSocket remains separate.
 
 1. Choose a new-chat URL on an authorized device and verify Chat action.
-2. In Home → API select the site. Create a key and copy it immediately to
+2. In Home → API, create a key and copy it immediately to
    your server's secret store as OPENAI_API_KEY. Only a SHA-256 digest persists.
-   Revoking a key prevents subsequent requests. Each key allows every saved
-   model on its one site. Deleting the device removes its keys.
+   Revoking a key prevents subsequent requests. Global keys can use all verified
+   sites, including future additions. Settings can pause global keys and
+   enable site-specific creation. Existing scoped keys stay scoped.
 3. Use a current openai Python client. Keep automatic retries off because
    an interrupted response may follow a successful send.
 
@@ -250,22 +251,29 @@ map to high. Default skips the model picker. The API cannot discover the
 actual site default. Model IDs change if a choice is renamed.
 
 The HTTP server and browser bridge share an event loop and device lock.
-Each request snapshots its rules and selectors, opens a separate background
-tab at the approved URL, applies saved choices, enters text, sends once and
-waits for a changed answer. Normal cleanup closes only the request tab on
-the configured origin. Requests on the same busy device return 429.
-Rule reactions can affect the whole signed-in profile. Use a dedicated test
-profile and a site that starts a clean chat per visit. Tabs share cookies
-and site storage. Websites can retain prompts, charge for usage or restore
-older conversations. This is a trusted single-admin service.
+Only verified sites are routable. A busy device returns 429. Use dedicated
+browser profiles with fresh-chat URLs. All tabs on a device share cookies
+and site storage. Websites may retain prompts or charge for extra turns.
 
-The API is stateless. Send history each time. Multiple turns are flattened
-to role-prefixed text, so roles cannot enforce a security boundary. The last
-message must be from the user. Limits are 128 turns, 16,000 input characters,
-32,000 output characters, 256 KiB body and 90 seconds per browser transaction.
-The 28-second reply window uses busy indicators and 1.25 seconds of stable
-text. Slow streaming can cause incomplete results. SSE frames are emitted
-after completion. No token counts are fabricated. No tools, files, images,
-logprobs, generation parameters, response storage or previous_response_id.
-Errors use the error envelope and x-request-id. Inspect site Logs using
-the request ID without its req_ prefix. Never log API keys or messages.
+Send the complete transcript to Spoon2. With memory enabled only the new
+suffix goes to a matching browser tab. Clients sharing a key should provide
+a distinct user string per conversation. Matching uses the key, user, model,
+effort, settings generation, selector configuration and exact transcript
+prefix including the previous assistant reply. A missing or changed tab,
+expired memory or divergent history starts a new chat. Single messages start
+new chats. Conversation hashes live in RAM for up to 15 idle minutes, with
+12 retained conversations per device. Restarting loses continuity.
+
+Settings applies to Playground and both HTTP endpoints. JSON mode requests
+a content string followed by a tool_calls array. Only content is delivered.
+Live SSE follows visible text changes. Disable live updates to validate the
+whole reply before sending. Invalid formatting allows one corrective turn,
+never an automatic resend after an ambiguous send. Correction cannot detect
+factual errors. Incompatible edits after streaming starts terminate the
+stream with an error. Disabled JSON mode returns raw text without correction.
+
+Limits are 128 turns, 16,000 new input characters, 32,000 output characters,
+256 KiB HTTP bodies and 90 seconds per transaction. Each answer has 28 seconds.
+DOM timing can lead to incomplete answers. Tool execution, files, images,
+logprobs, generation parameters and previous_response_id are unsupported.
+Inspect site Logs with the request ID without its req_ prefix.

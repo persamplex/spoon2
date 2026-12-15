@@ -16,24 +16,24 @@
 <p id="status" role="status"></p>
 <section data-section id="home" class="scroll-card" aria-label="Shortcuts" hidden></section>
 <form data-section id="playground" class="scroll-card workspace" hidden>
-  <p>Preview only. Nothing is sent to the browser.</p>
-  <div class="request-fields">
-    <label>Device<select name="device"></select></label>
-    <label>Website<select name="site"></select></label>
-    <label>Action<select name="kind">
-      <option value="input-box">Input box</option>
-      <option value="send-button">Send button</option>
-      <option value="answer-box">Answer box</option>
-    </select></label>
+  <label>Model<select name="model" disabled></select></label>
+  <div data-chat role="log" aria-label="Conversation"></div>
+  <label>Message<input name="message" maxlength="16000" autocomplete="off" placeholder="Type a message" required></label>
+  <div class="button-group">
+    <button class="button-primary" type="submit" disabled>Send</button>
+    <button type="button" data-reset>New chat</button>
   </div>
-  <label>Message<input name="message" maxlength="4000" autocomplete="off" placeholder="Type a message"></label>
-  <pre dir="ltr"></pre>
-  <button type="button" disabled>Copy JSON</button>
+  <p role="status"></p>
 </form>
+<section data-section id="settings" class="scroll-card workspace" tabindex="0" hidden>
+  <p>Changes apply to new requests across all devices.</p>
+  <div data-options></div>
+  <p role="status"></p>
+</section>
 <section data-section id="api" class="scroll-card workspace" aria-label="API guide" tabindex="0" hidden>
   <h2>OpenAI-compatible text API</h2>
   <pre id="api-endpoint"></pre>
-  <p>Each key can use one verified site. Requests use the connected browser’s signed-in profile and the site’s own usage limits.</p>
+  <p><span data-scope></span> Requests use the connected browser’s signed-in profile and the site’s own usage limits.</p>
   <label>Device and website<select data-site></select></label>
   <div class="button-group">
     <button type="button" class="button-primary" data-create disabled>Create API key</button>
@@ -58,14 +58,14 @@
   </details>
   <details>
     <summary>Endpoints and limits</summary>
-    <p>Use Bearer authentication. List models with GET /models. Send text with POST /chat/completions or /responses. Streaming returns the completed answer as SSE. Send history on each request. Tools, files, images and token controls are unsupported.</p>
+    <p>Use Bearer authentication. List models with GET /models. Send text with POST /chat/completions or /responses. Streaming delivers content only. Include conversation history to resume a matching tab. Tools, files, images and token controls are unsupported.</p>
     <p>One request per device at a time. Check the site before retrying a failed send.</p>
   </details>
   <details>
     <summary>Legacy operator WebSocket</summary>
     <pre data-legacy></pre>
-    <p>Use the operator key for this endpoint only. Build individual browser actions in Playground.</p>
-    <a class="button-link" href="#playground">Preview an action →</a>
+    <p>Use the operator key for this endpoint only. Test a model in Playground.</p>
+    <a class="button-link" href="#playground">Try a model →</a>
   </details>
 </section>
 <ul hidden id="devices" class="card-grid scroll-card" aria-label="Devices" tabindex="0"></ul>

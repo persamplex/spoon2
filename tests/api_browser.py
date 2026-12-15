@@ -13,20 +13,30 @@ from openai import AsyncOpenAI
 from browser_integration import Browser
 from test_server_api import DeviceRegistry, create_api, provision
 from connections import NativeBrowser
-from browser_tabs import pages
+from browser_tabs import pages, command
+from api_catalog import administer
 
-HTML = """<button id="pro" onclick="window.model='pro'">Pro</button>
+HTML = r"""<button id="pro" onclick="window.model='pro'">Pro</button>
 <input id="power" type="range" min="0" max="2" value="0">
 <textarea id="input"></textarea>
 <button id="send" onclick="submitTurn()">Send</button>
 <script>
 function submitTurn() {
  const a=document.body.appendChild(document.createElement('div'));
- a.id='answer'; a.ariaBusy='true'; a.textContent='partial';
+ const field=document.querySelector('#input');
+ const prompt=field.value.split('\n\n')[0];
+ field.value='';
+ const answer=[window.model || 'default',power.value,prompt].join('/');
+ a.id='answer'; a.ariaBusy='true';
+ a.textContent='{"content":"'+answer.slice(0,3);
+ if(prompt==='broken') a.textContent='invalid';
  setTimeout(()=> {
-   a.textContent=[window.model || 'default',power.value,document.querySelector('#input').value].join('/');
+   a.textContent=prompt==='broken' ? 'invalid' : JSON.stringify({
+     content:prompt.startsWith('Your previous response') ? 'fixed' : answer,
+     tool_calls:[{name:"never-stream-this"}]
+   });
    a.ariaBusy='false';
- },200);
+ },450);
 }
 </script>"""
 
@@ -50,15 +60,23 @@ async def exercise(folder, browser):
             args = dict(model=pro.id,reasoning_effort="high",messages=[dict(role="user",content="hello")])
             answer = await sdk.chat.completions.create(**args)
             assert answer.choices[0].message.content == "pro/2/hello"
+            args["messages"].extend([dict(role="assistant",content="pro/2/hello"),dict(role="user",content="next")])
             chunks = await sdk.chat.completions.create(**args,stream=True)
-            assert "".join([c.choices[0].delta.content or "" async for c in chunks]) == "pro/2/hello"
+            parts = [c.choices[0].delta.content or "" async for c in chunks]
+            assert "".join(parts) == "pro/2/next" and len(list(filter(bool,parts))) >= 2, parts
+            assert len(bridge.conversations) == 1
+            for target in list(bridge.conversations):
+                await command(bridge.socket,"Target.closeTarget",{"targetId":target})
+            administer(registry,dict(action="api-settings",name="memory",enabled=False))
+            repaired = await sdk.responses.create(model=default.id,input="broken")
+            assert repaired.output_text == "fixed"
             reply = await sdk.responses.create(model=default.id,input="again")
             assert reply.output_text == "default/0/again"
             stream = await sdk.responses.create(model=default.id,input="test",stream=True)
             assert "".join([e.delta async for e in stream if e.type=="response.output_text.delta"]) == "default/0/test"
         await asyncio.sleep(.2)
         assert set(await pages(bridge)) == initial
-        print("PASS SDK models, chat, responses, SSE, model/effort controls, fresh tabs and cleanup")
+        print("PASS SDK models, chat, responses, SSE, model/effort controls, continuation, correction and cleanup")
 
 
 async def main():
