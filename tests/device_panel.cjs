@@ -392,6 +392,20 @@ async function inspectFastpassProject(browser) {
   const pending = await run(command,response);
   assert.ok(pending.waitingForBody && pending.accepted && pending.busy);
   assert.equal(pending.answer,"");
+  await page.locator("#latest").evaluate(el => {
+    el.dataset.talvtTurnState = "in_progress";
+    el.insertAdjacentHTML("beforeend",
+      '<div data-turn-activity-window><div data-live-response-surface>Thinking</div></div>' +
+      '<div data-turn-response data-local-conversation-final-assistant><div data-chatgpt-assistant-response>' +
+      '<h4>Assistant</h4><div hidden data-dil-response data-d-streaming-reveal>Hidden</div>' +
+      '<div id="prose" data-dil-response data-d-streaming-reveal>Ne</div></div></div>');
+  });
+  assert.deepEqual(await run(command,response),{ok:true,answer:"Ne",count:2,busy:true,provisional:true});
+  await page.locator("#prose").evaluate(el => el.textContent += "w");
+  assert.equal((await run(command,response)).answer,"New");
+  await page.locator("#prose").evaluate(el => el.setAttribute("aria-hidden","true"));
+  assert.ok((await run(command,response)).waitingForBody);
+  await page.locator("#prose").evaluate(el => { el.removeAttribute("aria-hidden"); el.textContent = "Stale"; });
   await page.locator("#latest").evaluate(el => el.insertAdjacentHTML("beforeend",
     '<div data-chatgpt-assistant-response><p data-response-body>New</p></div>'));
   assert.equal((await run(command,response)).busy,true);
@@ -521,14 +535,20 @@ async function inspect(browser, width, reducedMotion) {
     {code:"site_unavailable",label:"Site unavailable",allowed:["report","reload"]},
     {code:"device_offline",label:"Device offline",allowed:["report"]},
   ];
-  let panelPrefs;
+  let panelPrefs, previewSocket;
   await page.routeWebSocket("**/devices/ws", ws => ws.onMessage(raw => {
     const {action, url, kind, selector, selectors, proofs} = JSON.parse(raw);
     if (action.startsWith("api-")) {
       if (action === "api-playground") {
         assert.equal(JSON.parse(raw).effort,"high");
         const input = JSON.parse(raw).messages.at(-1).content;
-        return void setTimeout(() => ws.send(JSON.stringify({answer:"Reply to " + input})), input === "Preview" ? 600 : 5);
+        if (input === "Preview") {
+          assert.equal(JSON.parse(raw).replace_preview,true);
+          previewSocket = ws;
+          ws.send(JSON.stringify({progress:"Re"}));
+          return ws.send(JSON.stringify({progress:"ply"}));
+        }
+        return ws.send(JSON.stringify({answer:"Reply to " + input}));
       }
       const settings = panelPrefs ??= {global_keys:true,playground:true,memory:true,structured:true,repair:true,live:true,
         idle_page:false,keep_alive:true,idle_count:1,keep_seconds:900};
@@ -634,9 +654,14 @@ async function inspect(browser, width, reducedMotion) {
   await page.locator("#playground [name=effort]").selectOption("high");
   await composer.fill("Preview");
   await composer.press("Enter");
+  const liveReply = page.locator("[data-chat] .streaming .assistant");
+  await liveReply.filter({hasText:/^Reply$/}).waitFor();
+  previewSocket.send(JSON.stringify({progress:{replace:"Updated preview"}}));
+  await liveReply.filter({hasText:/^Updated preview$/}).waitFor();
   await page.locator("#playground textarea").fill("Second");
   await page.locator("#playground [type=submit]").click();
   await page.getByText("Reply to Second").waitFor();
+  previewSocket.send(JSON.stringify({answer:"Reply to Preview"}));
   await page.getByText("Reply to Preview").waitFor();
   assert.deepEqual(await page.locator("[data-chat] .assistant").allTextContents(), ["Reply to Preview","Reply to Second"]);
   assert.equal(await page.locator("[data-chat] .done button").count(),2);

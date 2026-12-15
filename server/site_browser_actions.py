@@ -76,7 +76,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     matches = [...matches].filter(el => !el.closest('[inert],[hidden],[aria-hidden=true]'));
   const responseBody = selector === "[data-chatgpt-assistant-response] [data-response-body]";
   if (responseBody && kind === "answer-box") matches = [...matches].filter(usable);
-  let turnBusy = false;
+  let turnBusy = false, provisional = false;
   if (responseBody && kind === "answer-box" && location.hostname === "chats-ai.fastpass-panel.ir") {
     const turn = controls('[data-talvt-turn-state]').at(-1);
     const stopped = controls('form button[data-testid="stop-button"],form button[aria-label^="Stop" i]').length > 0;
@@ -84,12 +84,25 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
     turnBusy = stopped || ['streaming','pending','thinking','generating','in_progress'].includes(state);
     // During thinking, the previous turn may still be the last rendered body.
     // Never present it as the new answer, even when the previous body changes.
-    if (turn?.querySelector('[data-accepted-prompt-id]') && !turn.contains(matches.at(-1) || null)) {
-      turnBusy = turnBusy || !['complete','error','failed','cancelled'].includes(state);
+    const accepted = !!turn?.querySelector('[data-accepted-prompt-id]');
+    if (accepted && !turn.contains(matches.at(-1) || null)) {
+      const active = !['complete','error','failed','cancelled'].includes(state);
+      turnBusy = turnBusy || active;
       matches = [];
+      // Fastpass mounts data-response-body only after streaming. The live
+      // prose is separate from the activity title, role header and tools.
+      if (snapshot && active) {
+        const live = turn.querySelectorAll('[data-turn-response][data-local-conversation-final-assistant] ' +
+          '[data-chatgpt-assistant-response] [data-dil-response][data-d-streaming-reveal]');
+        const visible = [...live].filter(el => usable(el) && !el.closest('[data-turn-activity-window]'));
+        if (visible.length === 1) {
+          matches = visible;
+          provisional = true;
+        }
+      }
     }
     if (snapshot && !matches.length) return {ok:true, answer:"", count:0,
-      busy:turnBusy, waitingForBody:true, accepted:!!turn?.querySelector('[data-accepted-prompt-id]')};
+      busy:turnBusy, waitingForBody:true, accepted};
   }
   if ((snapshot || responseBody || selector === ".ds-markdown") && kind === "answer-box" && matches.length)
     matches = [matches[matches.length-1]];
@@ -229,7 +242,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   const eco = location.hostname === "ecogpt.com" && element.matches('[data-role=assistant]');
   // The recorded selector can match only the last assistant. Count actual
   // turns so two consecutive identical replies are still distinguishable.
-  const count = document.querySelectorAll(eco ? '[data-role=assistant]' : selector).length;
+  const count = document.querySelectorAll(eco ? '[data-role=assistant]' : selector).length + Number(provisional);
   const pending = eco && bodies.length !== 1;
   const gapBusy = gap && [...document.querySelectorAll(".composer-trailing button.submit-btn-v2")].some(
     button => usable(button) && (button.querySelector("i")?.textContent.trim() === "stop" ||
@@ -257,7 +270,7 @@ COMMAND = r"""({url, kind, selector, message, check, requireEmpty, final, snapsh
   if ((snapshot || final) && text.length > 32000) return {error:"answer_too_long"};
   if (!snapshot) return {ok:true, answer:text.slice(0,32000)};
   return {ok: true, answer: text.slice(0,32000),
-          count, busy: generating};
+          count, busy: generating, ...(provisional ? {provisional:true} : {})};
 }"""
 
 
@@ -339,6 +352,7 @@ async def evaluate(tab, fields, *, browser=None, rules=(), system=None):
     answer = result.get("answer")
     if fields.get("snapshot") and isinstance(answer,str):
         return dict(answer=answer[:32000],busy=result.get("busy",False),count=result.get("count",1),
+                    provisional=result.get("provisional") is True,
                     accepted=result.get("accepted") is True,
                     waiting_for_body=result.get("waitingForBody") is True)
     return {"ok": True, **({"answer": answer[:32000]} if

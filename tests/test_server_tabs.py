@@ -297,6 +297,32 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(diag["editor_state"],state)
                 self.assertTrue(all(call.kwargs["check"] for call in wait.await_args_list))
 
+    async def test_fastpass_stream_before_final_render(self):
+        from api.runner import receive
+        from api.reply import Output
+        for panel in (True, False):
+            clock = [0.]
+            frames = []
+            async def tick(seconds):
+                clock[0] += seconds
+            async def emit(delta):
+                frames.append((clock[0],delta))
+            async def run(kind,**fields):
+                self.assertEqual(kind,"answer-box")
+                index = min(int(clock[0]*5),3)
+                return dict(answer=("1","Ocean","Oceans","Oceans.")[index],
+                            count=2,busy=index<3,provisional=index<3)
+            prefs = dict(self.prefs,live=True,structured=False,replace_preview=panel,diagnostics={})
+            with patch("api.runner.monotonic",side_effect=lambda:clock[0]), patch("api.runner.asyncio.sleep",tick):
+                row = await receive(run,None,None,"https://chats-ai.fastpass-panel.ir/",{},
+                                    dict(answer="Old",count=1),Output(emit),prefs)
+            self.assertEqual(row["answer"],"Oceans.")
+            self.assertEqual([delta for _,delta in frames],
+                             ["1",{"replace":"Ocean"},"s","."] if panel else ["Ocean","s."])
+            self.assertLess(frames[0][0],.6)
+            self.assertEqual(prefs["diagnostics"]["live_body_chunks"],3 if panel else 1)
+            self.assertEqual(prefs["diagnostics"]["stream_chunks"],len(frames))
+
     async def test_late_fastpass_body_after_thinking_never_sends_again(self):
         from api.runner import receive
         from api.reply import Output

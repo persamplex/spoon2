@@ -109,6 +109,7 @@ async def receive(run, tab, context, url, system, before, output, prefs):
     stopped_at = None
     saw_busy = False
     live = prefs["live"] and output.emit is not None
+    pending_prefix = ""
     while monotonic() < deadline:
         started = monotonic()
         current = await snapshot(run)
@@ -140,22 +141,34 @@ async def receive(run, tab, context, url, system, before, output, prefs):
                 # A growing reply is making progress even on sites without aria-busy.
                 deadline = max(deadline, min(start + 75, since + 8))
             if live and changed:
+                # The first live list marker can disappear on the next render.
+                # Append-only streams require confirmation by a growing prefix.
                 preview = raw
+                if current.get("provisional") and not prefs.get("replace_preview"):
+                    preview = pending_prefix if raw.startswith(pending_prefix) else ""
+                    pending_prefix = raw
+                else:
+                    pending_prefix = ""
                 if prefs.get("tool_prompt"):
                     # Never stream the website envelope or unvalidated tool arguments.
-                    body = raw.lstrip()
+                    body = preview.lstrip()
                     preview = partial(body.split("\n",1)[-1] if body.startswith("```") else body)
                     # A short provisional string can be replaced by a function call.
                     if not output.sent and len(preview) < 8:
                         preview = ""
                 elif prefs["structured"]:
-                    preview = partial(raw)
+                    preview = partial(preview)
+                sent = output.sent
                 if prefs.get("replace_preview") and not preview.startswith(output.sent):
                     await output.emit({"replace": preview})
                     output.sent = preview
                     diag["preview_rewrites"] = diag.get("preview_rewrites",0) + 1
                 else:
                     await output.write(preview)
+                if sent != output.sent:
+                    diag["stream_chunks"] = diag.get("stream_chunks",0) + 1
+                    if current.get("provisional"):
+                        diag["live_body_chunks"] = diag.get("live_body_chunks",0) + 1
             valid = not current["busy"] and prefs["structured"] and decode(raw)
             # Some sites pause between chunks while Stop is still present.
             # Allow the final render to settle after that control disappears.
