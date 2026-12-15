@@ -59,6 +59,34 @@ async function inspectMenus(browser) {
   const run = steps => page.evaluate(`(${script})(${JSON.stringify({url,steps})})`);
   assert.deepEqual(await run(choices[1].steps), {ok:true});
   assert.equal(await page.title(), "Pro");
+  await page.setContent(`
+    <button aria-label="Select ChatGPT model" aria-expanded="false" aria-controls="effort"
+      onclick="this.ariaExpanded='true';effort.hidden=false;this.innerText='Thinking effort'">Medium</button>
+    <div role="menu" id="effort" hidden>
+      <div role="menuitem" aria-label="Select model">Medium</div>
+      <div role="menuitem" data-reasoning-slider="true" aria-label="Power" tabindex="-1"
+        onkeydown="if(event.key==='Escape'){effort.hidden=true;document.querySelector('button').ariaExpanded='false';return}
+        const thumb=this.firstElementChild; const n=Number(thumb.ariaValueNow)+(event.key==='ArrowRight'?1:-1);
+        setTimeout(()=>{thumb.ariaValueNow=n;thumb.replaceWith(thumb.cloneNode(true))},80)">
+        <span role="slider" aria-hidden="true" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1">●</span>
+      </div>
+    </div>`);
+  const startPower = () => page.evaluate(`window.recording = (${script})({url:location.href,key:"stop"});true`);
+  await startPower();
+  await page.click("button");
+  await page.click("[role=slider]");
+  const power = await page.evaluate(() => window.recording);
+  assert.deepEqual(power.choices.map(c => c.name), ["Instant","Medium","High"]);
+  await startPower();
+  await page.focus("[data-reasoning-slider]");
+  await page.keyboard.press("ArrowRight");
+  assert.deepEqual(await page.evaluate(() => window.recording), power);
+  await page.waitForFunction(() => document.querySelector("[role=slider]").ariaValueNow === "2");
+  for (const index of [0,2,1]) {
+    assert.deepEqual(await run(power.choices[index].steps), {ok:true});
+    assert.equal(await page.getAttribute("[role=slider]", "aria-valuenow"), String(index));
+    assert.equal(await page.isVisible("#effort"), false);
+  }
   await page.setContent(`<button aria-label="Reasoning effort" aria-expanded="false"
     onclick="this.ariaExpanded='true';document.querySelector('div').hidden=false">Medium</button>
     <div role="dialog" aria-label="Reasoning effort" hidden>

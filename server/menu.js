@@ -9,8 +9,15 @@ async ({url, key, steps}) => {
     getComputedStyle(el).pointerEvents !== 'none';
   const label = el => (el.getAttribute('aria-label') || el.innerText || el.title || '').trim().split('\n')[0].trim();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const power = '[data-reasoning-slider="true"][role="menuitem"]';
+  const powerNames = ['Instant','Medium','High'];
+  function powerValue(row) {
+    const thumb = row?.querySelector('[role=slider][aria-valuemin="0"][aria-valuemax="2"]');
+    const value = thumb?.getAttribute('aria-valuenow');
+    return /^[012]$/.test(value) ? Number(value) : null;
+  }
   const find = (css, text) => [...document.querySelectorAll(css)].filter(el =>
-    enabled(el) && (!text || el.matches('select,input[type=range]') || label(el) === text));
+    enabled(el) && (!text || css === power || el.matches('select,input[type=range]') || label(el) === text));
   function describe(el) {
     for (const attr of ['data-testid','data-value','aria-label','id']) {
       const value = el.getAttribute(attr);
@@ -46,6 +53,52 @@ async ({url, key, steps}) => {
       return {name, steps:[...path, [ref[0],value]]};
     });
   }
+  function powerChoices(row, path) {
+    if (powerValue(row) === null || find(power).length !== 1) return [];
+    // A user can start recording after opening the menu.
+    if (!path.length) {
+      const id = row.closest('[role=menu]')?.id;
+      const triggers = find('[aria-expanded=true]').filter(el => id && el.getAttribute('aria-controls') === id);
+      const ref = triggers.length === 1 && describe(triggers[0]);
+      if (!ref) return [];
+      path.push(ref);
+    }
+    return powerNames.map((name,i) => ({name, steps:[...path,[power,String(i)]]}));
+  }
+  async function setPower(text, deadline) {
+    if (!/^[012]$/.test(text)) return false;
+    const target = Number(text);
+    // Re-read after each key. React may replace the thumb or the entire row.
+    for (let move = 0; move <= 2; move++) {
+      const rows = find(power);
+      if (rows.length !== 1) return false;
+      const row = rows[0], value = powerValue(row);
+      if (value === null) return false;
+      if (value === target) {
+        await wait(250);
+        const current = find(power);
+        if (current.length !== 1 || powerValue(current[0]) !== target) return false;
+        current[0].dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+        return true;
+      }
+      if (move === 2 || performance.now() >= deadline) return false;
+      const key = value < target ? 'ArrowRight' : 'ArrowLeft';
+      row.focus({preventScroll:true});
+      row.dispatchEvent(new KeyboardEvent('keydown',{key,code:key,bubbles:true,cancelable:true}));
+      do {
+        await wait(50);
+        const next = find(power);
+        if (next.length > 1) return false;
+        const actual = powerValue(next[0]);
+        if (actual !== null && actual !== value) {
+          if (actual !== value + Math.sign(target - value)) return false;
+          break;
+        }
+        if (performance.now() >= deadline) return false;
+      } while (true);
+    }
+    return false;
+  }
   if (steps) {
     let resets = 0;
     for (const [index, [css, text]] of steps.entries()) {
@@ -56,7 +109,9 @@ async ({url, key, steps}) => {
         try { matches = find(css, text); } catch { return {step:index+1,error:'invalid_selector'}; }
         if (matches.length === 1) {
           const el = matches[0];
-          if (el.matches('input[type=range]')) {
+          if (css === power) {
+            if (!await setPower(text, deadline)) return {step:index+1,error:'option_missing',detail:'range_unstable'};
+          } else if (el.matches('input[type=range]')) {
             const target = Number(text);
             const fail = detail => ({step:index+1,error:'option_missing',detail,resets});
             if (!text?.trim() || !Number.isFinite(target)) return fail("range_invalid");
@@ -108,6 +163,14 @@ async ({url, key, steps}) => {
     globalThis[key] = () => finish({error:'cancelled'});
     const listen = {capture:true, signal:events.signal};
     let sliderTimer;
+    function recordPower(event) {
+      if (!event.isTrusted || location.origin !== origin ||
+          (event.type === 'keydown' && !['ArrowLeft','ArrowRight'].includes(event.key)) ||
+          (event.type === 'pointerdown' && event.button !== 0)) return;
+      const row = event.target.closest?.(power);
+      if (row && enabled(row)) finish({choices:powerChoices(row,path)});
+    }
+    for (const type of ['pointerdown','keydown','click']) document.addEventListener(type,recordPower,listen);
     function recordSlider(event) {
       const el = event.target;
       if (!event.isTrusted || !el.matches?.('input[type=range]') || !enabled(el) || location.origin !== origin) return;
@@ -141,7 +204,7 @@ async ({url, key, steps}) => {
       const choices = [];
       const peers = menu ? [...menu.querySelectorAll(control)] : [el];
       for (const node of [el, ...peers.filter(n => n !== el)]) {
-        if (!enabled(node) || opens(node) || node.closest(group) !== menu || node.localName !== el.localName ||
+        if (node.matches(power) || !enabled(node) || opens(node) || node.closest(group) !== menu || node.localName !== el.localName ||
             node.role !== el.role || !label(node) || label(node).length > 64) continue;
         const ref = describe(node);
         if (ref) choices.push({name:label(node), steps:[...path, ref]});
