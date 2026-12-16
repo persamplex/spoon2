@@ -313,7 +313,6 @@ function manageSignInNotices(loadNotices = () => import("../components/notificat
   const panel = document.querySelector("#app-view");
   if (!panel) return;
   let noticeCenter, dismiss;
-  const message = "Switch to the English keyboard and enter the panel password again.";
   const clean = () => {
     const form = panel.querySelector("#unlock");
     const status = panel.querySelector("#status");
@@ -323,13 +322,17 @@ function manageSignInNotices(loadNotices = () => import("../components/notificat
       status.textContent = "";
       return;
     }
-    if (!/headers|requestinit/i.test(raw) || !/ISO-8859-1|ByteString/i.test(raw)) return;
+    const incorrect = /^Incorrect panel password\.$/i.test(raw);
+    const keyboard = /headers|requestinit/i.test(raw) && /ISO-8859-1|ByteString/i.test(raw);
+    if (!incorrect && !keyboard) return;
+    const message = incorrect ? "Incorrect password. Try again."
+      : "Switch to the English keyboard and enter the panel password again.";
     status.textContent = "";
     noticeCenter ??= loadNotices().then(module => module.createNotificationCenter());
     void noticeCenter.then(show => {
       if (form.hidden || !status.isConnected) return;
       dismiss?.();
-      dismiss = show(message,"warning",6500);
+      dismiss = show(message,incorrect ? "error" : "warning",6500);
     }).catch(() => {
       noticeCenter = undefined;
       if (!form.hidden && status.isConnected && !status.textContent) status.textContent = message;
