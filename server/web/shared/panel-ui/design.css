@@ -357,22 +357,6 @@ body .theme-picker {
   & :is(.composer:focus-within,.theme-menu-trigger:hover) { border-color: var(--accent); }
 }
 
-/* Existing open tabs can hot-load the longer fade without reloading the document. */
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-spoon-fade="script"])[data-spoon-theme="dark"] :is(body > .masthead, #app-view, #dock) {
-    animation: spoon-fade-dark 1400ms cubic-bezier(.2,.65,.25,1);
-  }
-  :root:not([data-spoon-fade="script"])[data-spoon-theme="light"] :is(body > .masthead, #app-view, #dock) {
-    animation: spoon-fade-light 1400ms cubic-bezier(.2,.65,.25,1);
-  }
-  :root:not([data-spoon-fade="script"])[data-spoon-theme="custom"] :is(body > .masthead, #app-view, #dock) {
-    animation: spoon-fade-custom 1400ms cubic-bezier(.2,.65,.25,1);
-  }
-  @keyframes spoon-fade-dark { from { opacity: .7; } to { opacity: 1; } }
-  @keyframes spoon-fade-light { from { opacity: .7; } to { opacity: 1; } }
-  @keyframes spoon-fade-custom { from { opacity: .7; } to { opacity: 1; } }
-}
-
 /* Raise the header itself while the Theme menu is open. The menu's own
    z-index cannot escape a header stacking context created by the fade. */
 body > .masthead:has(.theme-menu:not([hidden])) {
@@ -391,4 +375,34 @@ body > .masthead:has(.theme-menu:not([hidden])) {
   block-size: min(28rem, 100%);
   min-block-size: 0;
   max-block-size: 100%;
+}
+
+/* Interpolate the actual palette, not the opacity of the page. */
+@property --home-glow-base { syntax: "<color>"; inherits: true; initial-value: #091720; }
+@property --home-glow-main { syntax: "<color>"; inherits: true; initial-value: #17464e; }
+@property --home-glow-side { syntax: "<color>"; inherits: true; initial-value: #162d4d; }
+@property --home-glow-low { syntax: "<color>"; inherits: true; initial-value: #0e2e37; }
+/* Cancel the old scripted opacity fade in tabs already open before this patch. */
+:root[data-spoon-fade="script"] > body { opacity: 1 !important; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-spoon-theme] {
+    --spoon-theme-duration: 1400ms;
+    --spoon-theme-ease: cubic-bezier(.25,.65,.25,1);
+    transition:
+      --home-glow-base var(--spoon-theme-duration) var(--spoon-theme-ease),
+      --home-glow-main var(--spoon-theme-duration) var(--spoon-theme-ease),
+      --home-glow-side var(--spoon-theme-duration) var(--spoon-theme-ease),
+      --home-glow-low var(--spoon-theme-duration) var(--spoon-theme-ease),
+      background-color var(--spoon-theme-duration) var(--spoon-theme-ease);
+  }
+  :root[data-spoon-theme] #dock::before,
+  :root[data-spoon-theme] :is(.masthead,.panel.page-panel,#dock,.card,.panel-dialog,
+    .theme-menu,.theme-menu-trigger,.page-actions > *,#unlock,.chat-stage,.composer,.chat-turn > div,
+    .workspace pre,#api details,button,input,textarea,select) {
+    transition:
+      background-color var(--spoon-theme-duration) var(--spoon-theme-ease),
+      border-color var(--spoon-theme-duration) var(--spoon-theme-ease),
+      color var(--spoon-theme-duration) var(--spoon-theme-ease),
+      box-shadow .2s ease, translate .18s ease;
+  }
 }
