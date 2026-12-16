@@ -1,3 +1,24 @@
+// Move the existing website action into the grid without replacing its handler.
+function tileWebsiteAddAction() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  const place = () => {
+    const details = app.querySelector("#device-detail");
+    const add = details?.querySelector(".website-heading .site-add");
+    const grid = details?.querySelector(".device-boxes");
+    if (!add || !grid) return;
+    const tile = document.createElement("li");
+    tile.className = "website-add-tile";
+    add.setAttribute("aria-label","Add website");
+    add.title = "Add website";
+    tile.append(add);
+    grid.append(tile);
+  };
+  place();
+  new MutationObserver(place).observe(app,{childList:true,subtree:true});
+}
+tileWebsiteAddAction();
+
 // Prefer verified, first-party site icons in the Websites grid.
 function polishWebsiteTiles() {
   const app = document.querySelector("#app-view");
