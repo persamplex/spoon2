@@ -443,3 +443,48 @@ body > .masthead:has(.theme-menu:not([hidden])) {
   position: fixed; inset: 0; inline-size: 100%; block-size: 100%;
   z-index: 50; pointer-events: none;
 }
+
+/* The accessible Show/Hide label remains; the visible control is an eye. */
+#unlock .signin-password-toggle {
+  inline-size: 2.5rem;
+  min-inline-size: 2.5rem;
+  min-block-size: 2.5rem;
+  font-size: 0;
+}
+#unlock .signin-password-wrap #key { padding-inline-end: 3.25rem; }
+#unlock .signin-password-toggle::before,
+#unlock .signin-password-toggle::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+#unlock .signin-password-toggle[aria-label="Hide password"]::before {
+  inline-size: 13px;
+  block-size: 13px;
+  border: 1.6px solid currentColor;
+  border-radius: 74% 14%;
+  rotate: 45deg;
+}
+#unlock .signin-password-toggle[aria-label="Hide password"]::after {
+  inline-size: 5px;
+  block-size: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#unlock .signin-password-toggle[aria-label="Show password"]::before {
+  inline-size: 17px;
+  block-size: 8px;
+  border-block-end: 1.6px solid currentColor;
+  border-radius: 0 0 50% 50%;
+}
+#unlock .signin-password-toggle[aria-label="Show password"]::after {
+  inline-size: 1.5px;
+  block-size: 4px;
+  margin-block-start: 5px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow: -5px -1.5px currentColor, 5px -1.5px currentColor;
+}
