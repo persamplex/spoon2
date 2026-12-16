@@ -45,7 +45,19 @@ function discToSquare(x,y) {
   return [x*scale,y*scale];
 }
 
-const customDefaults = {background:"#0b1924", surface:"#142b38", accent:"#87e6d5"};
+const defaultSeed = "#87e6d5";
+function paletteFromSeed(seed) {
+  const light = luminance(seed) > .72;
+  const mix = (neutral, fraction) => "#" + [1,3,5].map(i => {
+    const component = parseInt(seed.slice(i,i+2),16);
+    return Math.round(neutral*(1-fraction)+component*fraction).toString(16).padStart(2,"0");
+  }).join("");
+  return {
+    background: light ? mix(232,.37) : mix(8,.20),
+    surface: light ? mix(249,.18) : mix(25,.28),
+    accent: seed
+  };
+}
 const validHex = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 const luminance = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) / 255)
   .map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
@@ -58,11 +70,12 @@ function mountPanelTheme() {
   const key = "spoon2-home-theme", colorKey = key + "-colors";
   const modes = new Map([["dark","Dark"],["light","Light"],["system","System"],["custom","Custom"]]);
   const system = matchMedia("(prefers-color-scheme: light)");
-  let saved, colors = {...customDefaults};
+  let saved, seed = defaultSeed;
   try {
     saved = localStorage.getItem(key);
     const stored = JSON.parse(localStorage.getItem(colorKey));
-    for (const name in colors) if (validHex(stored?.[name])) colors[name] = stored[name];
+    if (validHex(stored)) seed = stored;
+    else if (validHex(stored?.accent)) seed = stored.accent;
   } catch { /* Storage is optional. */ }
   const root = document.documentElement;
   const make = (tag, text) => {
@@ -140,22 +153,10 @@ function mountPanelTheme() {
   const title = make("h2","Custom theme");
   title.id = "theme-colors-title";
   dialog.append(title);
-  const targets = make("div");
-  targets.className = "theme-wheel-targets";
-  const names = {background:"Background",surface:"Panels",accent:"Accent"};
-  let active = "background", hsv = hsvFromHex(colors[active]), previous = {...colors}, drawnHue;
-  const tabs = {};
-  for (const [name,text] of Object.entries(names)) {
-    const tab = button(text,"theme-wheel-tab");
-    tab.addEventListener("click",() => {
-      active = name;
-      hsv = hsvFromHex(colors[active],hsv.h);
-      update();
-    });
-    tabs[name] = tab;
-    targets.append(tab);
-  }
-  dialog.append(targets);
+  const guide = make("p","Choose one color to update the entire panel.");
+  guide.className = "theme-seed-guide";
+  dialog.append(guide);
+  let hsv = hsvFromHex(seed), previous = seed, drawnHue;
   const stage = make("div");
   stage.className = "theme-wheel";
   const ring = make("div");
@@ -186,7 +187,7 @@ function mountPanelTheme() {
   const restore = button("","theme-wheel-previous");
   restore.setAttribute("aria-label","Restore previous color");
   restore.title = "Restore previous color";
-  restore.addEventListener("click",() => choose(previous[active]));
+  restore.addEventListener("click",() => choose(previous));
   const hex = make("input");
   hex.type = "text";
   hex.maxLength = 7;
@@ -194,7 +195,7 @@ function mountPanelTheme() {
   hex.setAttribute("aria-label","Hex color");
   hex.pattern = "#[0-9a-fA-F]{6}";
   hex.addEventListener("input",() => { if(validHex(hex.value)) choose(hex.value); });
-  hex.addEventListener("blur",() => { hex.value = colors[active]; });
+  hex.addEventListener("blur",() => { hex.value = seed; });
   readout.append(swatch,restore,hex);
   if ("EyeDropper" in window) {
     const drop = button("Pick","theme-wheel-dropper");
@@ -219,13 +220,13 @@ function mountPanelTheme() {
   function choose(value) {
     if (!validHex(value)) return;
     hsv = hsvFromHex(value,hsv.h);
-    colors[active] = value.toLowerCase();
+    seed = value.toLowerCase();
     saveColors();
     update();
   }
   function change(h,s,v) {
     hsv = {h:(h+360)%360,s:clampColor(s),v:clampColor(v)};
-    colors[active] = hexFromHsv(hsv.h,hsv.s,hsv.v);
+    seed = hexFromHsv(hsv.h,hsv.s,hsv.v);
     saveColors();
     update();
   }
@@ -246,7 +247,6 @@ function mountPanelTheme() {
     drawnHue=hsv.h;
   }
   function update() {
-    for(const [name,tab] of Object.entries(tabs)) tab.setAttribute("aria-pressed",String(name===active));
     ring.setAttribute("aria-valuenow",String(Math.floor(hsv.h)));
     disc.setAttribute("aria-label","Saturation " + Math.round(100*hsv.s) + "%, brightness " + Math.round(100*hsv.v) + "%. Use arrow keys to adjust.");
     const angle=hsv.h*Math.PI/180;
@@ -255,10 +255,10 @@ function mountPanelTheme() {
     const [x,y]=squareToDisc(2*hsv.s-1,1-2*hsv.v);
     discMark.style.left=(50+47*x)+"%";
     discMark.style.top=(50+47*y)+"%";
-    swatch.style.backgroundColor=discMark.style.backgroundColor=colors[active];
+    swatch.style.backgroundColor=discMark.style.backgroundColor=seed;
     ringMark.style.backgroundColor=hexFromHsv(hsv.h,1,1);
-    restore.style.backgroundColor=previous[active];
-    hex.value=colors[active];
+    restore.style.backgroundColor=previous;
+    hex.value=seed;
     chips.forEach((chip,i) => {
       const value=hexFromHsv((hsv.h+(i%6-2)*18+360)%360,i<6?.85:.58,i<6?.56:.91);
       chip.style.backgroundColor=chip.dataset.color=value;
@@ -306,14 +306,14 @@ function mountPanelTheme() {
   });
   function openWheel() {
     if (dialog.open) return;
-    previous={...colors};
-    hsv=hsvFromHex(colors[active],hsv.h);
+    previous=seed;
+    hsv=hsvFromHex(seed,hsv.h);
     update();
     dialog.showModal();
   }
   const actions = make("div");
   actions.className = "theme-color-actions";
-  const reset = button("Reset colors","theme-color-reset");
+  const reset = button("Reset color","theme-color-reset");
   const close = button("Done","theme-color-close");
   actions.append(reset,close);
   dialog.append(actions);
@@ -336,6 +336,7 @@ function mountPanelTheme() {
         duration:520, easing:"cubic-bezier(.2,.65,.25,1)"
       });
     }
+    const colors = paletteFromSeed(seed);
     for (const [name,value] of Object.entries(colors)) root.style.setProperty("--custom-" + name,value);
     root.style.setProperty("--custom-background-ink",foreground(colors.background));
     root.style.setProperty("--custom-surface-ink",foreground(colors.surface));
@@ -346,12 +347,12 @@ function mountPanelTheme() {
   }
   function saveColors() {
     apply();
-    try { localStorage.setItem(colorKey,JSON.stringify(colors)); } catch {}
+    try { localStorage.setItem(colorKey,JSON.stringify(seed)); } catch {}
   }
   close.addEventListener("click",() => dialog.close());
   reset.addEventListener("click",() => {
-    colors = {...customDefaults};
-    hsv=hsvFromHex(colors[active],hsv.h);
+    seed = defaultSeed;
+    hsv=hsvFromHex(seed,hsv.h);
     saveColors();
     update();
   });

@@ -207,9 +207,7 @@ body .theme-picker {
 :root[data-spoon-theme="custom"][data-spoon-custom-scheme="dark"] { color-scheme: dark; }
 
 /* A compact circular color editor, with one wheel for all three targets. */
-.theme-wheel-targets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem; margin-block: .75rem; }
-.theme-wheel-tab { min-block-size: 40px; padding: .35rem .2rem; font-size: .85rem; }
-.theme-wheel-tab[aria-pressed="true"] { border-color: var(--accent); background: var(--card); font-weight: 700; }
+.theme-seed-guide { color: var(--muted); font-size: .88rem; margin-block: .35rem .7rem; }
 .theme-wheel {
   position: relative; inline-size: min(100%, 14.5rem, 34dvh); aspect-ratio: 1;
   margin: .85rem auto; isolation: isolate;
@@ -341,4 +339,20 @@ body .theme-picker {
     background: var(--custom-accent);
     color: var(--custom-accent-ink);
   }
+}
+
+/* Carry the derived palette through card icons and other decorative accents. */
+:root[data-spoon-theme="custom"] {
+  & #home [data-icon] { --tone: var(--accent); }
+  & #home a svg { background: var(--theme-accent-wash); }
+  & :is(.card-symbol,.page-symbol,.presence.online,.chat-latency) {
+    background: var(--theme-accent-wash);
+    border-color: var(--rim);
+    color: var(--accent);
+  }
+  & #settings .card:has(input:checked) {
+    background: var(--theme-accent-wash);
+    border-color: var(--rim);
+  }
+  & :is(.composer:focus-within,.theme-menu-trigger:hover) { border-color: var(--accent); }
 }
