@@ -308,17 +308,32 @@ function scatterSignIn({panel,rect,surface,accent}) {
 }
 signInEffects();
 
-// Hide the redundant expiry banner only while the password form is visible.
-function hideExpiredSignInNotice() {
+// Keep raw browser header errors out of the sign-in layout.
+function manageSignInNotices(loadNotices = () => import("../components/notifications/notifications.js")) {
   const panel = document.querySelector("#app-view");
   if (!panel) return;
+  let noticeCenter, dismiss;
+  const message = "Switch to the English keyboard and enter the panel password again.";
   const clean = () => {
     const form = panel.querySelector("#unlock");
     const status = panel.querySelector("#status");
-    if (form && !form.hidden && status &&
-        /^Panel session expired\. Sign in again\.(?: Trace [a-f0-9]+)?$/i.test(status.textContent.trim())) {
+    if (!form || form.hidden || !status) return;
+    const raw = status.textContent.trim();
+    if (/^Panel session expired\. Sign in again\.(?: Trace [a-f0-9]+)?$/i.test(raw)) {
       status.textContent = "";
+      return;
     }
+    if (!/headers|requestinit/i.test(raw) || !/ISO-8859-1|ByteString/i.test(raw)) return;
+    status.textContent = "";
+    noticeCenter ??= loadNotices().then(module => module.createNotificationCenter());
+    void noticeCenter.then(show => {
+      if (form.hidden || !status.isConnected) return;
+      dismiss?.();
+      dismiss = show(message,"warning",6500);
+    }).catch(() => {
+      noticeCenter = undefined;
+      if (!form.hidden && status.isConnected && !status.textContent) status.textContent = message;
+    });
   };
   const connect = () => {
     const status = panel.querySelector("#status");
@@ -331,7 +346,7 @@ function hideExpiredSignInNotice() {
   const mount = new MutationObserver(() => { if (connect()) mount.disconnect(); });
   mount.observe(panel,{childList:true,subtree:true});
 }
-hideExpiredSignInNotice();
+manageSignInNotices();
 
 // Rename the existing sign-out action without changing its icon or handler.
 function renameLogout() {
