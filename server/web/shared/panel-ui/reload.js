@@ -1,3 +1,40 @@
+// Use the panel's own toast for the final Settings save confirmation.
+function settingsSavedToast(loadNotices = () => import("../components/notifications/notifications.js")) {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  let noticeCenter, dismiss;
+  function connect() {
+    const settings = app.querySelector("#settings");
+    const status = settings?.querySelector(":scope > [role=status]");
+    if (!status) return false;
+    let fallback = false;
+    const update = () => {
+      if (fallback) { fallback = false; return; }
+      if (settings.hidden || status.textContent.trim() !== "Saved") return;
+      status.textContent = "";
+      noticeCenter ??= loadNotices().then(module => module.createNotificationCenter());
+      void noticeCenter.then(show => {
+        if (!status.isConnected) return;
+        dismiss?.();
+        dismiss = show("Settings saved.","success",2800);
+      }).catch(() => {
+        noticeCenter = undefined;
+        if (status.isConnected && !status.textContent) {
+          fallback = true;
+          status.textContent = "Saved";
+        }
+      });
+    };
+    new MutationObserver(update).observe(status,{childList:true,characterData:true,subtree:true});
+    update();
+    return true;
+  }
+  if (connect()) return;
+  const mount = new MutationObserver(() => { if (connect()) mount.disconnect(); });
+  mount.observe(app,{childList:true,subtree:true});
+}
+settingsSavedToast();
+
 // Display-only CSS token colors for the three selector inputs.
 function selectorTokens(source) {
   const pattern = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|::?[\w-]+|[.#][\w-]+|\\.|\b\d+(?:\.\d+)?\b|[\w-]+|[^]/g;

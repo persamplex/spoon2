@@ -927,3 +927,8 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 @media (max-width: 35rem) {
   #settings > [data-options] { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Keep the success toast legible on both light and dark panel palettes. */
+.spoon-notifications .notice[data-type="success"] {
+  --surface: color-mix(in srgb,var(--home-glow-base) 82%,var(--notice-accent));
+}
