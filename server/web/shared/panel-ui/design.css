@@ -94,3 +94,25 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   & #dock a[aria-current] { color: #06483d; }
   & #dock a:not([aria-current]):is(:hover, :focus-visible) { color: #06483d; background: #dcefe9; }
 }
+
+/* The Theme menu must follow the same palette as its closed control. */
+.theme-picker select { color-scheme: inherit; }
+.theme-picker option { color: var(--ink); background: var(--surface); }
+@supports (appearance: base-select) {
+  .theme-picker select::picker(select) {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--rim);
+    min-inline-size: 7rem;
+  }
+  .theme-picker option:is(:hover, :focus-visible) {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  }
+  .theme-picker option:checked {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    font-weight: 650;
+  }
+  .theme-picker option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+}
