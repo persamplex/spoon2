@@ -134,3 +134,19 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   }
   .theme-picker select::picker-icon { align-self: center; margin-block: 0; }
 }
+
+/* Home: give the presence badge and Lock panel control an equal footprint. */
+.devices-panel[data-section-name="home"] .page-actions > :is([data-online-count], #lock) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 8rem;
+  min-block-size: 44px;
+  padding: .35rem .65rem;
+  line-height: 1.2;
+}
+@media (max-width: 36rem) {
+  .devices-panel[data-section-name="home"] .page-actions > :is([data-online-count], #lock) {
+    inline-size: 7.25rem;
+  }
+}
