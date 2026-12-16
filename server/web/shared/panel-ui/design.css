@@ -356,3 +356,19 @@ body .theme-picker {
   }
   & :is(.composer:focus-within,.theme-menu-trigger:hover) { border-color: var(--accent); }
 }
+
+/* Existing open tabs can hot-load the longer fade without reloading the document. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-spoon-fade="script"])[data-spoon-theme="dark"] :is(body > .masthead, #app-view, #dock) {
+    animation: spoon-fade-dark 1400ms cubic-bezier(.2,.65,.25,1);
+  }
+  :root:not([data-spoon-fade="script"])[data-spoon-theme="light"] :is(body > .masthead, #app-view, #dock) {
+    animation: spoon-fade-light 1400ms cubic-bezier(.2,.65,.25,1);
+  }
+  :root:not([data-spoon-fade="script"])[data-spoon-theme="custom"] :is(body > .masthead, #app-view, #dock) {
+    animation: spoon-fade-custom 1400ms cubic-bezier(.2,.65,.25,1);
+  }
+  @keyframes spoon-fade-dark { from { opacity: .7; } to { opacity: 1; } }
+  @keyframes spoon-fade-light { from { opacity: .7; } to { opacity: 1; } }
+  @keyframes spoon-fade-custom { from { opacity: .7; } to { opacity: 1; } }
+}

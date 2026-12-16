@@ -328,12 +328,13 @@ function mountPanelTheme() {
     const palette = mode === "system" ? (system.matches ? "light" : "dark") : mode;
     const changed = previousPalette !== undefined && previousPalette !== palette;
     previousPalette = palette;
+    root.dataset.spoonFade = "script";
     root.dataset.spoonTheme = palette;
     if (changed && !matchMedia("(prefers-reduced-motion: reduce)").matches &&
         typeof document.body.animate === "function") {
       themeFade?.cancel();
       themeFade = document.body.animate([{opacity:.76},{opacity:1}], {
-        duration:520, easing:"cubic-bezier(.2,.65,.25,1)"
+        duration:1400, easing:"cubic-bezier(.2,.65,.25,1)"
       });
     }
     const colors = paletteFromSeed(seed);
