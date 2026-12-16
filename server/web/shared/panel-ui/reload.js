@@ -1,3 +1,34 @@
+// Animate the decorative background with local pointer coordinates only.
+function followPointerGlow() {
+  const root = document.documentElement;
+  const fine = matchMedia("(any-hover: hover) and (any-pointer: fine)");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = null, x = 0, y = 0;
+  function clear() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    delete root.dataset.spoonPointer;
+  }
+  window.addEventListener("pointermove",e => {
+    if (e.pointerType !== "mouse" || !fine.matches || reduced.matches || document.hidden) return;
+    x = e.clientX;
+    y = e.clientY;
+    if (frame !== null) return;
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      root.style.setProperty("--spoon-pointer-x",x + "px");
+      root.style.setProperty("--spoon-pointer-y",y + "px");
+      root.dataset.spoonPointer = "active";
+    });
+  },{passive:true});
+  window.addEventListener("pointerout",e => { if (!e.relatedTarget) clear(); },{passive:true});
+  window.addEventListener("blur",clear);
+  document.addEventListener("visibilitychange",() => { if (document.hidden) clear(); });
+  fine.addEventListener("change",clear);
+  reduced.addEventListener("change",clear);
+}
+followPointerGlow();
+
 // UI-only password visibility and particle reassembly on successful sign-in.
 function signInEffects() {
   const app = document.querySelector("#app-view");
