@@ -1,0 +1,5 @@
+services:
+  spoon2:
+    volumes:
+      - ./web/index.html:/app/web/index.html:ro
+      - ./web/shared/panel-ui:/app/web/shared/panel-ui:ro

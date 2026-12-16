@@ -1,0 +1,46 @@
+/* Spoon2: web panel polish. Load after the existing styles. */
+:root {
+  --ink: #f0f7fa;
+  --muted: #bcced8;
+  --rim: #abdfff38;
+  --accent: #9af0df;
+}
+
+body {
+  background: radial-gradient(ellipse at 82% 0%, #143840, transparent 56%), #091720;
+}
+.panel.page-panel {
+  background: #10232e;
+  border-color: var(--rim);
+  box-shadow: 0 16px 44px #0004, inset 0 1px #ffffff08;
+}
+.page-description { max-inline-size: 42ch; }
+#home a, #unlock { background-color: #132d39; }
+#home a { border-color: var(--rim); }
+#home a:is(:hover, :focus-visible) { background-color: #193744; }
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.chat-stage {
+  border-radius: 1rem;
+  background: #0c202a;
+}
+[data-chat] { scrollbar-width: thin; scrollbar-color: #4a6573 transparent; }
+.composer textarea { min-inline-size: 0; }
+.composer button { min-block-size: 44px; inline-size: 44px; }
+.chat-turn > div { overflow-wrap: anywhere; }
+
+@media (max-width: 40rem) {
+  .shell { width: calc(100% - 1rem); }
+  #home { gap: .65rem; }
+  #home a { min-inline-size: 0; overflow-wrap: anywhere; }
+  .page-actions button, #dock a { min-block-size: 44px; }
+  .chat-turn { max-inline-size: 94%; }
+}
+
+/* Hide dedicated copy buttons without blocking manual text selection. */
+button[data-icon="copy"][aria-label="Copy reply"],
+button[data-copy],
+button[data-copy-key] { display: none !important; }
