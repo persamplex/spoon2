@@ -916,3 +916,14 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 .selector-token-class { color: var(--selector-class); }
 .selector-token-symbol { color: var(--selector-symbol); }
 .selector-token-number { color: var(--selector-number); }
+
+/* Pair Settings controls on wider panels; keep their existing reading order. */
+#settings > [data-options] {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: stretch;
+}
+#settings > [data-options] > .card { min-inline-size: 0; }
+#settings > [data-options] > .card :is(strong,span) { overflow-wrap: anywhere; }
+@media (max-width: 35rem) {
+  #settings > [data-options] { grid-template-columns: minmax(0,1fr); }
+}
