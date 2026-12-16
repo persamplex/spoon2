@@ -1,33 +1,101 @@
-// Animate the decorative background with local pointer coordinates only.
-function followPointerGlow() {
+// Stable glitter particles react locally to nearby mouse movement.
+function mountBackgroundGlitter() {
   const root = document.documentElement;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  canvas.className = "spoon-background-glitter";
+  canvas.setAttribute("aria-hidden","true");
+  document.body.prepend(canvas);
+  root.dataset.spoonGlitter = "ready";
   const fine = matchMedia("(any-hover: hover) and (any-pointer: fine)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let frame = null, x = 0, y = 0;
-  function clear() {
-    if (frame !== null) cancelAnimationFrame(frame);
-    frame = null;
-    delete root.dataset.spoonPointer;
+  let width = 0, height = 0, dots = [], frame = null, pointer = null, ink, accent;
+  function readPalette() {
+    const style = getComputedStyle(root);
+    ink = root.dataset.spoonTheme === "custom"
+      ? style.getPropertyValue("--custom-background-ink").trim() || "#ecf9ff"
+      : root.dataset.spoonTheme === "light" ? "#244b68" : "#ecf9ff";
+    accent = style.getPropertyValue("--accent").trim() || ink;
+    queue();
   }
+  function resize() {
+    width = root.clientWidth;
+    height = root.clientHeight;
+    if (!width || !height) return;
+    const dpr = Math.min(1.75,window.devicePixelRatio || 1);
+    canvas.width = Math.round(width*dpr);
+    canvas.height = Math.round(height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    let seed = 19871;
+    const rand = () => { seed = (Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
+    const count = Math.min(560,Math.max(36,Math.round(width*height/2100)));
+    const columns = Math.max(1,Math.round(Math.sqrt(count*width/height)));
+    const rows = Math.ceil(count/columns);
+    dots = Array.from({length:count},(_,i) => ({
+      x:(i%columns+.1+.8*rand())*width/columns,
+      y:(Math.floor(i/columns)+.1+.8*rand())*height/rows,
+      size:.55+rand()*1.25, base:.11+rand()*.22, shiftX:0,shiftY:0,spark:0,
+      tint:rand()>.42, diamond:rand()>.76
+    }));
+    queue();
+  }
+  function queue() {
+    if (frame === null && !document.hidden) frame=requestAnimationFrame(draw);
+  }
+  function draw() {
+    frame = null;
+    if (document.hidden) return;
+    ctx.clearRect(0,0,width,height);
+    let settling = false;
+    for(const dot of dots) {
+      let shiftX=0,shiftY=0,spark=0;
+      if(pointer && !reduced.matches) {
+        const dx=dot.x-pointer.x,dy=dot.y-pointer.y,d=Math.hypot(dx,dy);
+        if(d>0 && d<105) {
+          spark=(1-d/105)**1.55;
+          shiftX=dx/d*13*spark;
+          shiftY=dy/d*13*spark;
+        }
+      }
+      const rate=reduced.matches?1:.22;
+      dot.shiftX+=(shiftX-dot.shiftX)*rate;
+      dot.shiftY+=(shiftY-dot.shiftY)*rate;
+      dot.spark+=(spark-dot.spark)*rate;
+      if(Math.abs(shiftX-dot.shiftX)+Math.abs(shiftY-dot.shiftY)+Math.abs(spark-dot.spark)>.025) settling=true;
+      const x=dot.x+dot.shiftX,y=dot.y+dot.shiftY,r=dot.size*(.72+dot.spark*.7);
+      ctx.globalAlpha=Math.min(.92,dot.base+dot.spark*.62);
+      ctx.fillStyle=dot.spark>.32||dot.tint?accent:ink;
+      if(dot.diamond||dot.spark>.55) {
+        ctx.beginPath();
+        ctx.moveTo(x,y-r*1.6);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r*1.6);ctx.lineTo(x-r,y);
+        ctx.closePath();ctx.fill();
+      } else {
+        ctx.fillRect(x-r*.5,y-r*.5,r,r);
+      }
+    }
+    ctx.globalAlpha=1;
+    if(settling) queue();
+  }
+  function clearPointer() { pointer=null;queue(); }
   window.addEventListener("pointermove",e => {
-    if (e.pointerType !== "mouse" || !fine.matches || reduced.matches || document.hidden) return;
-    x = e.clientX;
-    y = e.clientY;
-    if (frame !== null) return;
-    frame = requestAnimationFrame(() => {
-      frame = null;
-      root.style.setProperty("--spoon-pointer-x",x + "px");
-      root.style.setProperty("--spoon-pointer-y",y + "px");
-      root.dataset.spoonPointer = "active";
-    });
+    if (e.pointerType!=="mouse" || !fine.matches || reduced.matches || document.hidden) return;
+    pointer={x:e.clientX,y:e.clientY};queue();
   },{passive:true});
-  window.addEventListener("pointerout",e => { if (!e.relatedTarget) clear(); },{passive:true});
-  window.addEventListener("blur",clear);
-  document.addEventListener("visibilitychange",() => { if (document.hidden) clear(); });
-  fine.addEventListener("change",clear);
-  reduced.addEventListener("change",clear);
+  window.addEventListener("pointerout",e => { if (!e.relatedTarget) clearPointer(); },{passive:true});
+  window.addEventListener("blur",clearPointer);
+  window.addEventListener("resize",resize,{passive:true});
+  document.addEventListener("visibilitychange",() => {
+    if(document.hidden && frame!==null) {cancelAnimationFrame(frame);frame=null;}
+    clearPointer();
+  });
+  fine.addEventListener("change",clearPointer);
+  reduced.addEventListener("change",clearPointer);
+  new MutationObserver(readPalette).observe(root,{attributes:true,attributeFilter:["data-spoon-theme","style"]});
+  readPalette();
+  resize();
 }
-followPointerGlow();
+mountBackgroundGlitter();
 
 // UI-only password visibility and particle reassembly on successful sign-in.
 function signInEffects() {

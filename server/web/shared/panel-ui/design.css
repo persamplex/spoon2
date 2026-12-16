@@ -516,29 +516,19 @@ body > .masthead:has(.theme-menu:not([hidden])) {
   }
 }
 
-/* Move a single composited glow under the real panel and input controls. */
-@media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
-  body { isolation: isolate; }
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0 auto auto 0;
-    z-index: -1;
-    inline-size: clamp(26rem, 75vmax, 62rem);
-    aspect-ratio: 1;
-    border-radius: 50%;
-    pointer-events: none;
-    opacity: 0;
-    background: radial-gradient(circle,
-      color-mix(in oklab, var(--accent) 23%, transparent) 0%,
-      color-mix(in oklab, var(--home-glow-main) 38%, transparent) 30%,
-      transparent 69%);
-    transform: translate3d(var(--spoon-pointer-x,50vw),var(--spoon-pointer-y,50vh),0) translate(-50%,-50%);
-    transition: transform 320ms cubic-bezier(.18,.65,.25,1), opacity 240ms ease-out;
-  }
-  :root[data-spoon-pointer="active"] body::before { opacity: 1; will-change: transform, opacity; }
+/* Decorative glitter stays behind the UI; suppress the old moving light spot.
+   Existing tabs get a static speckle until the new script is loaded. */
+body { isolation: isolate; }
+.spoon-background-glitter, :root:not([data-spoon-glitter]) body::before {
+  position: fixed; inset: 0; inline-size: 100%; block-size: 100%;
+  z-index: -1; pointer-events: none;
 }
-
+:root:not([data-spoon-glitter]) body::before {
+  content: "";
+  background:
+    radial-gradient(circle at 7px 11px, color-mix(in srgb,var(--accent) 25%,transparent) 0 1px, transparent 1.5px) 0 0 / 59px 71px,
+    radial-gradient(circle at 27px 43px, color-mix(in srgb,var(--accent) 18%,transparent) 0 .7px, transparent 1.2px) 0 0 / 83px 67px;
+}
 /* Echo the eye motion in the password text without altering masking timing. */
 @media (prefers-reduced-motion: no-preference) {
   #unlock .signin-password-wrap #key[type="text"] {
