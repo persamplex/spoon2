@@ -990,17 +990,32 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 }
 
 
-/* Show the website count inline rather than as a colored badge. */
-#device-detail .website-heading h2 { gap: .38em; }
+/* Square website counter with a theme-colored rim and a quiet hover glow. */
+#device-detail .website-heading h2 { gap: .55rem; }
 #device-detail #website-count {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 1.65rem;
   min-inline-size: 0;
+  block-size: 1.65rem;
   padding: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  font-size: .92em;
-  font-weight: 500;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--rim));
+  border-radius: .24rem;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  box-shadow: 0 0 .45rem color-mix(in srgb, var(--accent) 25%, transparent);
+  color: var(--ink);
+  font-size: .73rem;
+  font-weight: 650;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-#device-detail #website-count::before { content: "(" / ""; }
-#device-detail #website-count::after { content: ")" / ""; }
+#device-detail #website-count:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 .7rem color-mix(in srgb, var(--accent) 43%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #device-detail #website-count { transition: box-shadow .22s ease, border-color .22s ease, scale .22s ease; }
+  #device-detail #website-count:hover { scale: 1.06; }
+}
