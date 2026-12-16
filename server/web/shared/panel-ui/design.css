@@ -384,3 +384,11 @@ body > .masthead:has(.theme-menu:not([hidden])) {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+/* Keep the main panel frame steady when switching between navigation tabs. */
+#app-view > .panel.page-panel:is([data-section-name="home"],[data-section-name="devices"],[data-section-name="playground"],[data-section-name="settings"],[data-section-name="api"]) {
+  flex: 0 1 auto;
+  block-size: min(28rem, 100%);
+  min-block-size: 0;
+  max-block-size: 100%;
+}
