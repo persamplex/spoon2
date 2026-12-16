@@ -1,5 +1,5 @@
-// Animate the existing sign-in panel expanding only after a successful unlock.
-function morphSignInToPanel() {
+// UI-only password visibility and particle reassembly on successful sign-in.
+function signInEffects() {
   const app = document.querySelector("#app-view");
   if (!app) return;
   let before;
@@ -7,23 +7,43 @@ function morphSignInToPanel() {
     const form = event.target;
     if (form.id !== "unlock" || form.hidden) return;
     const panel = form.closest(".page-panel");
-    if (panel) before = {panel,w:panel.offsetWidth,h:panel.offsetHeight};
+    if (panel) {
+      const style = getComputedStyle(panel);
+      before = {panel,rect:panel.getBoundingClientRect(),surface:style.backgroundColor,
+        accent:style.getPropertyValue("--accent").trim() || "#8ce7dd"};
+    }
   },true);
   function watch() {
     const form = app.querySelector("#unlock");
-    if (!form) return false;
+    const input = form?.querySelector("#key");
+    if (!input) return false;
+    const wrap = document.createElement("div");
+    wrap.className = "signin-password-wrap";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "signin-password-toggle";
+    toggle.setAttribute("aria-controls",input.id);
+    input.before(wrap);
+    wrap.append(input,toggle);
+    const reveal = on => {
+      input.type = on ? "text" : "password";
+      toggle.textContent = on ? "Hide" : "Show";
+      toggle.setAttribute("aria-label",on ? "Hide password" : "Show password");
+    };
+    reveal(false);
+    toggle.addEventListener("click",() => reveal(input.type === "password"));
+    form.addEventListener("submit",() => reveal(false),true);
     new MutationObserver(() => {
-      if (!form.hidden || !before) return;
-      const {panel,w,h} = before;
+      if (!form.hidden) {
+        reveal(false);
+        return;
+      }
+      if (!before) return;
+      const origin = before;
       before = undefined;
       if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches ||
-          typeof panel.animate !== "function" || !panel.isConnected) return;
-      const x = Math.max(0,(panel.offsetWidth-w)/2), y = Math.max(0,(panel.offsetHeight-h)/2);
-      if (x+y < 2) return;
-      panel.animate([
-        {clipPath:`inset(${y}px ${x}px round 26px)`},
-        {clipPath:"inset(0px 0px round 26px)"}
-      ],{duration:720,easing:"cubic-bezier(.22,.72,.24,1)"});
+          typeof origin.panel.animate !== "function" || !origin.panel.isConnected) return;
+      scatterSignIn(origin);
     }).observe(form,{attributes:true,attributeFilter:["hidden"]});
     return true;
   }
@@ -31,7 +51,78 @@ function morphSignInToPanel() {
   const mount = new MutationObserver(() => { if (watch()) mount.disconnect(); });
   mount.observe(app,{childList:true,subtree:true});
 }
-morphSignInToPanel();
+
+function scatterSignIn({panel,rect,surface,accent}) {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !rect.width || !rect.height) return;
+  canvas.className = "signin-dust";
+  canvas.setAttribute("aria-hidden","true");
+  const width = document.documentElement.clientWidth, height = document.documentElement.clientHeight;
+  const dpr = Math.min(2,window.devicePixelRatio || 1);
+  canvas.width = width*dpr;
+  canvas.height = height*dpr;
+  ctx.scale(dpr,dpr);
+  document.body.append(canvas);
+  const duration = 1080;
+  let frame, ending = false, target = panel.getBoundingClientRect();
+  const surfaceIn = panel.animate([
+    {opacity:0,offset:0},
+    {opacity:0,offset:.46},
+    {opacity:.72,offset:.82},
+    {opacity:1,offset:1}
+  ],{duration,easing:"linear"});
+  const particles = Array.from({length:190},(_,i) => {
+    const u = Math.random(), v = Math.random(), baseAngle = Math.atan2(v-.5,u-.5);
+    const edge = i%3===0;
+    const endU = edge && i%4<2 ? (i%2) : Math.random();
+    const endV = edge && i%4>=2 ? (i%2) : Math.random();
+    const speed = 80+Math.random()*180, angle = baseAngle+(Math.random()-.5)*1.8;
+    return {x:rect.left+rect.width*u,y:rect.top+rect.height*v,dx:Math.cos(angle)*speed,
+      dy:Math.sin(angle)*speed,endU,endV,size:1.2+Math.random()*3,accent:i%4!==0};
+  });
+  const clean = () => {
+    if (ending) return;
+    ending = true;
+    cancelAnimationFrame(frame);
+    surfaceIn.cancel();
+    canvas.remove();
+    window.removeEventListener("resize",clean);
+    window.removeEventListener("hashchange",clean);
+  };
+  window.addEventListener("resize",clean,{once:true});
+  window.addEventListener("hashchange",clean,{once:true});
+  let start, sampled = false;
+  const tick = now => {
+    if (ending || !panel.isConnected || document.hidden) { clean(); return; }
+    start ??= now;
+    const t = Math.min(1,(now-start)/duration);
+    if (!sampled && t >= .38) { target = panel.getBoundingClientRect(); sampled = true; }
+    ctx.clearRect(0,0,width,height);
+    if(t < .2) {
+      ctx.globalAlpha=Math.max(0,1-t/.2)*.82;
+      ctx.fillStyle=surface;
+      ctx.beginPath();
+      ctx.roundRect(rect.left,rect.top,rect.width,rect.height,26);
+      ctx.fill();
+    }
+    const burst = Math.min(1,t/.38), gather = Math.max(0,(t-.38)/.62);
+    const push = 1-(1-burst)**2, pull = gather*gather*(3-2*gather);
+    for(const p of particles) {
+      const x=p.x+p.dx*push, y=p.y+p.dy*push;
+      const tx=target.left+target.width*p.endU, ty=target.top+target.height*p.endV;
+      const px=x+(tx-x)*pull, py=y+(ty-y)*pull;
+      const size=p.size*(1-.66*gather);
+      ctx.globalAlpha=(.28+.65*burst)*(1-gather**2);
+      ctx.fillStyle=p.accent ? accent : surface;
+      ctx.fillRect(px-size/2,py-size/2,size,size);
+    }
+    if(t>=1) clean();
+    else frame=requestAnimationFrame(tick);
+  };
+  frame=requestAnimationFrame(tick);
+}
+signInEffects();
 
 // Hide the redundant expiry banner only while the password form is visible.
 function hideExpiredSignInNotice() {

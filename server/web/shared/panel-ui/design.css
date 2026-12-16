@@ -427,3 +427,19 @@ body > .masthead:has(.theme-menu:not([hidden])) {
   margin-inline: auto;
 }
 #app-view > .devices-panel:has(#unlock:not([hidden])) #unlock { inline-size: 100%; }
+
+/* Password visibility is an inline control; dust is a non-interactive overlay. */
+.signin-password-wrap { position: relative; min-inline-size: 0; }
+#unlock .signin-password-wrap #key { padding-inline-end: 4.5rem; }
+#unlock .signin-password-toggle {
+  position: absolute; inset-inline-end: .25rem; inset-block-start: 50%;
+  translate: 0 -50%; min-block-size: 2rem; min-inline-size: 3.5rem;
+  padding: .2rem .45rem; border: 0; border-radius: .55rem;
+  color: var(--accent); background: transparent; font-size: .82rem;
+}
+#unlock .signin-password-toggle:hover { background: var(--card); }
+#unlock .signin-password-wrap #key::-ms-reveal { display: none; }
+.signin-dust {
+  position: fixed; inset: 0; inline-size: 100%; block-size: 100%;
+  z-index: 50; pointer-events: none;
+}
