@@ -372,3 +372,15 @@ body .theme-picker {
   @keyframes spoon-fade-light { from { opacity: .7; } to { opacity: 1; } }
   @keyframes spoon-fade-custom { from { opacity: .7; } to { opacity: 1; } }
 }
+
+/* Raise the header itself while the Theme menu is open. The menu's own
+   z-index cannot escape a header stacking context created by the fade. */
+body > .masthead:has(.theme-menu:not([hidden])) {
+  position: relative;
+  z-index: 30;
+}
+.theme-menu {
+  max-block-size: min(16rem, calc(100dvh - 5.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
