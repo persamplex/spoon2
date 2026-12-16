@@ -932,3 +932,14 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 .spoon-notifications .notice[data-type="success"] {
   --surface: color-mix(in srgb,var(--home-glow-base) 82%,var(--notice-accent));
 }
+
+/* Keep the signed-in frame at one vertical anchor as route data arrives.
+   Scroll stays inside each view; do not re-center the outer frame on updates. */
+#app-view > .panel.page-panel[data-section-name]:not([data-section-name=""]) {
+  flex: 0 1 auto;
+  block-size: min(28rem,100%);
+  min-block-size: 0;
+  max-block-size: 100%;
+  margin-block: .35rem 0;
+  overflow-anchor: none;
+}
