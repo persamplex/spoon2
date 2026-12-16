@@ -943,3 +943,18 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   margin-block: .35rem 0;
   overflow-anchor: none;
 }
+
+
+/* Compact the Add site view only; leave site settings and other views alone. */
+#app-view > .panel.page-panel:has(> #site-editor:not([hidden])) {
+  max-inline-size: 53rem;
+  padding: clamp(.85rem, 2.4vw, 1.65rem);
+}
+#app-view > .panel.page-panel:has(> #site-editor:not([hidden])) #page-title {
+  font-size: clamp(1.55rem, 3.2vw, 2.15rem);
+}
+#app-view > .panel.page-panel > #site-editor:not([hidden]) {
+  margin-block-start: clamp(.8rem, 2.4vw, 1.25rem);
+  padding: .8rem;
+  gap: .65rem;
+}
