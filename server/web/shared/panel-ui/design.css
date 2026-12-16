@@ -48,9 +48,9 @@ body {
   color: HighlightText;
 }
 
-/* Home theme control and light palette; other views keep the existing theme. */
+/* Theme control and light palette shared across page routes. */
 .theme-picker { display: none; }
-body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
+body .theme-picker {
   display: inline-flex;
   align-items: center;
   gap: .45rem;
@@ -69,9 +69,11 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   font: inherit;
 }
 @media (max-width: 34rem) {
-  body:has(#home:not([hidden]):not([hidden] *)) .masthead .crumbs { display: none; }
+  .masthead { flex-wrap: wrap; row-gap: 0; padding-block: .2rem; }
+  .masthead .theme-picker { order: 2; }
+  .masthead .crumbs { order: 3; inline-size: 100%; }
 }
-:root[data-spoon-theme="light"]:has(#home:not([hidden]):not([hidden] *)) {
+:root[data-spoon-theme="light"] {
   color-scheme: light;
   --ink: #132d40;
   --muted: #3e5869;
@@ -152,7 +154,7 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   }
 }
 
-/* User-selected full-color palette for the Home panel. */
+/* User-selected full-color palette for the full panel. */
 /* Also hide the retired button in tabs still running the previous script. */
 .theme-colors-button { display: none !important; }
 .theme-colors-dialog {
@@ -177,7 +179,7 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 .theme-color-row input[type="text"] { padding: .4rem; font-family: monospace; }
 .theme-color-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-block-start: 1rem; }
 .theme-color-actions button { min-block-size: 44px; }
-:root[data-spoon-theme="custom"]:has(#home:not([hidden]):not([hidden] *)) {
+:root[data-spoon-theme="custom"] {
   --ink: var(--custom-surface-ink);
   --muted: var(--custom-surface-ink);
   --accent: var(--custom-link);
@@ -201,8 +203,8 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   & .theme-color-close { background: var(--custom-accent); color: var(--custom-accent-ink); }
   & .theme-color-close:hover { background: var(--custom-accent); text-decoration: underline; }
 }
-:root[data-spoon-theme="custom"][data-spoon-custom-scheme="light"]:has(#home:not([hidden]):not([hidden] *)) { color-scheme: light; }
-:root[data-spoon-theme="custom"][data-spoon-custom-scheme="dark"]:has(#home:not([hidden]):not([hidden] *)) { color-scheme: dark; }
+:root[data-spoon-theme="custom"][data-spoon-custom-scheme="light"] { color-scheme: light; }
+:root[data-spoon-theme="custom"][data-spoon-custom-scheme="dark"] { color-scheme: dark; }
 
 /* A compact circular color editor, with one wheel for all three targets. */
 .theme-wheel-targets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem; margin-block: .75rem; }
@@ -272,26 +274,26 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 .theme-menu .theme-menu-item[aria-checked="true"] { background: var(--card); font-weight: 700; }
 .theme-menu .theme-menu-item[aria-checked="true"]::after { content: "✓"; color: var(--accent); }
 
-/* Home ambience follows the active palette and fills the whole viewport. */
-:root:has(#home:not([hidden]):not([hidden] *)) {
+/* Panel ambience follows the active palette and fills the whole viewport. */
+:root {
   --home-glow-base: #091720;
   --home-glow-main: #17464e;
   --home-glow-side: #162d4d;
   --home-glow-low: #0e2e37;
 }
-:root[data-spoon-theme="light"]:has(#home:not([hidden]):not([hidden] *)) {
+:root[data-spoon-theme="light"] {
   --home-glow-base: #eaf3f6;
   --home-glow-main: #c3e9de;
   --home-glow-side: #cfddf7;
   --home-glow-low: #d7edeb;
 }
-:root[data-spoon-theme="custom"]:has(#home:not([hidden]):not([hidden] *)) {
+:root[data-spoon-theme="custom"] {
   --home-glow-base: var(--custom-background);
   --home-glow-main: color-mix(in oklab, var(--custom-accent) 32%, var(--custom-background));
   --home-glow-side: color-mix(in oklab, var(--custom-surface) 66%, var(--custom-background));
   --home-glow-low: color-mix(in oklab, var(--custom-accent) 17%, var(--custom-background));
 }
-:root:has(#home:not([hidden]):not([hidden] *)) body {
+:root body {
   background:
     radial-gradient(ellipse at 82% 17%, var(--home-glow-main) 0%, transparent 58%),
     radial-gradient(ellipse at 12% 54%, var(--home-glow-side) 0%, transparent 63%),
@@ -299,5 +301,44 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
     var(--home-glow-base);
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:has(#home:not([hidden]):not([hidden] *)) body { animation: none; }
+  :root body { animation: none; }
+}
+
+/* Adapt route-specific surfaces that otherwise retain hard-coded dark colors. */
+:root:is([data-spoon-theme="light"],[data-spoon-theme="custom"]) {
+  --theme-raised: color-mix(in srgb, var(--ink) 6%, var(--surface));
+  --theme-accent-wash: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --theme-error: color-mix(in srgb, #cc374f 50%, var(--ink));
+  --theme-warning: color-mix(in srgb, #b47c22 50%, var(--ink));
+
+  & :is(.panel-dialog,.theme-colors-dialog,#unlock,#key,.chat-stage,.composer,.chat-tools,.chat-tools select,.workspace pre,#api details[open],#choice-editor textarea,.device-boxes li,.device-open,.site-tile) {
+    background: var(--theme-raised);
+    border-color: var(--rim);
+    color: var(--ink);
+  }
+  & :is(.device-open:has(.online),.presence.online,.chat-latency,.chat-empty > span,.action-selectors [data-passed] small) {
+    background: var(--theme-accent-wash);
+    color: var(--ink);
+    border-color: var(--rim);
+  }
+  & :is(.chat-turn > div,.assistant-turn:not(.failed) .assistant,.user-turn .user,[data-jump]) {
+    background: var(--theme-raised);
+    color: var(--ink);
+    border-color: var(--rim);
+  }
+  & .user-turn .user { background: var(--theme-accent-wash); }
+  & :is(.user-turn header,.chat-prompts button) { color: var(--ink); }
+  & :is(.failed .assistant,.button-danger,#website-delete [role=alert]) { color: var(--theme-error); }
+  & :is(.rule-dialog .rule-warning,.rule-dialog [data-delete-warning],#site-logs li span) { color: var(--theme-warning); }
+  & :is(select,input:not([type="checkbox"]):not([type="color"]),textarea) { color-scheme: inherit; }
+  & select { background: var(--surface); color: var(--ink); }
+  & :is(.chat-tools select,#key) { background: var(--theme-raised); }
+  & select::picker(select) { background: var(--surface); color: var(--ink); border-color: var(--rim); }
+  & option:is(:hover,:focus-visible,:checked) { background: var(--theme-accent-wash); color: var(--ink); }
+}
+:root[data-spoon-theme="custom"] {
+  & :is(.button-primary,.composer button:not(:disabled)) {
+    background: var(--custom-accent);
+    color: var(--custom-accent-ink);
+  }
 }

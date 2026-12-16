@@ -52,7 +52,7 @@ const luminance = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) / 255)
   .reduce((sum,v,i) => sum + v * [.2126,.7152,.0722][i], 0);
 const foreground = hex => luminance(hex) > .179 ? "#000000" : "#ffffff";
 
-function mountHomeTheme() {
+function mountPanelTheme() {
   const masthead = document.querySelector(".masthead");
   if (!masthead || masthead.querySelector(".theme-picker")) return;
   const key = "spoon2-home-theme", colorKey = key + "-colors";
@@ -330,11 +330,10 @@ function mountHomeTheme() {
     previousPalette = palette;
     root.dataset.spoonTheme = palette;
     if (changed && !matchMedia("(prefers-reduced-motion: reduce)").matches &&
-        document.querySelector("#home:not([hidden]):not([hidden] *)") &&
         typeof document.body.animate === "function") {
       themeFade?.cancel();
       themeFade = document.body.animate([{opacity:.76},{opacity:1}], {
-        duration:260, easing:"cubic-bezier(.2,.65,.25,1)"
+        duration:520, easing:"cubic-bezier(.2,.65,.25,1)"
       });
     }
     for (const [name,value] of Object.entries(colors)) root.style.setProperty("--custom-" + name,value);
@@ -359,17 +358,15 @@ function mountHomeTheme() {
   system.addEventListener("change",apply);
   apply();
 }
-mountHomeTheme();
+mountPanelTheme();
 
-// CSS hot reload for the visible home panel. No API calls or document reload.
+// CSS hot reload across the visible panel. No API calls or document reload.
 const base = new URL("shared/panel-ui/design.css", location.href);
 const initial = document.querySelector("[data-panel-design]");
 if (initial && "adoptedStyleSheets" in document && "replaceSync" in CSSStyleSheet.prototype) {
   let latest, sheet, pending = false;
   async function refresh() {
-    const home = document.getElementById("home");
-    if (pending || document.hidden || !home || home.closest("[hidden]")) return;
-    if (location.hash && location.hash !== "#home") return;
+    if (pending || document.hidden) return;
     pending = true;
     try {
       const response = await fetch(base, {cache:"no-store"});
