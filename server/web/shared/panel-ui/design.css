@@ -12,7 +12,7 @@ body {
 .panel.page-panel {
   background: #10232e;
   border-color: var(--rim);
-  box-shadow: 0 16px 44px #0004, inset 0 1px #ffffff08;
+  box-shadow: none;
 }
 .page-description { max-inline-size: 42ch; }
 #home a, #unlock { background-color: #132d39; }
@@ -84,7 +84,7 @@ body .theme-picker {
   background: #eaf3f6;
 
   & body { background: radial-gradient(ellipse at 82% 0%, #d7eee9, transparent 56%), #eaf3f6; }
-  & .panel.page-panel { background: #f9fcfd; box-shadow: 0 16px 44px #38566820; }
+  & .panel.page-panel { background: #f9fcfd; }
   & #home a { --tone: #00665d; color: var(--ink); background: #edf5f7; }
   & #home [data-icon="playground"] { --tone: #514692; }
   & #home [data-icon="api"] { --tone: #155480; }
