@@ -1,3 +1,28 @@
+// Hide the redundant expiry banner only while the password form is visible.
+function hideExpiredSignInNotice() {
+  const panel = document.querySelector("#app-view");
+  if (!panel) return;
+  const clean = () => {
+    const form = panel.querySelector("#unlock");
+    const status = panel.querySelector("#status");
+    if (form && !form.hidden && status &&
+        /^Panel session expired\. Sign in again\.(?: Trace [a-f0-9]+)?$/i.test(status.textContent.trim())) {
+      status.textContent = "";
+    }
+  };
+  const connect = () => {
+    const status = panel.querySelector("#status");
+    if (!status) return false;
+    clean();
+    new MutationObserver(clean).observe(status,{childList:true,characterData:true,subtree:true});
+    return true;
+  };
+  if (connect()) return;
+  const mount = new MutationObserver(() => { if (connect()) mount.disconnect(); });
+  mount.observe(panel,{childList:true,subtree:true});
+}
+hideExpiredSignInNotice();
+
 // Rename the existing sign-out action without changing its icon or handler.
 function renameLogout() {
   const panel = document.querySelector("#app-view");
