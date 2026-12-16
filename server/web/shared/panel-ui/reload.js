@@ -1,3 +1,28 @@
+const clampColor = n => Math.min(1, Math.max(0, n));
+function hsvFromHex(hex, previousHue = 0) {
+  const [r,g,b] = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) / 255);
+  const max = Math.max(r,g,b), d = max - Math.min(r,g,b);
+  const h = !d ? previousHue : ((max === r ? (g-b)/d : max === g ? 2+(b-r)/d : 4+(r-g)/d)*60+360)%360;
+  return {h,s:max ? d/max : 0,v:max};
+}
+function hueRgb(h) {
+  const x = 1 - Math.abs(h / 60 % 2 - 1);
+  return [[1,x,0],[x,1,0],[0,1,x],[0,x,1],[x,0,1],[1,0,x]][Math.floor(h / 60)%6];
+}
+function hexFromHsv(h,s,v) {
+  return "#" + hueRgb(h).map(c => Math.round(255*v*(1-s+s*c)).toString(16).padStart(2,"0")).join("");
+}
+function squareToDisc(x,y) {
+  const d = Math.hypot(x,y);
+  const scale = d ? Math.max(Math.abs(x),Math.abs(y))/d : 1;
+  return [x*scale,y*scale];
+}
+function discToSquare(x,y) {
+  const m = Math.max(Math.abs(x),Math.abs(y)), d = Math.hypot(x,y);
+  const scale = m ? Math.min(1,d)/m : 1;
+  return [x*scale,y*scale];
+}
+
 const customDefaults = {background:"#0b1924", surface:"#142b38", accent:"#87e6d5"};
 const validHex = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 const luminance = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) / 255)
@@ -47,33 +72,176 @@ function mountHomeTheme() {
   const title = make("h2","Custom theme");
   title.id = "theme-colors-title";
   dialog.append(title);
-  const fields = [];
-  for (const [name,text] of [["background","Background"],["surface","Panels"],["accent","Accent"]]) {
-    const row = make("div");
-    row.className = "theme-color-row";
-    const caption = make("label",text);
-    const color = make("input"), hex = make("input");
-    color.type = "color";
-    color.id = "spoon-color-" + name;
-    caption.htmlFor = color.id;
-    hex.type = "text";
-    hex.maxLength = 7;
-    hex.spellcheck = false;
-    hex.setAttribute("aria-label",text + " hex color");
-    hex.pattern = "#[0-9a-fA-F]{6}";
-    color.value = hex.value = colors[name];
-    const change = value => {
-      if (!validHex(value)) return;
-      colors[name] = value.toLowerCase();
-      color.value = hex.value = colors[name];
-      saveColors();
-    };
-    color.addEventListener("input",() => change(color.value));
-    hex.addEventListener("input",() => change(hex.value));
-    hex.addEventListener("blur",() => { hex.value = colors[name]; });
-    fields.push([name,color,hex]);
-    row.append(caption,color,hex);
-    dialog.append(row);
+  const targets = make("div");
+  targets.className = "theme-wheel-targets";
+  const names = {background:"Background",surface:"Panels",accent:"Accent"};
+  let active = "background", hsv = hsvFromHex(colors[active]), previous = {...colors}, drawnHue;
+  const tabs = {};
+  for (const [name,text] of Object.entries(names)) {
+    const tab = button(text,"theme-wheel-tab");
+    tab.addEventListener("click",() => {
+      active = name;
+      hsv = hsvFromHex(colors[active],hsv.h);
+      update();
+    });
+    tabs[name] = tab;
+    targets.append(tab);
+  }
+  dialog.append(targets);
+  const stage = make("div");
+  stage.className = "theme-wheel";
+  const ring = make("div");
+  ring.className = "theme-wheel-ring";
+  ring.tabIndex = 0;
+  ring.setAttribute("role","slider");
+  ring.setAttribute("aria-label","Hue");
+  ring.setAttribute("aria-valuemin","0");
+  ring.setAttribute("aria-valuemax","359");
+  const ringMark = make("span");
+  ringMark.className = "theme-wheel-marker";
+  ring.append(ringMark);
+  const disc = button("","theme-wheel-disc");
+  const canvas = make("canvas");
+  canvas.width = canvas.height = 144;
+  canvas.setAttribute("aria-hidden","true");
+  const discMark = make("span");
+  discMark.className = "theme-wheel-marker";
+  disc.append(canvas,discMark);
+  stage.append(ring,disc);
+  dialog.append(stage);
+
+  const readout = make("div");
+  readout.className = "theme-wheel-readout";
+  const swatch = make("span");
+  swatch.className = "theme-wheel-swatch";
+  swatch.setAttribute("aria-hidden","true");
+  const restore = button("","theme-wheel-previous");
+  restore.setAttribute("aria-label","Restore previous color");
+  restore.title = "Restore previous color";
+  restore.addEventListener("click",() => choose(previous[active]));
+  const hex = make("input");
+  hex.type = "text";
+  hex.maxLength = 7;
+  hex.spellcheck = false;
+  hex.setAttribute("aria-label","Hex color");
+  hex.pattern = "#[0-9a-fA-F]{6}";
+  hex.addEventListener("input",() => { if(validHex(hex.value)) choose(hex.value); });
+  hex.addEventListener("blur",() => { hex.value = colors[active]; });
+  readout.append(swatch,restore,hex);
+  if ("EyeDropper" in window) {
+    const drop = button("Pick","theme-wheel-dropper");
+    drop.title = "Pick a color from the screen";
+    drop.addEventListener("click",async () => {
+      try { choose((await new EyeDropper().open()).sRGBHex); } catch {}
+    });
+    readout.append(drop);
+  }
+  dialog.append(readout);
+  const palette = make("div");
+  palette.className = "theme-wheel-swatches";
+  palette.setAttribute("aria-label","Related colors");
+  const chips = Array.from({length:12}, () => {
+    const chip = button("","theme-wheel-chip");
+    chip.addEventListener("click",() => choose(chip.dataset.color));
+    palette.append(chip);
+    return chip;
+  });
+  dialog.append(palette);
+
+  function choose(value) {
+    if (!validHex(value)) return;
+    hsv = hsvFromHex(value,hsv.h);
+    colors[active] = value.toLowerCase();
+    saveColors();
+    update();
+  }
+  function change(h,s,v) {
+    hsv = {h:(h+360)%360,s:clampColor(s),v:clampColor(v)};
+    colors[active] = hexFromHsv(hsv.h,hsv.s,hsv.v);
+    saveColors();
+    update();
+  }
+  function drawDisc() {
+    if (hsv.h === drawnHue) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const n = canvas.width, frame = context.createImageData(n,n), rgb = hueRgb(hsv.h);
+    for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+      const px = (x+.5)/n*2-1, py = (y+.5)/n*2-1;
+      if (px*px+py*py>1) continue;
+      const [sx,sy] = discToSquare(px,py);
+      const s=(sx+1)/2, v=(1-sy)/2, i=(y*n+x)*4;
+      for(let j=0;j<3;j++) frame.data[i+j]=Math.round(255*v*(1-s+s*rgb[j]));
+      frame.data[i+3]=255;
+    }
+    context.putImageData(frame,0,0);
+    drawnHue=hsv.h;
+  }
+  function update() {
+    for(const [name,tab] of Object.entries(tabs)) tab.setAttribute("aria-pressed",String(name===active));
+    ring.setAttribute("aria-valuenow",String(Math.floor(hsv.h)));
+    disc.setAttribute("aria-label","Saturation " + Math.round(100*hsv.s) + "%, brightness " + Math.round(100*hsv.v) + "%. Use arrow keys to adjust.");
+    const angle=hsv.h*Math.PI/180;
+    ringMark.style.left=(50+44*Math.sin(angle))+"%";
+    ringMark.style.top=(50-44*Math.cos(angle))+"%";
+    const [x,y]=squareToDisc(2*hsv.s-1,1-2*hsv.v);
+    discMark.style.left=(50+47*x)+"%";
+    discMark.style.top=(50+47*y)+"%";
+    swatch.style.backgroundColor=discMark.style.backgroundColor=colors[active];
+    ringMark.style.backgroundColor=hexFromHsv(hsv.h,1,1);
+    restore.style.backgroundColor=previous[active];
+    hex.value=colors[active];
+    chips.forEach((chip,i) => {
+      const value=hexFromHsv((hsv.h+(i%6-2)*18+360)%360,i<6?.85:.58,i<6?.56:.91);
+      chip.style.backgroundColor=chip.dataset.color=value;
+      chip.setAttribute("aria-label","Use " + value);
+    });
+    drawDisc();
+  }
+  function trackPointer(node, move) {
+    let pointer;
+    node.addEventListener("pointerdown",e => {
+      if(e.button!==0) return;
+      pointer=e.pointerId;
+      node.setPointerCapture(pointer);
+      move(e);
+    });
+    node.addEventListener("pointermove",e => { if(e.pointerId===pointer) move(e); });
+    for(const type of ["pointerup","pointercancel","lostpointercapture"]) {
+      node.addEventListener(type,e => { if(e.pointerId===pointer) pointer=undefined; });
+    }
+  }
+  function position(node,e) {
+    const box=node.getBoundingClientRect();
+    return [(e.clientX-box.left)/box.width*2-1,(e.clientY-box.top)/box.height*2-1];
+  }
+  trackPointer(ring,e => {
+    const [x,y]=position(ring,e);
+    change(Math.atan2(x,-y)*180/Math.PI,hsv.s,hsv.v);
+  });
+  trackPointer(disc,e => {
+    const [x,y]=discToSquare(...position(disc,e));
+    change(hsv.h,(x+1)/2,(1-y)/2);
+  });
+  ring.addEventListener("keydown",e => {
+    const delta={ArrowLeft:-1,ArrowDown:-1,ArrowUp:1,ArrowRight:1}[e.key];
+    if(delta===undefined) return;
+    e.preventDefault();
+    change(hsv.h+delta*(e.shiftKey?15:1),hsv.s,hsv.v);
+  });
+  disc.addEventListener("keydown",e => {
+    const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if(!d) return;
+    e.preventDefault();
+    const step=e.shiftKey?.1:.01;
+    change(hsv.h,hsv.s+d[0]*step,hsv.v+d[1]*step);
+  });
+  function openWheel() {
+    if (dialog.open) return;
+    previous={...colors};
+    hsv=hsvFromHex(colors[active],hsv.h);
+    update();
+    dialog.showModal();
   }
   const actions = make("div");
   actions.className = "theme-color-actions";
@@ -102,14 +270,15 @@ function mountHomeTheme() {
   select.addEventListener("change",() => {
     apply();
     try { localStorage.setItem(key,select.value); } catch {}
-    if (select.value === "custom" && !dialog.open) dialog.showModal();
+    if (select.value === "custom") openWheel();
   });
-  edit.addEventListener("click",() => { if (!dialog.open) dialog.showModal(); });
+  edit.addEventListener("click",openWheel);
   close.addEventListener("click",() => dialog.close());
   reset.addEventListener("click",() => {
     colors = {...customDefaults};
-    for (const [name,color,hex] of fields) color.value = hex.value = colors[name];
+    hsv=hsvFromHex(colors[active],hsv.h);
     saveColors();
+    update();
   });
   system.addEventListener("change",apply);
   apply();

@@ -206,3 +206,43 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 }
 :root[data-spoon-theme="custom"][data-spoon-custom-scheme="light"]:has(#home:not([hidden]):not([hidden] *)) { color-scheme: light; }
 :root[data-spoon-theme="custom"][data-spoon-custom-scheme="dark"]:has(#home:not([hidden]):not([hidden] *)) { color-scheme: dark; }
+
+/* A compact circular color editor, with one wheel for all three targets. */
+.theme-wheel-targets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .35rem; margin-block: .75rem; }
+.theme-wheel-tab { min-block-size: 40px; padding: .35rem .2rem; font-size: .85rem; }
+.theme-wheel-tab[aria-pressed="true"] { border-color: var(--accent); background: var(--card); font-weight: 700; }
+.theme-wheel {
+  position: relative; inline-size: min(100%, 14.5rem, 34dvh); aspect-ratio: 1;
+  margin: .85rem auto; isolation: isolate;
+}
+.theme-wheel-ring {
+  position: absolute; inset: 0; border-radius: 50%; touch-action: none; cursor: crosshair;
+  background: conic-gradient(#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);
+}
+.theme-wheel-disc {
+  position: absolute; inset: 13%; display: block; min-block-size: 0; padding: 0;
+  border: 0; border-radius: 50%; touch-action: none; cursor: crosshair;
+  background: #101419; box-shadow: 0 0 0 4px #101419; transition: none;
+}
+.theme-wheel-disc canvas { display: block; width: 100%; height: 100%; border-radius: 50%; pointer-events: none; }
+.theme-wheel-marker {
+  position: absolute; width: 1rem; height: 1rem; translate: -50% -50%;
+  border-radius: 50%; border: 2px solid white; box-shadow: 0 0 0 1px #000b; pointer-events: none;
+}
+.theme-wheel-readout { display: flex; align-items: center; gap: .45rem; }
+.theme-wheel-swatch, .theme-wheel-previous {
+  inline-size: 2rem; block-size: 2rem; min-block-size: 0; padding: 0; flex: none;
+  border: 1px solid var(--rim); border-radius: .45rem;
+}
+.theme-wheel-readout input {
+  flex: 1; min-inline-size: 0; inline-size: 100%; min-block-size: 40px;
+  padding: .35rem .5rem; font-family: monospace;
+}
+.theme-wheel-dropper { padding: .3rem .55rem; min-block-size: 40px; }
+.theme-wheel-swatches { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .2rem; margin-block: .8rem; }
+.theme-wheel-swatches .theme-wheel-chip {
+  min-block-size: 1.5rem; padding: 0; border-radius: .2rem;
+  border: 1px solid #ffffff3d;
+}
+.theme-wheel-chip:is(:hover,:focus-visible) { filter: brightness(1.15); }
+.theme-colors-dialog { max-block-size: calc(100dvh - 2rem); overflow: auto; }
