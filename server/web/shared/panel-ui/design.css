@@ -142,6 +142,7 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   justify-content: center;
   inline-size: 8rem;
   min-block-size: 44px;
+  border-radius: 14px;
   padding: .35rem .65rem;
   line-height: 1.2;
 }
