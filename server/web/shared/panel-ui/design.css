@@ -958,3 +958,33 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   padding: .8rem;
   gap: .65rem;
 }
+
+
+/* Keep the first Websites row inside the scroll frame on initial open. */
+#device-detail:not([hidden]) {
+  flex: 1 1 0;
+}
+#device-detail .device-boxes {
+  container: website-grid / size;
+  flex: 1 1 0;
+}
+#device-detail .device-boxes > li {
+  --tile-height: min(calc(var(--tile-edge) * .88), max(3.75rem, 100cqh));
+  block-size: var(--tile-height);
+  min-block-size: var(--tile-height);
+}
+#device-detail .device-boxes > li > .site-tile {
+  padding-block: clamp(.8rem, 12cqh, 1.4rem) .32rem;
+}
+@container website-grid (max-height: 7rem) {
+  #device-detail .device-boxes > li > .site-tile { gap: .22rem; }
+  #device-detail .device-boxes .website-icon { inline-size: 1.65rem; block-size: 1.65rem; }
+  #device-detail .device-boxes .website-icon :is(canvas,img) { inline-size: 1.2rem; block-size: 1.2rem; }
+  #device-detail .device-boxes .website-icon::after { scale: .8; }
+}
+@container website-grid (max-width: 32rem) {
+  #device-detail .device-boxes > li {
+    --tile-height: min(var(--tile-edge), max(3.75rem, 100cqh));
+  }
+  #device-detail .device-boxes > li > .site-tile { padding-block: .8rem .18rem; }
+}
