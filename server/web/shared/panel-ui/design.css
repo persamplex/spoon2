@@ -882,3 +882,9 @@ body { isolation: isolate; }
 body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #status:empty) {
   visibility: hidden;
 }
+
+/* Space the Brain refresh action away from the header's Logout button. */
+#brain > .br-head > button[data-refresh] {
+  margin-block-start: .65rem;
+  align-self: flex-start;
+}
