@@ -44,3 +44,50 @@ body {
 button[data-icon="copy"][aria-label="Copy reply"],
 button[data-copy],
 button[data-copy-key] { display: none !important; }
+
+/* Home theme control and light palette; other views keep the existing theme. */
+.theme-picker { display: none; }
+body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--muted);
+  font-size: .85rem;
+}
+.theme-picker select {
+  min-block-size: 44px;
+  padding: .3rem .6rem;
+  border: 1px solid var(--rim);
+  border-radius: .65rem;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+@media (max-width: 34rem) {
+  body:has(#home:not([hidden]):not([hidden] *)) .masthead .crumbs { display: none; }
+}
+:root[data-spoon-theme="light"]:has(#home:not([hidden]):not([hidden] *)) {
+  color-scheme: light;
+  --ink: #132d40;
+  --muted: #3e5869;
+  --accent: #00665d;
+  --rim: #6a8b9b66;
+  --surface: #fff;
+  --card: #edf5f7;
+  background: #eaf3f6;
+
+  & body { background: radial-gradient(ellipse at 82% 0%, #d7eee9, transparent 56%), #eaf3f6; }
+  & .panel.page-panel { background: #f9fcfd; box-shadow: 0 16px 44px #38566820; }
+  & #home a { --tone: #00665d; color: var(--ink); background: #edf5f7; }
+  & #home [data-icon="playground"] { --tone: #514692; }
+  & #home [data-icon="api"] { --tone: #155480; }
+  & #home [data-icon="settings"] { --tone: #7d461c; }
+  & #home a:is(:hover, :focus-visible) { background: #e2eef2; border-color: var(--tone); }
+  & #dock { background: #f5fafc; border-color: var(--rim); }
+  & #dock::before { background: #b7e5dc; }
+  & #dock a { color: #355465; }
+  & #dock a[aria-current] { color: #06483d; }
+  & #dock a:not([aria-current]):is(:hover, :focus-visible) { color: #06483d; background: #dcefe9; }
+}
