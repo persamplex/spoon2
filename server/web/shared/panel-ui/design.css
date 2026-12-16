@@ -756,7 +756,8 @@ body { isolation: isolate; }
 }
 #dock::before { display: none; }
 :root #dock a, :root[data-spoon-theme] #dock a {
-  display: inline-grid; place-items: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  flex-direction: row;
   flex: none; inline-size: var(--dock-tile); block-size: var(--dock-tile);
   min-inline-size: 0; min-block-size: 0;
   gap: 0; padding: 0;
@@ -765,7 +766,7 @@ body { isolation: isolate; }
   background: var(--surface);
   border: 1px solid var(--rim); border-radius: .82rem;
 }
-#dock a > svg { inline-size: 1.24rem; block-size: 1.24rem; grid-area: 1 / 1; }
+#dock a > svg { inline-size: 1.24rem; block-size: 1.24rem; flex: none; }
 :root[data-spoon-theme] #dock a[aria-current], :root #dock a[aria-current] {
   background: color-mix(in srgb,var(--accent) 15%,var(--surface));
   border-color: var(--accent);
