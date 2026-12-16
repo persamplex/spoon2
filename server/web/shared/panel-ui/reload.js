@@ -54,20 +54,64 @@ function mountHomeTheme() {
     node.className = cls;
     return node;
   };
-  const label = make("label", "Theme ");
+  const label = make("div");
   label.className = "theme-picker";
-  const select = make("select");
-  for (const [value,name] of modes) {
-    const option = make("option",name);
-    option.value = value;
-    select.append(option);
+  const caption = make("span","Theme");
+  const trigger = button("","theme-menu-trigger");
+  const triggerText = make("span");
+  trigger.append(triggerText);
+  trigger.setAttribute("aria-haspopup","menu");
+  trigger.setAttribute("aria-expanded","false");
+  trigger.setAttribute("aria-controls","spoon2-theme-menu");
+  const menu = make("div");
+  menu.className = "theme-menu";
+  menu.id = "spoon2-theme-menu";
+  menu.hidden = true;
+  menu.setAttribute("role","menu");
+  menu.setAttribute("aria-label","Theme");
+  const entries = new Map();
+  let selected = modes.has(saved) ? saved : "dark";
+  function hideMenu(focus = false) {
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded","false");
+    if (focus) trigger.focus();
   }
-  const edit = make("option", "Edit custom theme…");
-  edit.value = "edit-custom";
-  edit.hidden = true;
-  select.append(edit);
-  select.value = modes.has(saved) ? saved : "dark";
-  label.append(select);
+  function showMenu() {
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded","true");
+    entries.get(selected).focus();
+  }
+  for(const [value,name] of modes) {
+    const item = button(name,"theme-menu-item");
+    item.setAttribute("role","menuitemradio");
+    item.tabIndex = -1;
+    item.addEventListener("click",() => {
+      selected = value;
+      hideMenu(true);
+      apply();
+      try { localStorage.setItem(key,selected); } catch {}
+      if (value === "custom") openWheel();
+    });
+    entries.set(value,item);
+    menu.append(item);
+  }
+  trigger.addEventListener("click",() => menu.hidden ? showMenu() : hideMenu());
+  trigger.addEventListener("keydown",event => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      showMenu();
+    }
+  });
+  menu.addEventListener("keydown",event => {
+    if (event.key === "Escape") { event.preventDefault(); hideMenu(true); return; }
+    const items = [...entries.values()], index = items.indexOf(document.activeElement);
+    const next = {ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1}[event.key];
+    if (next !== undefined) { event.preventDefault(); items[next].focus(); }
+  });
+  label.addEventListener("focusout",event => { if (!label.contains(event.relatedTarget)) hideMenu(); });
+  document.addEventListener("pointerdown",event => { if (!label.contains(event.target)) hideMenu(); });
+  addEventListener("hashchange",() => hideMenu());
+  label.append(caption,trigger,menu);
   const dialog = make("dialog");
   dialog.className = "theme-colors-dialog";
   dialog.setAttribute("aria-labelledby","theme-colors-title");
@@ -254,9 +298,11 @@ function mountHomeTheme() {
   masthead.append(label,dialog);
 
   function apply() {
-    const mode = select.value;
+    const mode = selected;
+    triggerText.textContent = modes.get(mode);
+    trigger.setAttribute("aria-label","Theme: " + modes.get(mode));
+    for (const [value,item] of entries) item.setAttribute("aria-checked",String(value===mode));
     root.dataset.spoonTheme = mode === "system" ? (system.matches ? "light" : "dark") : mode;
-    edit.hidden = mode !== "custom";
     for (const [name,value] of Object.entries(colors)) root.style.setProperty("--custom-" + name,value);
     root.style.setProperty("--custom-background-ink",foreground(colors.background));
     root.style.setProperty("--custom-surface-ink",foreground(colors.surface));
@@ -269,16 +315,6 @@ function mountHomeTheme() {
     apply();
     try { localStorage.setItem(colorKey,JSON.stringify(colors)); } catch {}
   }
-  select.addEventListener("change",() => {
-    if (select.value === "edit-custom") {
-      select.value = "custom";
-      openWheel();
-      return;
-    }
-    apply();
-    try { localStorage.setItem(key,select.value); } catch {}
-    if (select.value === "custom") openWheel();
-  });
   close.addEventListener("click",() => dialog.close());
   reset.addEventListener("click",() => {
     colors = {...customDefaults};

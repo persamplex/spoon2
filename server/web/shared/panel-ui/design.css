@@ -59,7 +59,7 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   color: var(--muted);
   font-size: .85rem;
 }
-.theme-picker select {
+.theme-menu-trigger {
   min-block-size: 44px;
   padding: .3rem .6rem;
   border: 1px solid var(--rim);
@@ -96,7 +96,7 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 }
 
 /* The Theme menu must follow the same palette as its closed control. */
-.theme-picker select { color-scheme: inherit; }
+
 .theme-picker option { color: var(--ink); background: var(--surface); }
 @supports (appearance: base-select) {
   .theme-picker select::picker(select) {
@@ -243,3 +243,31 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 }
 .theme-wheel-chip:is(:hover,:focus-visible) { filter: brightness(1.15); }
 .theme-colors-dialog { max-block-size: calc(100dvh - 2rem); overflow: auto; }
+
+/* Home theme menu: every activation (including the selected item) works. */
+.theme-picker { position: relative; z-index: 4; }
+.theme-menu-trigger {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: .4rem; inline-size: auto; block-size: 44px; padding: 0 .65rem;
+  line-height: 1.25; color: var(--ink); background: var(--surface);
+}
+.theme-menu-trigger::after {
+  content: ""; border-inline: .27rem solid transparent;
+  border-block-start: .32rem solid var(--accent);
+}
+.theme-menu-trigger[aria-expanded="true"]::after { rotate: 180deg; }
+.theme-menu {
+  position: absolute; inset-block-start: calc(100% + .35rem); inset-inline-end: 0;
+  display: grid; min-inline-size: 10rem; padding: .3rem; gap: .15rem;
+  border: 1px solid var(--rim); border-radius: .9rem;
+  background: var(--surface); color: var(--ink); box-shadow: 0 12px 30px #0005;
+}
+.theme-menu .theme-menu-item {
+  display: flex; align-items: center; justify-content: space-between;
+  min-block-size: 40px; padding: .4rem .65rem;
+  border: 0; border-radius: .55rem; background: transparent; color: var(--ink);
+  text-align: start;
+}
+.theme-menu .theme-menu-item:is(:hover, :focus-visible) { background: var(--card); }
+.theme-menu .theme-menu-item[aria-checked="true"] { background: var(--card); font-weight: 700; }
+.theme-menu .theme-menu-item[aria-checked="true"]::after { content: "✓"; color: var(--accent); }
