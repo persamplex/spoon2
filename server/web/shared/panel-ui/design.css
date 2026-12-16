@@ -988,3 +988,19 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   }
   #device-detail .device-boxes > li > .site-tile { padding-block: .8rem .18rem; }
 }
+
+
+/* Show the website count inline rather than as a colored badge. */
+#device-detail .website-heading h2 { gap: .38em; }
+#device-detail #website-count {
+  min-inline-size: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: .92em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#device-detail #website-count::before { content: "(" / ""; }
+#device-detail #website-count::after { content: ")" / ""; }
