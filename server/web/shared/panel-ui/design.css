@@ -488,3 +488,30 @@ body > .masthead:has(.theme-menu:not([hidden])) {
   background: currentColor;
   box-shadow: -5px -1.5px currentColor, 5px -1.5px currentColor;
 }
+
+/* A quick blink communicates the visibility change without moving the field. */
+@media (prefers-reduced-motion: no-preference) {
+  #unlock .signin-password-toggle[aria-label="Hide password"]::before {
+    animation: signin-eye-open 220ms cubic-bezier(.2,.72,.34,1) both;
+  }
+  #unlock .signin-password-toggle[aria-label="Hide password"]::after {
+    animation: signin-eye-pupil 170ms ease-out 45ms both;
+  }
+  #unlock .signin-password-toggle[aria-label="Show password"]::before,
+  #unlock .signin-password-toggle[aria-label="Show password"]::after {
+    animation: signin-eye-close 180ms ease-out both;
+  }
+  @keyframes signin-eye-open {
+    from { scale: .88 .22; opacity: .58; }
+    72% { scale: 1.06 1.07; opacity: 1; }
+    to { scale: 1; opacity: 1; }
+  }
+  @keyframes signin-eye-pupil {
+    from { scale: .3; opacity: 0; }
+    to { scale: 1; opacity: 1; }
+  }
+  @keyframes signin-eye-close {
+    from { scale: 1 .55; opacity: .6; }
+    to { scale: 1; opacity: 1; }
+  }
+}
