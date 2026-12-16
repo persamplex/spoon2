@@ -116,3 +116,21 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   }
   .theme-picker option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 }
+
+/* Center the selected value and caret on the Theme label's text line. */
+.theme-picker { line-height: 1.25; white-space: nowrap; }
+.theme-picker select {
+  inline-size: auto;
+  block-size: 44px;
+  padding-block: 0;
+  line-height: inherit;
+}
+@supports (appearance: base-select) {
+  .theme-picker select {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: .35rem;
+  }
+  .theme-picker select::picker-icon { align-self: center; margin-block: 0; }
+}
