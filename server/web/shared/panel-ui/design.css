@@ -153,7 +153,8 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 }
 
 /* User-selected full-color palette for the Home panel. */
-.theme-colors-button { padding: .3rem .6rem; min-block-size: 44px; font-size: .85rem; }
+/* Also hide the retired button in tabs still running the previous script. */
+.theme-colors-button { display: none !important; }
 .theme-colors-dialog {
   color: var(--ink);
   background: var(--surface);
@@ -176,9 +177,6 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 .theme-color-row input[type="text"] { padding: .4rem; font-family: monospace; }
 .theme-color-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; margin-block-start: 1rem; }
 .theme-color-actions button { min-block-size: 44px; }
-@media (max-width: 34rem) {
-  body:has(.theme-colors-button:not([hidden])) .masthead { flex-wrap: wrap; gap: .4rem; }
-}
 :root[data-spoon-theme="custom"]:has(#home:not([hidden]):not([hidden] *)) {
   --ink: var(--custom-surface-ink);
   --muted: var(--custom-surface-ink);
@@ -192,7 +190,6 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   & .masthead { border-color: color-mix(in srgb, var(--custom-background-ink) 30%, var(--custom-background)); }
   & .masthead :is(.brand, .brand-version, .crumbs, .crumbs span) { color: var(--custom-background-ink); }
   & .masthead .theme-picker { color: var(--custom-background-ink); }
-  & .theme-colors-button { background: var(--custom-accent); color: var(--custom-accent-ink); }
   & .panel.page-panel, & #dock { background: var(--custom-surface); }
   & #home a { --tone: var(--accent); color: var(--ink); background: var(--card); }
   & #home a:is(:hover, :focus-visible) { border-color: var(--accent); }
@@ -202,7 +199,7 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
   & #dock a:not([aria-current]):is(:hover,:focus-visible) { color: var(--ink); background: var(--card); }
   & [data-online-count] { background: var(--card); color: var(--ink); border-color: var(--rim); }
   & .theme-color-close { background: var(--custom-accent); color: var(--custom-accent-ink); }
-  & :is(.theme-colors-button,.theme-color-close):hover { background: var(--custom-accent); text-decoration: underline; }
+  & .theme-color-close:hover { background: var(--custom-accent); text-decoration: underline; }
 }
 :root[data-spoon-theme="custom"][data-spoon-custom-scheme="light"]:has(#home:not([hidden]):not([hidden] *)) { color-scheme: light; }
 :root[data-spoon-theme="custom"][data-spoon-custom-scheme="dark"]:has(#home:not([hidden]):not([hidden] *)) { color-scheme: dark; }

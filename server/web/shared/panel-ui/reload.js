@@ -62,10 +62,12 @@ function mountHomeTheme() {
     option.value = value;
     select.append(option);
   }
+  const edit = make("option", "Edit custom theme…");
+  edit.value = "edit-custom";
+  edit.hidden = true;
+  select.append(edit);
   select.value = modes.has(saved) ? saved : "dark";
   label.append(select);
-  const edit = button("Colors","theme-colors-button");
-  edit.setAttribute("aria-haspopup","dialog");
   const dialog = make("dialog");
   dialog.className = "theme-colors-dialog";
   dialog.setAttribute("aria-labelledby","theme-colors-title");
@@ -249,7 +251,7 @@ function mountHomeTheme() {
   const close = button("Done","theme-color-close");
   actions.append(reset,close);
   dialog.append(actions);
-  masthead.append(label,edit,dialog);
+  masthead.append(label,dialog);
 
   function apply() {
     const mode = select.value;
@@ -268,11 +270,15 @@ function mountHomeTheme() {
     try { localStorage.setItem(colorKey,JSON.stringify(colors)); } catch {}
   }
   select.addEventListener("change",() => {
+    if (select.value === "edit-custom") {
+      select.value = "custom";
+      openWheel();
+      return;
+    }
     apply();
     try { localStorage.setItem(key,select.value); } catch {}
     if (select.value === "custom") openWheel();
   });
-  edit.addEventListener("click",openWheel);
   close.addEventListener("click",() => dialog.close());
   reset.addEventListener("click",() => {
     colors = {...customDefaults};
