@@ -728,3 +728,13 @@ body { isolation: isolate; }
   --tile-highlight: #ffffffd0;
   --tile-outer-glow: #ffffff90;
 }
+
+/* Limit the Websites grid to five slots, including the add tile. */
+#device-detail .device-boxes {
+  --site-gap: .65rem;
+  gap: var(--site-gap);
+  max-inline-size: calc(5 * var(--site-size) + 4 * var(--site-gap) + .8rem + 8px);
+}
+@media (max-width: 33rem) {
+  #device-detail .device-boxes { --site-gap: .5rem; }
+}
