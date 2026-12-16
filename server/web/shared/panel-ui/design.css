@@ -40,10 +40,13 @@ body {
   .chat-turn { max-inline-size: 94%; }
 }
 
-/* Hide dedicated copy buttons without blocking manual text selection. */
-button[data-icon="copy"][aria-label="Copy reply"],
-button[data-copy],
-button[data-copy-key] { display: none !important; }
+/* Keep native selection/copy; suppress the colored highlight on page text. */
+::selection { background-color: transparent; color: currentColor; }
+/* Keep a visible selection in editable fields. */
+:is(input, textarea, [contenteditable="true"])::selection {
+  background-color: Highlight;
+  color: HighlightText;
+}
 
 /* Home theme control and light palette; other views keep the existing theme. */
 .theme-picker { display: none; }
