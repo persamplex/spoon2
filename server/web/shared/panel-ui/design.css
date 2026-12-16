@@ -271,3 +271,33 @@ body:has(#home:not([hidden]):not([hidden] *)) .theme-picker {
 .theme-menu .theme-menu-item:is(:hover, :focus-visible) { background: var(--card); }
 .theme-menu .theme-menu-item[aria-checked="true"] { background: var(--card); font-weight: 700; }
 .theme-menu .theme-menu-item[aria-checked="true"]::after { content: "✓"; color: var(--accent); }
+
+/* Home ambience follows the active palette and fills the whole viewport. */
+:root:has(#home:not([hidden]):not([hidden] *)) {
+  --home-glow-base: #091720;
+  --home-glow-main: #17464e;
+  --home-glow-side: #162d4d;
+  --home-glow-low: #0e2e37;
+}
+:root[data-spoon-theme="light"]:has(#home:not([hidden]):not([hidden] *)) {
+  --home-glow-base: #eaf3f6;
+  --home-glow-main: #c3e9de;
+  --home-glow-side: #cfddf7;
+  --home-glow-low: #d7edeb;
+}
+:root[data-spoon-theme="custom"]:has(#home:not([hidden]):not([hidden] *)) {
+  --home-glow-base: var(--custom-background);
+  --home-glow-main: color-mix(in oklab, var(--custom-accent) 32%, var(--custom-background));
+  --home-glow-side: color-mix(in oklab, var(--custom-surface) 66%, var(--custom-background));
+  --home-glow-low: color-mix(in oklab, var(--custom-accent) 17%, var(--custom-background));
+}
+:root:has(#home:not([hidden]):not([hidden] *)) body {
+  background:
+    radial-gradient(ellipse at 82% 17%, var(--home-glow-main) 0%, transparent 58%),
+    radial-gradient(ellipse at 12% 54%, var(--home-glow-side) 0%, transparent 63%),
+    radial-gradient(ellipse at 50% 108%, var(--home-glow-low) 0%, transparent 66%),
+    var(--home-glow-base);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:has(#home:not([hidden]):not([hidden] *)) body { animation: none; }
+}

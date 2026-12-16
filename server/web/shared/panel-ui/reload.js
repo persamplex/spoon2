@@ -297,12 +297,24 @@ function mountHomeTheme() {
   dialog.append(actions);
   masthead.append(label,dialog);
 
+  let previousPalette, themeFade;
   function apply() {
     const mode = selected;
     triggerText.textContent = modes.get(mode);
     trigger.setAttribute("aria-label","Theme: " + modes.get(mode));
     for (const [value,item] of entries) item.setAttribute("aria-checked",String(value===mode));
-    root.dataset.spoonTheme = mode === "system" ? (system.matches ? "light" : "dark") : mode;
+    const palette = mode === "system" ? (system.matches ? "light" : "dark") : mode;
+    const changed = previousPalette !== undefined && previousPalette !== palette;
+    previousPalette = palette;
+    root.dataset.spoonTheme = palette;
+    if (changed && !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        document.querySelector("#home:not([hidden]):not([hidden] *)") &&
+        typeof document.body.animate === "function") {
+      themeFade?.cancel();
+      themeFade = document.body.animate([{opacity:.76},{opacity:1}], {
+        duration:260, easing:"cubic-bezier(.2,.65,.25,1)"
+      });
+    }
     for (const [name,value] of Object.entries(colors)) root.style.setProperty("--custom-" + name,value);
     root.style.setProperty("--custom-background-ink",foreground(colors.background));
     root.style.setProperty("--custom-surface-ink",foreground(colors.surface));
