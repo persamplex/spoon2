@@ -738,3 +738,70 @@ body { isolation: isolate; }
 @media (max-width: 33rem) {
   #device-detail .device-boxes { --site-gap: .5rem; }
 }
+
+/* Icon-only navigation: separate tiles, with labels above hover/focus. */
+:root #dock, :root[data-spoon-theme] #dock {
+  --dock-tile: clamp(2rem,calc((100vw - 3.5rem) / 6),3rem);
+  --dock-gap: clamp(.3rem,1.3vw,.65rem);
+  inline-size: max-content;
+  max-inline-size: calc(100vw - 1rem);
+  display: flex;
+  gap: var(--dock-gap);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+#dock::before { display: none; }
+:root #dock a, :root[data-spoon-theme] #dock a {
+  display: inline-grid; place-items: center;
+  flex: none; inline-size: var(--dock-tile); block-size: var(--dock-tile);
+  min-inline-size: 0; min-block-size: 0;
+  gap: 0; padding: 0;
+  font-size: 0; line-height: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rim); border-radius: .82rem;
+}
+#dock a > svg { inline-size: 1.24rem; block-size: 1.24rem; grid-area: 1 / 1; }
+:root[data-spoon-theme] #dock a[aria-current], :root #dock a[aria-current] {
+  background: color-mix(in srgb,var(--accent) 15%,var(--surface));
+  border-color: var(--accent);
+  color: var(--ink);
+}
+#dock a::after {
+  content: attr(aria-label);
+  position: absolute;
+  inset-block-end: calc(100% + .55rem); inset-inline-start: 50%;
+  translate: -50% .22rem;
+  padding: .36rem .56rem;
+  border: 1px solid var(--rim); border-radius: .55rem;
+  background: var(--surface); color: var(--ink);
+  font: 600 .77rem/1.2 system-ui,sans-serif;
+  white-space: nowrap; opacity: 0;
+  visibility: hidden; pointer-events: none;
+}
+:root[data-spoon-theme] #dock a:is(:hover,:focus-visible), :root #dock a:is(:hover,:focus-visible) {
+  z-index: 1;
+  background: color-mix(in srgb,var(--accent) 13%,var(--surface));
+  color: var(--ink); border-color: var(--accent);
+  box-shadow: 0 0 .82rem color-mix(in srgb,var(--accent) 42%,transparent);
+}
+#dock a:is(:hover,:focus-visible)::after { opacity: 1; visibility: visible; translate: -50% 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root #dock a, :root[data-spoon-theme] #dock a {
+    transition: scale 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out,
+      background-color var(--spoon-theme-duration,800ms) var(--spoon-theme-ease,ease);
+  }
+  #dock a:is(:hover,:focus-visible) { scale: 1.09; }
+  #dock a::after { transition: opacity 140ms ease-out, translate 140ms ease-out; }
+}
+@media (max-width: 24rem) {
+  #dock a:first-child::after, #dock a:last-child::after { translate: 0 .22rem; }
+  #dock a:first-child::after { inset-inline-start: 0; }
+  #dock a:last-child::after { inset-inline: auto 0; }
+  #dock a:first-child:is(:hover,:focus-visible)::after,
+  #dock a:last-child:is(:hover,:focus-visible)::after { translate: 0; }
+}
