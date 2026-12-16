@@ -578,3 +578,38 @@ body { isolation: isolate; }
 }
 .device-boxes [data-site-brand="chatgpt.com"] .website-icon img { background: white; }
 .device-boxes .website-remove { margin-inline-end: .22rem; }
+
+/* Compact square shortcuts keep the website name and remove action separate. */
+.device-boxes { grid-template-columns: repeat(auto-fill,minmax(min(100%,7.6rem),1fr)); gap: .65rem; }
+.device-boxes > li {
+  position: relative; display: grid; grid-template-columns: minmax(0,1fr);
+  aspect-ratio: 1; align-items: stretch;
+  min-block-size: 0; border-radius: .9rem;
+}
+.device-boxes .site-tile {
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto;
+  place-content: center; place-items: center; gap: .45rem;
+  inline-size: 100%; block-size: 100%; min-block-size: 0;
+  padding: 1.65rem .32rem .45rem; text-align: center;
+}
+.device-boxes .website-caption { inline-size: 100%; }
+.device-boxes .website-caption small {
+  white-space: normal; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-size: .78rem; line-height: 1.2;
+}
+.device-boxes .website-icon {
+  inline-size: 2.45rem; block-size: 2.45rem; border-radius: .7rem;
+  background: color-mix(in srgb,var(--surface) 92%,white);
+}
+.device-boxes .website-icon :is(canvas,img) {
+  display: block; inline-size: 1.75rem; block-size: 1.75rem; border-radius: .25rem;
+}
+.device-boxes [data-site-brand="chatgpt.com"] .website-icon :is(canvas,img) { background: white; }
+.device-boxes .website-remove {
+  position: absolute; inset-block-start: .2rem; inset-inline-end: .2rem;
+  margin: 0; inline-size: 2rem; min-block-size: 2rem; padding: 0;
+}
+@media (max-width: 33rem) {
+  .device-boxes { grid-template-columns: repeat(auto-fill,minmax(min(100%,6.35rem),1fr)); gap: .5rem; }
+}

@@ -2,13 +2,19 @@
 function polishWebsiteTiles() {
   const app = document.querySelector("#app-view");
   if (!app) return;
-  const originals = new Map(Object.entries({
-  "ecogpt.com": "https://ecogpt.com/favicon.png",
-  "deepai.org": "https://deepai.org/static/images/favicon.ico",
-  "lumo.proton.me": "https://lumo.proton.me/assets/apple-touch-icon-57x57.png",
-  "duck.ai": "https://duck.ai/favicon-96x96.png",
-  "chatgpt.com": "https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/favicon-48x48.7d42b2e65f.png"
-}));
+  const branded = new Set(["ecogpt.com","deepai.org","lumo.proton.me","duck.ai","chatgpt.com","build.nvidia.com"]);
+  const bitmaps = new Map();
+  let iconModule;
+  function bitmap(host) {
+    if (!bitmaps.has(host)) {
+      iconModule ??= import("./website-icons.js");
+      bitmaps.set(host,iconModule.then(({websiteIconBytes}) => {
+        const bytes = Uint8Array.from(atob(websiteIconBytes[host]),c => c.charCodeAt(0));
+        return createImageBitmap(new Blob([bytes],{type:"image/png"}));
+      }).catch(() => null));
+    }
+    return bitmaps.get(host);
+  }
   const selector = ".device-boxes button.site-tile";
   const tiles = new WeakSet();
   function polish(tile) {
@@ -28,19 +34,20 @@ function polishWebsiteTiles() {
         tile.setAttribute("aria-label","Settings for " + name);
       }
     }
-    const source = originals.get(host);
-    if (!source) return;
+    if (!branded.has(host)) return;
     tile.dataset.siteBrand = host;
-    const icon = document.createElement("img");
-    icon.width = icon.height = 24;
-    icon.alt = "";
-    icon.decoding = "async";
-    icon.referrerPolicy = "no-referrer";
-    icon.addEventListener("error",() => {
-      if (badge.contains(icon)) badge.textContent = host[0].toUpperCase();
-    },{once:true});
-    badge.replaceChildren(icon);
-    icon.src = source;
+    void bitmap(host).then(image => {
+      if (!image || !tile.isConnected || !tile.contains(badge)) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 64;
+      canvas.setAttribute("aria-hidden","true");
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      const ratio = Math.min(64/image.width,64/image.height);
+      const w=image.width*ratio,h=image.height*ratio;
+      context.drawImage(image,(64-w)/2,(64-h)/2,w,h);
+      badge.replaceChildren(canvas);
+    });
   }
   app.querySelectorAll(selector).forEach(polish);
   new MutationObserver(records => {
