@@ -1,3 +1,38 @@
+// Animate the existing sign-in panel expanding only after a successful unlock.
+function morphSignInToPanel() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  let before;
+  app.addEventListener("submit",event => {
+    const form = event.target;
+    if (form.id !== "unlock" || form.hidden) return;
+    const panel = form.closest(".page-panel");
+    if (panel) before = {panel,w:panel.offsetWidth,h:panel.offsetHeight};
+  },true);
+  function watch() {
+    const form = app.querySelector("#unlock");
+    if (!form) return false;
+    new MutationObserver(() => {
+      if (!form.hidden || !before) return;
+      const {panel,w,h} = before;
+      before = undefined;
+      if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          typeof panel.animate !== "function" || !panel.isConnected) return;
+      const x = Math.max(0,(panel.offsetWidth-w)/2), y = Math.max(0,(panel.offsetHeight-h)/2);
+      if (x+y < 2) return;
+      panel.animate([
+        {clipPath:`inset(${y}px ${x}px round 26px)`},
+        {clipPath:"inset(0px 0px round 26px)"}
+      ],{duration:720,easing:"cubic-bezier(.22,.72,.24,1)"});
+    }).observe(form,{attributes:true,attributeFilter:["hidden"]});
+    return true;
+  }
+  if (watch()) return;
+  const mount = new MutationObserver(() => { if (watch()) mount.disconnect(); });
+  mount.observe(app,{childList:true,subtree:true});
+}
+morphSignInToPanel();
+
 // Hide the redundant expiry banner only while the password form is visible.
 function hideExpiredSignInNotice() {
   const panel = document.querySelector("#app-view");

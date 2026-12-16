@@ -406,3 +406,24 @@ body > .masthead:has(.theme-menu:not([hidden])) {
       box-shadow .2s ease, translate .18s ease;
   }
 }
+
+/* Compact vertical sign-in; the unlocked panel keeps its shared wide frame. */
+#app-view > .devices-panel:has(#unlock:not([hidden])) {
+  inline-size: min(100%, 28rem);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: auto auto auto;
+  align-content: start;
+  gap: clamp(.85rem,3dvh,1.35rem);
+  padding: clamp(1.1rem,4vw,2rem);
+  max-block-size: 100%;
+  overflow: auto;
+}
+#app-view > .devices-panel:has(#unlock:not([hidden])) > .page-header {
+  justify-content: center;
+  text-align: center;
+}
+#app-view > .devices-panel:has(#unlock:not([hidden])) :is(.page-symbol,.page-description) {
+  margin-inline: auto;
+}
+#app-view > .devices-panel:has(#unlock:not([hidden])) #unlock { inline-size: 100%; }
