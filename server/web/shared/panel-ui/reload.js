@@ -1,3 +1,25 @@
+// Rename the existing sign-out action without changing its icon or handler.
+function renameLogout() {
+  const panel = document.querySelector("#app-view");
+  if (!panel) return;
+  const rename = () => {
+    const button = panel.querySelector("button#lock");
+    const label = [...(button?.childNodes ?? [])].find(node =>
+      node.nodeType === 3 && node.textContent.trim() === "Lock panel");
+    if (label) {
+      label.textContent = "Logout";
+      return true;
+    }
+    return button?.textContent.trim() === "Logout";
+  };
+  if (rename()) return;
+  const observer = new MutationObserver(() => {
+    if (rename()) observer.disconnect();
+  });
+  observer.observe(panel,{childList:true,subtree:true});
+}
+renameLogout();
+
 const clampColor = n => Math.min(1, Math.max(0, n));
 function hsvFromHex(hex, previousHue = 0) {
   const [r,g,b] = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) / 255);
