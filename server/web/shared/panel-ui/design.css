@@ -872,3 +872,24 @@ body { isolation: isolate; }
   #device-detail .device-boxes > li > .website-remove { inline-size: 1.2rem; min-block-size: 1.2rem; }
   #device-detail .device-boxes > li > .website-remove svg { inline-size: .69rem; block-size: .69rem; }
 }
+
+/* Compact center-aligned address, directly beneath the site heading. */
+#site-settings.page-content { margin-block-start: .45rem; }
+#site-settings > .site-settings-url {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  inline-size: min(17rem,100%);
+  min-block-size: 2rem;
+  padding: .33rem .65rem;
+  gap: .45rem;
+  text-align: center;
+  background: var(--theme-raised,var(--surface));
+  border-color: var(--rim);
+}
+#site-settings > .site-settings-url > svg { flex: none; }
+#site-settings > .site-settings-url > [data-settings-url] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
