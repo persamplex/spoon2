@@ -555,3 +555,26 @@ body { isolation: isolate; }
     radial-gradient(circle at 7px 11px, color-mix(in srgb,var(--accent) 43%,transparent) 0 1.2px, transparent 1.7px) 0 0 / 45px 53px,
     radial-gradient(circle at 27px 43px, color-mix(in srgb,var(--ink) 32%,transparent) 0 .85px, transparent 1.3px) 0 0 / 63px 51px;
 }
+
+/* Websites tiles: one readable label, a consistent badge and a separate action. */
+.device-boxes .website-caption > span { display: none; }
+.device-boxes .site-tile {
+  min-block-size: 3.15rem;
+  gap: .55rem;
+  padding: .45rem .3rem .45rem .6rem;
+}
+.device-boxes .website-caption small { font-size: .86rem; font-weight: 650; }
+.device-boxes .website-icon {
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: .65rem;
+}
+.device-boxes .website-icon img {
+  display: block;
+  inline-size: 1.3rem;
+  block-size: 1.3rem;
+  object-fit: contain;
+  border-radius: .22rem;
+}
+.device-boxes [data-site-brand="chatgpt.com"] .website-icon img { background: white; }
+.device-boxes .website-remove { margin-inline-end: .22rem; }

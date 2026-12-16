@@ -1,3 +1,58 @@
+// Prefer verified, first-party site icons in the Websites grid.
+function polishWebsiteTiles() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  const originals = new Map(Object.entries({
+  "ecogpt.com": "https://ecogpt.com/favicon.png",
+  "deepai.org": "https://deepai.org/static/images/favicon.ico",
+  "lumo.proton.me": "https://lumo.proton.me/assets/apple-touch-icon-57x57.png",
+  "duck.ai": "https://duck.ai/favicon-96x96.png",
+  "chatgpt.com": "https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/favicon-48x48.7d42b2e65f.png"
+}));
+  const selector = ".device-boxes button.site-tile";
+  const tiles = new WeakSet();
+  function polish(tile) {
+    if (tiles.has(tile)) return;
+    let url;
+    try { url = new URL(tile.title); } catch { return; }
+    const host = url.hostname.toLowerCase();
+    const label = tile.querySelector(".website-caption small");
+    const badge = tile.querySelector(".website-icon");
+    if (!label || !badge) return;
+    tiles.add(tile);
+    if (host === "build.nvidia.com") {
+      const match = url.pathname.match(/\b(nemotron|qwen)\b/i);
+      if (match) {
+        const name = "NVIDIA · " + (match[1].toLowerCase() === "qwen" ? "Qwen" : "Nemotron");
+        label.textContent = name;
+        tile.setAttribute("aria-label","Settings for " + name);
+      }
+    }
+    const source = originals.get(host);
+    if (!source) return;
+    tile.dataset.siteBrand = host;
+    const icon = document.createElement("img");
+    icon.width = icon.height = 24;
+    icon.alt = "";
+    icon.decoding = "async";
+    icon.referrerPolicy = "no-referrer";
+    icon.addEventListener("error",() => {
+      if (badge.contains(icon)) badge.textContent = host[0].toUpperCase();
+    },{once:true});
+    badge.replaceChildren(icon);
+    icon.src = source;
+  }
+  app.querySelectorAll(selector).forEach(polish);
+  new MutationObserver(records => {
+    for(const record of records) for(const node of record.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches(selector)) polish(node);
+      for(const tile of node.querySelectorAll(selector)) polish(tile);
+    }
+  }).observe(app,{subtree:true,childList:true});
+}
+polishWebsiteTiles();
+
 // Stable glitter particles react locally to nearby mouse movement.
 function mountBackgroundGlitter() {
   const root = document.documentElement;
