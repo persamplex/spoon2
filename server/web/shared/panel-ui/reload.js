@@ -1,3 +1,63 @@
+// Display-only CSS token colors for the three selector inputs.
+function selectorTokens(source) {
+  const pattern = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|::?[\w-]+|[.#][\w-]+|\\.|\b\d+(?:\.\d+)?\b|[\w-]+|[^]/g;
+  return Array.from(source.matchAll(pattern),([text],i) => {
+    const lead=text[0];
+    const kind = lead === '"' || lead === "'" || lead === "\\" ? "value"
+      : lead === ":" ? "pseudo" : lead === "." || lead === "#" ? "class"
+      : /^[0-9]/.test(lead) ? "number"
+      : /^[a-z_-]/i.test(lead) ? "word"
+      : /[\[\]()>+=~*|^$]/.test(lead) ? "symbol" : "";
+    return {text,kind};
+  });
+}
+function highlightSelectorFields() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  const selector=".action-selector > input:is(#action-input,#action-send,#action-answer)";
+  function mount() {
+    const dialog = app.querySelector("#site-action-editor");
+    if (!dialog) return false;
+    const entries = Array.from(dialog.querySelectorAll(selector),input => {
+      const row=input.parentElement, overlay=document.createElement("span");
+      overlay.className="selector-color-overlay";
+      overlay.setAttribute("aria-hidden","true");
+      row.append(overlay);
+      return {input,row,overlay,last:null};
+    });
+    function update() {
+      if(!dialog.open) return;
+      for(const entry of entries) {
+        const {input,row,overlay}=entry;
+        const value=input.value;
+        if(value===entry.last) continue;
+        entry.last=value;
+        row.classList.toggle("selector-colored",Boolean(value));
+        overlay.replaceChildren(...selectorTokens(value).map(({text,kind}) => {
+          const token=document.createElement("span");
+          if(kind) token.className="selector-token-"+kind;
+          token.textContent=text;
+          return token;
+        }));
+      }
+    }
+    let timer;
+    function openChanged() {
+      clearInterval(timer);
+      if(dialog.open) { update(); timer=setInterval(update,180); }
+    }
+    for(const {input} of entries) input.addEventListener("input",update);
+    new MutationObserver(openChanged).observe(dialog,{attributes:true,attributeFilter:["open"]});
+    dialog.addEventListener("close",()=>clearInterval(timer));
+    openChanged();
+    return true;
+  }
+  if(mount()) return;
+  const observer = new MutationObserver(() => { if(mount()) observer.disconnect(); });
+  observer.observe(app,{childList:true,subtree:true});
+}
+highlightSelectorFields();
+
 // Move the existing website action into the grid without replacing its handler.
 function tileWebsiteAddAction() {
   const app = document.querySelector("#app-view");

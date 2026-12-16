@@ -888,3 +888,31 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   margin-block-start: .65rem;
   align-self: flex-start;
 }
+
+/* Editor-style selector colors without replacing the real editable input. */
+#site-action-editor .action-selector > input { grid-area: 1 / 1; }
+#site-action-editor .action-selector > [data-test-element] { grid-area: 1 / 2; }
+#site-action-editor .selector-color-overlay {
+  display: none; grid-area: 1 / 1; align-self: stretch; position: relative; z-index: 1;
+  align-items: center; min-inline-size: 0; overflow: hidden;
+  pointer-events: none; white-space: pre; padding-inline: calc(1rem + 1px);
+  font: 1rem/1.5 ui-monospace, monospace;
+  color: var(--ink);
+  --selector-word: #8ddcf0; --selector-pseudo: #c8b3ff;
+  --selector-value: #a7e6a3; --selector-class: #ffce8d;
+  --selector-symbol: #b6c8ff; --selector-number: #ffc98f;
+}
+:root:is([data-spoon-theme="light"],[data-spoon-theme="custom"][data-spoon-custom-scheme="light"]) #site-action-editor .selector-color-overlay {
+  --selector-word: #135b83; --selector-pseudo: #6642a1;
+  --selector-value: #285d29; --selector-class: #803f10;
+  --selector-symbol: #485688; --selector-number: #873e22;
+}
+#site-action-editor .selector-colored:has(> input:not(:focus)) > input { color: transparent; -webkit-text-fill-color: transparent; }
+#site-action-editor .selector-colored:has(> input:not(:focus)) > .selector-color-overlay { display: flex; }
+#site-action-editor .selector-color-overlay > span { flex: none; white-space: pre; }
+.selector-token-word { color: var(--selector-word); }
+.selector-token-pseudo { color: var(--selector-pseudo); }
+.selector-token-value { color: var(--selector-value); }
+.selector-token-class { color: var(--selector-class); }
+.selector-token-symbol { color: var(--selector-symbol); }
+.selector-token-number { color: var(--selector-number); }
