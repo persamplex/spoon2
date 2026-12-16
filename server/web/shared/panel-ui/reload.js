@@ -10,9 +10,11 @@ function mountBackgroundGlitter() {
   root.dataset.spoonGlitter = "ready";
   const fine = matchMedia("(any-hover: hover) and (any-pointer: fine)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let width = 0, height = 0, dots = [], frame = null, pointer = null, ink, accent;
+  let width = 0, height = 0, dots = [], frame = null, pointer = null, ink, accent, light = false;
   function readPalette() {
     const style = getComputedStyle(root);
+    light = root.dataset.spoonTheme === "light" ||
+      (root.dataset.spoonTheme === "custom" && root.dataset.spoonCustomScheme === "light");
     ink = root.dataset.spoonTheme === "custom"
       ? style.getPropertyValue("--custom-background-ink").trim() || "#ecf9ff"
       : root.dataset.spoonTheme === "light" ? "#244b68" : "#ecf9ff";
@@ -29,7 +31,7 @@ function mountBackgroundGlitter() {
     ctx.setTransform(dpr,0,0,dpr,0,0);
     let seed = 19871;
     const rand = () => { seed = (Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; };
-    const count = Math.min(560,Math.max(36,Math.round(width*height/2100)));
+    const count = Math.min(860,Math.max(55,Math.round(width*height/1320)));
     const columns = Math.max(1,Math.round(Math.sqrt(count*width/height)));
     const rows = Math.ceil(count/columns);
     dots = Array.from({length:count},(_,i) => ({
@@ -63,8 +65,8 @@ function mountBackgroundGlitter() {
       dot.shiftY+=(shiftY-dot.shiftY)*rate;
       dot.spark+=(spark-dot.spark)*rate;
       if(Math.abs(shiftX-dot.shiftX)+Math.abs(shiftY-dot.shiftY)+Math.abs(spark-dot.spark)>.025) settling=true;
-      const x=dot.x+dot.shiftX,y=dot.y+dot.shiftY,r=dot.size*(.72+dot.spark*.7);
-      ctx.globalAlpha=Math.min(.92,dot.base+dot.spark*.62);
+      const x=dot.x+dot.shiftX,y=dot.y+dot.shiftY,r=dot.size*((light?1:.76)+dot.spark*.69);
+      ctx.globalAlpha=Math.min(.92,dot.base*(light?1.65:1)+dot.spark*.62);
       ctx.fillStyle=dot.spark>.32||dot.tint?accent:ink;
       if(dot.diamond||dot.spark>.55) {
         ctx.beginPath();
