@@ -386,7 +386,7 @@ body > .masthead:has(.theme-menu:not([hidden])) {
 :root[data-spoon-fade="script"] > body { opacity: 1 !important; }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-spoon-theme] {
-    --spoon-theme-duration: 1400ms;
+    --spoon-theme-duration: 800ms;
     --spoon-theme-ease: cubic-bezier(.25,.65,.25,1);
     transition:
       --home-glow-base var(--spoon-theme-duration) var(--spoon-theme-ease),
@@ -396,8 +396,8 @@ body > .masthead:has(.theme-menu:not([hidden])) {
       background-color var(--spoon-theme-duration) var(--spoon-theme-ease);
   }
   :root[data-spoon-theme] #dock::before,
-  :root[data-spoon-theme] :is(.masthead,.panel.page-panel,#dock,.card,.panel-dialog,
-    .theme-menu,.theme-menu-trigger,.page-actions > *,#unlock,.chat-stage,.composer,.chat-turn > div,
+  :root[data-spoon-theme] :is(.masthead,.panel.page-panel,#dock,.card,.panel-dialog,.theme-colors-dialog,
+    .theme-menu,.theme-menu-trigger,.theme-wheel-tab,.page-actions > *,#unlock,.chat-stage,.composer,.chat-turn > div,
     .workspace pre,#api details,button,input,textarea,select) {
     transition:
       background-color var(--spoon-theme-duration) var(--spoon-theme-ease),
