@@ -1380,3 +1380,28 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   outline-offset: -2px;
 }
 #api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > :not(summary) { margin: .15rem .82rem .72rem; }
+
+/* Shorter cards and restored title size; use the current palette for Key name. */
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) {
+  box-sizing: border-box;
+  inline-size: min(100%, 41rem);
+  justify-self: start;
+}
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > summary {
+  font-size: inherit;
+  min-block-size: 2.45rem;
+  padding: .48rem .82rem;
+}
+@media (pointer: coarse) {
+  #api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > summary { min-block-size: 44px; }
+}
+#api input[data-key-name] {
+  background: color-mix(in srgb,var(--surface) 95%,var(--accent));
+  color: var(--ink);
+  border-color: var(--rim);
+}
+#api input[data-key-name]::placeholder { color: var(--muted); opacity: 1; }
+#api input[data-key-name]:focus {
+  background: color-mix(in srgb,var(--surface) 91%,var(--accent));
+  border-color: var(--accent);
+}
