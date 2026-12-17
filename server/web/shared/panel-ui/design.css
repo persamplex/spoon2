@@ -1036,7 +1036,7 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 /* Emphasize only the characters hit by the local hover range. */
 ::highlight(spoon-text-hover) {
   text-shadow: -.022em 0 currentColor, .022em 0 currentColor,
-    0 0 .32em color-mix(in srgb, var(--accent) 45%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 11%, transparent);
 }
 
 /* Restore the website-tile glow and lift without changing the five tracks. */
@@ -1082,42 +1082,42 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 ::highlight(spoon-text-hover-1) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 11%, transparent),
     .022em 0 color-mix(in srgb, currentColor 11%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 5%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 1%, transparent);
 }
 ::highlight(spoon-text-hover-2) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 22%, transparent),
     .022em 0 color-mix(in srgb, currentColor 22%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 10%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 2%, transparent);
 }
 ::highlight(spoon-text-hover-3) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 33%, transparent),
     .022em 0 color-mix(in srgb, currentColor 33%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 15%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 4%, transparent);
 }
 ::highlight(spoon-text-hover-4) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 44%, transparent),
     .022em 0 color-mix(in srgb, currentColor 44%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 20%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 5%, transparent);
 }
 ::highlight(spoon-text-hover-5) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 56%, transparent),
     .022em 0 color-mix(in srgb, currentColor 56%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 25%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 6%, transparent);
 }
 ::highlight(spoon-text-hover-6) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 67%, transparent),
     .022em 0 color-mix(in srgb, currentColor 67%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 30%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 7%, transparent);
 }
 ::highlight(spoon-text-hover-7) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 78%, transparent),
     .022em 0 color-mix(in srgb, currentColor 78%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 35%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 8%, transparent);
 }
 ::highlight(spoon-text-hover-8) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 89%, transparent),
     .022em 0 color-mix(in srgb, currentColor 89%, transparent),
-    0 0 .32em color-mix(in srgb, var(--accent) 40%, transparent);
+    0 0 .14em color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* Route headings receive focus for navigation, but are never text inputs. */
@@ -1132,13 +1132,14 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   border-radius: 50%;
   opacity: 0;
   background: radial-gradient(ellipse at center,
-    color-mix(in srgb, var(--ink) 19%, transparent),
-    color-mix(in srgb, var(--accent) 10%, transparent) 48%, transparent 76%);
-  transition: opacity .32s ease-out;
+    color-mix(in srgb, var(--ink) 4%, transparent),
+    color-mix(in srgb, var(--accent) 2%, transparent) 44%, transparent 72%);
+  transition: opacity .30s ease-out, left .12s ease-out, top .12s ease-out,
+    width .12s ease-out, height .12s ease-out;
 }
 .spoon-text-spill[data-lit] {
   opacity: 1;
-  transition-duration: .17s;
+  transition-duration: .16s, .12s, .12s, .12s, .12s;
 }
 .spoon-text-spill[data-reset] { transition: none; }
 @media (prefers-reduced-motion: reduce) {
