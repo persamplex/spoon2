@@ -1085,3 +1085,71 @@ function mountApiExampleColors() {
   mount.observe(app,{childList:true,subtree:true});
 }
 mountApiExampleColors();
+
+
+/* Move the API-owned list into a local subpage without duplicating its data. */
+function mountApiModelsView() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  const make = (name,label,className) => {
+    const node = document.createElement(name);
+    if (label) node.textContent = label;
+    if (className) node.className = className;
+    return node;
+  };
+  function connect() {
+    const api = app.querySelector("#api");
+    const list = api?.querySelector(":scope > [data-models]");
+    const heading = list?.previousElementSibling;
+    if (!heading?.matches("h2") || heading.textContent.trim() !== "Models") return false;
+    const levels = api.querySelector(":scope > [data-levels]");
+    const menu = make("button","Models","spoon-models-menu");
+    const view = make("section","","spoon-models-view");
+    const header = make("header","","spoon-models-header");
+    const back = make("button","← Back");
+    menu.type = back.type = "button";
+    menu.setAttribute("aria-controls","spoon-api-models-view");
+    menu.setAttribute("aria-expanded","false");
+    view.id = "spoon-api-models-view";
+    heading.id ||= "spoon-api-models-heading";
+    heading.tabIndex = -1;
+    view.setAttribute("aria-labelledby",heading.id);
+    view.hidden = true;
+    api.insertBefore(menu,heading);
+    api.insertBefore(view,menu.nextSibling);
+    header.append(heading,back);
+    view.append(header,list);
+    if (levels) view.append(levels);
+    let previousScroll = 0;
+    function open() {
+      previousScroll = api.scrollTop;
+      view.hidden = false;
+      api.setAttribute("data-spoon-models-open","");
+      menu.setAttribute("aria-expanded","true");
+      api.scrollTop = 0;
+      heading.focus({preventScroll:true});
+    }
+    function close(refocus) {
+      if (view.hidden) return;
+      view.hidden = true;
+      api.removeAttribute("data-spoon-models-open");
+      menu.setAttribute("aria-expanded","false");
+      if (refocus) {
+        api.scrollTop = previousScroll;
+        menu.focus({preventScroll:true});
+      }
+    }
+    menu.addEventListener("click",open);
+    back.addEventListener("click",() => close(true));
+    view.addEventListener("keydown",event => {
+      if (event.key === "Escape") { event.preventDefault(); close(true); }
+    });
+    new MutationObserver(() => { if (api.hidden) close(false); })
+      .observe(api,{attributes:true,attributeFilter:["hidden"]});
+    return true;
+  }
+  if (connect()) return;
+  const observer = new MutationObserver(() => { if (connect()) observer.disconnect(); });
+  observer.observe(app,{childList:true,subtree:true});
+}
+mountApiModelsView();

@@ -1293,3 +1293,40 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 #api [data-api-token="comment"] { color: var(--api-code-comment); }
 #api [data-api-token="number"] { color: var(--api-code-number); }
 #api [data-api-token="call"] { color: var(--api-code-call); }
+
+
+/* Models is a focused subpage of the API guide, using the existing list. */
+#api > .spoon-models-menu {
+  display: flex;
+  justify-self: stretch;
+  justify-content: space-between;
+  align-items: center;
+  min-block-size: 2.8rem;
+  padding: .65rem 1rem;
+  border: 1px solid var(--rim);
+  border-radius: .9rem;
+  background: var(--card);
+  color: var(--ink);
+  text-align: start;
+}
+#api > .spoon-models-menu::after { content: "›" / ""; color: var(--accent); font-size: 1.25em; }
+#api > .spoon-models-menu:hover { border-color: var(--accent); }
+#api[data-spoon-models-open] > :not(.spoon-models-view) { display: none !important; }
+#api .spoon-models-view[hidden] { display: none; }
+#api .spoon-models-view:not([hidden]),
+#api .spoon-models-view > [data-models] { display: grid; gap: .65rem; min-inline-size: 0; }
+#api .spoon-models-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  flex-wrap: wrap;
+  margin-block-end: .25rem;
+}
+#api .spoon-models-header h2 { font-size: 1.18rem; }
+#api .spoon-models-view .api-row {
+  border: 1px solid var(--rim);
+  border-radius: .75rem;
+  background: var(--card);
+  padding: .65rem .85rem;
+}
