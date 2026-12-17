@@ -1054,3 +1054,38 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
     text-shadow: 0 0 .4em var(--spoon-hover-text-glow);
   }
 }
+
+
+/* Restore the website-tile glow and lift without changing the five tracks. */
+#device-detail .device-boxes {
+  --tile-hover-rim: color-mix(in srgb, white 70%, var(--accent));
+  --tile-hover-halo: color-mix(in srgb, white 32%, transparent);
+}
+:root:is([data-spoon-theme="light"],
+  [data-spoon-theme="custom"][data-spoon-custom-scheme="light"]) #device-detail .device-boxes {
+  --tile-hover-rim: color-mix(in srgb, var(--accent) 55%, var(--ink));
+  --tile-hover-halo: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+#device-detail .device-boxes > li:focus-within {
+  z-index: 2;
+  border-color: var(--tile-hover-rim);
+  box-shadow: inset 0 0 .45rem var(--tile-hover-halo), 0 0 .5rem var(--tile-hover-halo);
+}
+@media (hover: hover) and (pointer: fine) {
+  #device-detail .device-boxes > li:hover {
+    z-index: 2;
+    border-color: var(--tile-hover-rim);
+    box-shadow: inset 0 0 .45rem var(--tile-hover-halo), 0 0 .5rem var(--tile-hover-halo);
+  }
+  #device-detail .device-boxes > li:hover .website-icon {
+    box-shadow: 0 0 .45rem var(--tile-hover-halo);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #device-detail .device-boxes > li {
+    transition: scale .2s ease, box-shadow .2s ease, border-color .2s ease, background-color .2s ease;
+  }
+  #device-detail .device-boxes .website-icon { transition: scale .2s ease, box-shadow .2s ease; }
+  #device-detail .device-boxes > li:hover { scale: 1.02; }
+  #device-detail .device-boxes > li:hover .website-icon { scale: 1.09; }
+}
