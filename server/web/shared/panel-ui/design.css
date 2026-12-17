@@ -1405,3 +1405,97 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   background: color-mix(in srgb,var(--surface) 91%,var(--accent));
   border-color: var(--accent);
 }
+
+/* Neutral controls and surfaces follow the theme; status and brand colors do not. */
+:root[data-spoon-theme] {
+  --panel-field: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  --panel-field-active: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --panel-hover-rim: color-mix(in srgb, var(--accent) 52%, var(--rim));
+  --panel-soft-ring: color-mix(in srgb, var(--accent) 18%, transparent);
+  --panel-primary-fill: var(--accent);
+  --panel-primary-ink: #10191d;
+}
+:root[data-spoon-theme="light"] { --panel-primary-ink: #fff; }
+:root[data-spoon-theme="custom"] {
+  --panel-primary-fill: var(--custom-accent);
+  --panel-primary-ink: var(--custom-accent-ink);
+}
+:root[data-spoon-theme] :is(#app-view, .panel-dialog) :is(
+  input:not([type="checkbox"],[type="radio"],[type="color"],[type="range"],[type="file"],[type="button"],[type="submit"]),
+  textarea, select
+) {
+  background: var(--panel-field);
+  border-color: var(--rim);
+  color: var(--ink);
+  color-scheme: inherit;
+}
+:root[data-spoon-theme] :is(#app-view, .panel-dialog) :is(input,textarea)::placeholder {
+  color: var(--muted);
+  opacity: .8;
+}
+:root[data-spoon-theme] :is(#app-view, .panel-dialog) :is(
+  input:not([type="checkbox"],[type="radio"],[type="color"],[type="range"],[type="file"]),
+  textarea, select
+):focus {
+  background: var(--panel-field-active);
+  border-color: var(--accent);
+}
+:root[data-spoon-theme] select::picker(select) {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--rim);
+}
+:root[data-spoon-theme] option:is(:hover,:focus-visible,:checked) {
+  background: var(--panel-field-active);
+  color: var(--ink);
+}
+:root[data-spoon-theme] :is(#app-view, .panel-dialog)
+  :is(.button-primary:not(.button-danger), .composer button:not(:disabled)) {
+  background: var(--panel-primary-fill);
+  border-color: var(--panel-primary-fill);
+  color: var(--panel-primary-ink);
+}
+:root[data-spoon-theme] :is(#app-view, .panel-dialog)
+  :is(.button-primary:not(.button-danger), .composer button):hover:not(:disabled) {
+  background: color-mix(in srgb,var(--panel-primary-fill) 93%,var(--panel-primary-ink));
+}
+:root[data-spoon-theme] :is(#api-endpoint, #api pre[data-legacy], .panel-dialog) {
+  background: var(--panel-field);
+  border-color: var(--rim);
+  color: var(--ink);
+}
+:root[data-spoon-theme] #api > details:not(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) {
+  background: var(--card);
+  border-color: var(--rim);
+}
+:root[data-spoon-theme="custom"] #api > details {
+  --guide-tone: color-mix(in srgb,var(--guide-hue,var(--accent)) 23%,var(--accent));
+}
+:root[data-spoon-theme] #playground :is(.chat-stage,.chat-tools,.composer,[data-jump],.assistant-turn:not(.failed) .assistant) {
+  background: var(--panel-field);
+  border-color: var(--rim);
+}
+:root[data-spoon-theme] #playground .user-turn .user {
+  background: var(--panel-field-active);
+  border-color: var(--panel-hover-rim);
+  color: var(--ink);
+}
+:root[data-spoon-theme] #playground .composer:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--panel-soft-ring);
+}
+:root[data-spoon-theme] #settings .card:has(input:checked) {
+  background: var(--panel-field-active);
+  border-color: var(--panel-hover-rim);
+}
+:root[data-spoon-theme] #settings input[role="switch"]:not(:checked) {
+  background: color-mix(in srgb,var(--muted) 32%,var(--surface));
+}
+:root[data-spoon-theme] #settings input[role="switch"]:checked { background: var(--panel-primary-fill); }
+:root[data-spoon-theme] #settings input[role="switch"]:checked::before { background: var(--panel-primary-ink); }
+:root[data-spoon-theme] #device-detail .device-boxes {
+  scrollbar-color: color-mix(in srgb,var(--accent) 55%,transparent) transparent;
+}
+:root[data-spoon-theme] #device-detail .device-boxes::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb,var(--accent) 55%,transparent);
+}
