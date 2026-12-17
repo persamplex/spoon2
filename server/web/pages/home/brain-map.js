@@ -35,7 +35,7 @@ function layout(nodes,edges,w,h){
 
 // Replay is paced by elapsed wall time, so delayed frames never add delay per edge.
 function replayPace(count){
-  const first=55, cap=10000, frameMargin=240;
+  const first=55, cap=10000, frameMargin=330;
   const step=Math.min(365,(cap-first-frameMargin)/Math.max(1,count-1));
   return {first,step,draw:Math.min(135,Math.max(45,step*.65))};
 }
@@ -86,17 +86,20 @@ export function charts(body,lab,make,selected,remember){
   const order=new Map(ordered.map((e,i)=>[e,i]));
   const pace=replayPace(edges.length);
   let replayStart=0,resumeIndex=0;
-  let finishTimer;
+  let finishTimer, moveTimer=0, onscreen=true;
+  const seen=new Set(), arrivals=new Map(), incident=new Map(nodes.map(node=>[node,[]]));
   let view={x:0,y:0,s:1},hover=null,index=edges.length,current=null,playing=false,timer,drag,suppressClick=false;
   selected=nodeById.has(selected)?selected:null;
-  function geometry(){
-    for(const {a,b,el} of edges){
+  function geometry(changed=nodes){
+    const affected=changed===nodes ? edges : new Set(changed.flatMap(n=>incident.get(n)));
+    for(const {a,b,el} of affected){
       el.setAttribute("x1",a.x);el.setAttribute("y1",a.y);
       el.setAttribute("x2",b.x);el.setAttribute("y2",b.y);
     }
-    for(const n of nodes)n.el.setAttribute("transform","translate("+n.x+" "+n.y+")");
+    for(const n of changed)n.el.setAttribute("transform","translate("+n.x+" "+n.y+")");
   }
   for(const e of edges){
+    incident.get(e.a).push(e);incident.get(e.b).push(e);
     e.el=svg("line",{class:e.similar?"br-similar":"","vector-effect":"non-scaling-stroke"},edgeLayer);
   }
   for(const n of nodes){
@@ -109,7 +112,7 @@ export function charts(body,lab,make,selected,remember){
     g.onpointerleave=g.onblur=()=>{hover=null;refresh();};
     g.onclick=()=>{
       if(suppressClick)return;
-      pause();current=null;selected=selected===n.id?null:n.id;remember(selected);refresh();
+      pause();finishArrivals();current=null;selected=selected===n.id?null:n.id;remember(selected);refresh();
     };
     g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();g.onclick();}};
   }
@@ -156,6 +159,7 @@ export function charts(body,lab,make,selected,remember){
     if(e.button!==0||drag)return;
     const hit=e.target.closest("[data-node]");
     drag={id:e.pointerId,start:point(e),node:nodeById.get(hit?.dataset.node),target:hit||graph,moved:false};
+    if(drag.node)arrivals.delete(drag.node);
     drag.origin=drag.node?{x:drag.node.x,y:drag.node.y}:{x:view.x,y:view.y};
   };
   graph.onpointermove=e=>{
@@ -164,7 +168,7 @@ export function charts(body,lab,make,selected,remember){
     if(!drag.moved&&Math.hypot(dx,dy)<4)return;
     if(!drag.moved){drag.moved=true;drag.target.setPointerCapture(e.pointerId);stage.classList.add("br-grabbing");}
     if(drag.node){
-      drag.node.x=drag.origin.x+dx/view.s;drag.node.y=drag.origin.y+dy/view.s;geometry();
+      drag.node.x=drag.origin.x+dx/view.s;drag.node.y=drag.origin.y+dy/view.s;geometry([drag.node]);
     }else{
       view.x=drag.origin.x+dx;view.y=drag.origin.y+dy;applyView();
     }
@@ -183,26 +187,85 @@ export function charts(body,lab,make,selected,remember){
     }else if(["+","=","-"].includes(e.key)){e.preventDefault();zoom(e.key==="-"?.8:1.25);}
     else if(e.key==="Escape"){selected=null;remember(null);hover=null;current=null;refresh();}
   };
-  const play=btn("▶︎","Play graph",()=>{if(playing){pause();refresh();}else start();});
+  const play=btn("▶︎","Play graph",()=>{if(playing){pause();finishArrivals();refresh();}else start();});
   function pause(){
     clearTimeout(timer);playing=false;
     play.textContent="▶︎";play.title="Play graph";play.setAttribute("aria-label","Play graph");
   }
-  // Reveal fixed connections with one small animation per batch. Do not
-  // redraw geometry or run a physics loop while playing or resting.
+  // Fade one connection per batch; newly visible nodes ease into place.
   function animateEdge(e){
     if(reduced.matches||!e)return;
     e.el.animate([{opacity:.15},{opacity:1}],{duration:pace.draw,easing:"ease-out"});
   }
   const homes=new Map(nodes.map(n=>[n,{x:n.x,y:n.y}]));
+  function motionAllowed(){return onscreen&&!document.hidden&&!reduced.matches;}
+  const arrivalMs=190, frameMs=33, maxMoving=16;
+  function finishArrivals(){
+    clearTimeout(moveTimer);moveTimer=0;
+    const changed=[];
+    for(const [node,{to}] of arrivals){
+      if(drag?.node!==node){node.x=to.x;node.y=to.y;changed.push(node);}
+    }
+    arrivals.clear();
+    if(changed.length&&stage.isConnected)geometry(changed);
+  }
+  function moveArrivals(){
+    moveTimer=0;
+    if(!stage.isConnected){arrivals.clear();return;}
+    if(!motionAllowed()){finishArrivals();return;}
+    const now=performance.now(),changed=[];
+    for(const [node,{x,y,to,start}] of arrivals){
+      if(drag?.node===node){arrivals.delete(node);continue;}
+      const t=Math.min(1,(now-start)/arrivalMs);
+      const ease=1-(1-t)**3;
+      node.x=x+(to.x-x)*ease;node.y=y+(to.y-y)*ease;
+      changed.push(node);
+      if(t===1)arrivals.delete(node);
+    }
+    if(changed.length)geometry(changed);
+    if(arrivals.size)moveTimer=setTimeout(moveArrivals,frameMs);
+  }
+  function revealNodes(batch){
+    const now=performance.now(),changed=[],allowed=motionAllowed();
+    for(const edge of batch)for(const node of [edge.a,edge.b]){
+      if(seen.has(node))continue;
+      seen.add(node);
+      if(!allowed||arrivals.size>=maxMoving||drag?.node===node)continue;
+      const to={x:node.x,y:node.y};
+      const peer=edge.a===node?edge.b:edge.a;
+      const towards=seen.has(peer)?peer:{x:w/2,y:h/2};
+      const dx=towards.x-to.x,dy=towards.y-to.y,d=Math.hypot(dx,dy);
+      if(d<5)continue;
+      const offset=Math.min(46,d*.52)/d;
+      node.x=to.x+dx*offset;node.y=to.y+dy*offset;
+      arrivals.set(node,{x:node.x,y:node.y,to,start:now});
+      changed.push(node);
+    }
+    if(changed.length)geometry(changed);
+    if(arrivals.size&&!moveTimer)moveTimer=setTimeout(moveArrivals,frameMs);
+  }
+  const motionObserver=new IntersectionObserver(([entry])=>{
+    onscreen=entry.isIntersecting;
+    if(!onscreen)finishArrivals();
+  });
+  const visibility=()=>{if(!motionAllowed())finishArrivals();};
+  motionObserver.observe(stage);
+  document.addEventListener("visibilitychange",visibility);
+  reduced.addEventListener("change",visibility);
   function resetMotion(){
     clearTimeout(finishTimer);
+    finishArrivals();
+    seen.clear();
     for(const n of nodes)Object.assign(n,homes.get(n));
     geometry();
     for(const a of graph.getAnimations({subtree:true}))a.cancel();
   }
   function dispose(){
     pause();
+    finishArrivals();
+    motionObserver.disconnect();
+    document.removeEventListener("visibilitychange",visibility);
+    reduced.removeEventListener("change",visibility);
     clearTimeout(finishTimer);
     for(const a of graph.getAnimations({subtree:true}))a.cancel();
   }
@@ -214,6 +277,7 @@ export function charts(body,lab,make,selected,remember){
     if(batch.length){
       index=due;
       current=batch.at(-1);
+      revealNodes(batch);
       if(index>=edges.length){
         pause();
         if(reduced.matches)current=null;

@@ -1613,7 +1613,7 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 }
 
 /* Brain Overview: lead with the map, then the summary, then the full report. */
-#app-view > .panel.page-panel[data-section-name="brain"] { block-size: min(35rem,100%); }
+#app-view > .panel.page-panel[data-section-name="brain"] { block-size: min(36.5rem,100%); }
 #brain > [data-body]:has(> .br-sky) { display: flex; flex-direction: column; gap: .75rem; min-inline-size: 0; }
 #brain > [data-body] > .br-sky {
   order: -1;
@@ -1622,7 +1622,7 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   border-radius: .95rem;
   background: var(--panel-field,var(--card));
 }
-#brain .br-stage:not(:fullscreen,.br-expanded) > .br-map { height: clamp(13rem,34dvh,19rem); }
+#brain .br-stage:not(:fullscreen,.br-expanded) > .br-map { height: clamp(14.25rem,36dvh,20.5rem); }
 #brain .br-sky .br-caption { margin: .75rem .35rem .25rem; }
 #brain .spoon-brain-map-help {
   display: block;
