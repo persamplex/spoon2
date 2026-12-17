@@ -840,8 +840,12 @@ function mountLocalTextHover() {
   if (!highlights || !globalThis.Highlight || !Intl.Segmenter ||
       !(document.caretPositionFromPoint || document.caretRangeFromPoint)) return;
   const levelCount = 15, fadeMs = 280, fadeOutMs = 235, leaveMs = 550, tailMs = 700;
-  const names = Array.from({length:levelCount}, (_,i) =>
-    i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-weight-" + (i + 1));
+  const names = [
+    ...Array.from({length:levelCount}, (_,i) =>
+      i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-weight-" + (i + 1)),
+    ...Array.from({length:levelCount}, (_,i) =>
+      "spoon-text-tail-" + (i === levelCount - 1 ? "full" : i + 1))
+  ];
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let visibleNode, fadeFrame = 0, nextNodeId = 0;
   const glyphs = new Map(), nodeIds = new WeakMap();
@@ -859,6 +863,18 @@ function mountLocalTextHover() {
     if (!active) entry.releaseMs = releaseMs;
   }
   let rendered = names.map(() => []);
+  let tailPull = 0, tailGoal = 0, lastTailTime = 0;
+  function steerTail(now) {
+    const elapsed = lastTailTime ? Math.max(1,now - lastTailTime) : 16;
+    lastTailTime = now;
+    const inMotion = !reducedMotion.matches && Math.abs(tailGoal - tailPull) > .015;
+    const next = inMotion ? tailPull + (tailGoal - tailPull) * (1 - Math.exp(-elapsed / 48)) : tailGoal;
+    if (next !== tailPull) {
+      tailPull = next;
+      document.documentElement.style.setProperty("--spoon-tail-pull",tailPull.toFixed(3));
+    }
+    return inMotion;
+  }
   function render(now) {
     if (fadeFrame) cancelAnimationFrame(fadeFrame);
     fadeFrame = 0;
@@ -873,7 +889,7 @@ function mountLocalTextHover() {
       }
       const level = reducedMotion.matches ? levelCount - 1 :
         Math.floor(t * t * (3 - 2 * t) * (levelCount - 1));
-      groups[level].push(entry.range);
+      groups[level + (entry.terminal ? levelCount : 0)].push(entry.range);
       fading ||= !reducedMotion.matches && (!entry.active || t < 1);
     }
     groups.forEach((ranges,i) => {
@@ -882,7 +898,8 @@ function mountLocalTextHover() {
       else highlights.delete(names[i]);
     });
     rendered = groups;
-    if (fading) fadeFrame = requestAnimationFrame(render);
+    const tailMoving = steerTail(now);
+    if (fading || tailMoving) fadeFrame = requestAnimationFrame(render);
   }
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const letters = /[\p{L}\p{N}]/u;
@@ -928,6 +945,10 @@ function mountLocalTextHover() {
     frame = 0;
     visibleNode = undefined;
     tail = undefined;
+    tailGoal = 0;
+    tailPull = 0;
+    lastTailTime = 0;
+    document.documentElement.style.removeProperty("--spoon-tail-pull");
     glyphs.clear();
     render(performance.now());
   }
@@ -940,13 +961,15 @@ function mountLocalTextHover() {
       ? tail.range.getBoundingClientRect() : undefined;
     const distance = rect ? (tail.rtl ? rect.left - x : x - rect.right) : NaN;
     const pastEnd = !reducedMotion.matches && rect?.width > 0 &&
-      y >= rect.top && y <= rect.bottom && distance > 0 && distance <= 12;
+      y >= rect.top && y <= rect.bottom && distance > 0 && distance <= 20;
     for (const entry of glyphs.values()) aimGlyph(entry,false,now,pastEnd ? tailMs : leaveMs);
     if (pastEnd && glyphs.size) {
       // Only real glyphs are painted. A short space past the end keeps their
       // direction responsive while the existing relief fades to zero.
+      tailGoal = (tail.rtl ? -1 : 1) * Math.min(1,.54 + distance * .035);
       aimDepth(x,y);
     } else {
+      tailGoal = 0;
       tail = undefined;
       if (depthFrame) cancelAnimationFrame(depthFrame);
       depthFrame = 0;
@@ -995,6 +1018,7 @@ function mountLocalTextHover() {
     const end = local.at(-1);
     tail = end && !letters.test(node.data.slice(end.endOffset))
       ? {node,range:end,rtl:getComputedStyle(node.parentElement).direction === "rtl"} : undefined;
+    tailGoal = tail ? (tail.rtl ? -.54 : .54) : 0;
     const now = performance.now();
     if (!nodeIds.has(node)) nodeIds.set(node,++nextNodeId);
     const id = nodeIds.get(node), activeKeys = new Set();
@@ -1002,6 +1026,7 @@ function mountLocalTextHover() {
       const key = id + ":" + range.startOffset + ":" + range.endOffset;
       activeKeys.add(key);
       if (!glyphs.has(key)) glyphs.set(key,{range,node,phase:0,changed:now,active:true});
+      glyphs.get(key).terminal = tail?.range === range;
     }
     for (const [key,entry] of glyphs) aimGlyph(entry,activeKeys.has(key),now);
     visibleNode = node;
