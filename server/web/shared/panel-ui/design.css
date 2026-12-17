@@ -1036,8 +1036,8 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 /* Slight unblurred glyph weight and depth, with no layout or light spill. */
 ::highlight(spoon-text-hover) {
   text-shadow: -.022em 0 currentColor, .022em 0 currentColor,
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 83%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 66%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 83%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 66%, transparent);
 }
 
 /* Restore the website-tile glow and lift without changing the five tracks. */
@@ -1083,134 +1083,134 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 ::highlight(spoon-text-hover-1) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 11%, transparent),
     .022em 0 color-mix(in srgb, currentColor 11%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 9%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 7%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 9%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 7%, transparent);
 }
 ::highlight(spoon-text-hover-2) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 22%, transparent),
     .022em 0 color-mix(in srgb, currentColor 22%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 18%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 15%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 18%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 15%, transparent);
 }
 ::highlight(spoon-text-hover-3) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 33%, transparent),
     .022em 0 color-mix(in srgb, currentColor 33%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 27%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 22%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 27%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 22%, transparent);
 }
 ::highlight(spoon-text-hover-4) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 44%, transparent),
     .022em 0 color-mix(in srgb, currentColor 44%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 37%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 29%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 37%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 29%, transparent);
 }
 ::highlight(spoon-text-hover-5) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 56%, transparent),
     .022em 0 color-mix(in srgb, currentColor 56%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 46%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 37%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 46%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 37%, transparent);
 }
 ::highlight(spoon-text-hover-6) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 67%, transparent),
     .022em 0 color-mix(in srgb, currentColor 67%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 56%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 44%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 56%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 44%, transparent);
 }
 ::highlight(spoon-text-hover-7) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 78%, transparent),
     .022em 0 color-mix(in srgb, currentColor 78%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 65%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 51%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 65%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 51%, transparent);
 }
 ::highlight(spoon-text-hover-8) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 89%, transparent),
     .022em 0 color-mix(in srgb, currentColor 89%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 74%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 59%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 74%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 59%, transparent);
 }
 ::highlight(spoon-text-weight-1) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 7%, transparent),
     .022em 0 color-mix(in srgb, currentColor 7%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 6%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 5%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 6%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 5%, transparent);
 }
 ::highlight(spoon-text-weight-2) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 13%, transparent),
     .022em 0 color-mix(in srgb, currentColor 13%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 11%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 9%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 11%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 9%, transparent);
 }
 ::highlight(spoon-text-weight-3) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 20%, transparent),
     .022em 0 color-mix(in srgb, currentColor 20%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 17%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 13%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 17%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 13%, transparent);
 }
 ::highlight(spoon-text-weight-4) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 27%, transparent),
     .022em 0 color-mix(in srgb, currentColor 27%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 22%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 18%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 22%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 18%, transparent);
 }
 ::highlight(spoon-text-weight-5) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 33%, transparent),
     .022em 0 color-mix(in srgb, currentColor 33%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 27%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 22%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 27%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 22%, transparent);
 }
 ::highlight(spoon-text-weight-6) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 40%, transparent),
     .022em 0 color-mix(in srgb, currentColor 40%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 33%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 26%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 33%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 26%, transparent);
 }
 ::highlight(spoon-text-weight-7) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 47%, transparent),
     .022em 0 color-mix(in srgb, currentColor 47%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 39%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 31%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 39%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 31%, transparent);
 }
 ::highlight(spoon-text-weight-8) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 53%, transparent),
     .022em 0 color-mix(in srgb, currentColor 53%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 44%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 35%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 44%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 35%, transparent);
 }
 ::highlight(spoon-text-weight-9) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 60%, transparent),
     .022em 0 color-mix(in srgb, currentColor 60%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 50%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 40%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 50%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 40%, transparent);
 }
 ::highlight(spoon-text-weight-10) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 67%, transparent),
     .022em 0 color-mix(in srgb, currentColor 67%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 56%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 44%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 56%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 44%, transparent);
 }
 ::highlight(spoon-text-weight-11) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 73%, transparent),
     .022em 0 color-mix(in srgb, currentColor 73%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 61%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 48%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 61%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 48%, transparent);
 }
 ::highlight(spoon-text-weight-12) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 80%, transparent),
     .022em 0 color-mix(in srgb, currentColor 80%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 66%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 53%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 66%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 53%, transparent);
 }
 ::highlight(spoon-text-weight-13) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 87%, transparent),
     .022em 0 color-mix(in srgb, currentColor 87%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 72%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 57%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 72%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 57%, transparent);
 }
 ::highlight(spoon-text-weight-14) {
   text-shadow: -.022em 0 color-mix(in srgb, currentColor 93%, transparent),
     .022em 0 color-mix(in srgb, currentColor 93%, transparent),
-    calc(var(--spoon-depth-x, .7) * .07em) calc(var(--spoon-depth-y, .7) * .07em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 77%, transparent),
-    calc(var(--spoon-depth-x, .7) * .125em) calc(var(--spoon-depth-y, .7) * .125em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 61%, transparent);
+    calc(var(--spoon-depth-x, .7) * .09em) calc(var(--spoon-depth-y, .7) * .09em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 53%, var(--surface)) 77%, transparent),
+    calc(var(--spoon-depth-x, .7) * .16em) calc(var(--spoon-depth-y, .7) * .16em) 0 color-mix(in srgb, color-mix(in srgb, currentColor 34%, var(--surface)) 61%, transparent);
 }
 
 /* Route headings receive focus for navigation, but are never text inputs. */

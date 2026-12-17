@@ -839,23 +839,40 @@ function mountLocalTextHover() {
   const highlights = globalThis.CSS?.highlights;
   if (!highlights || !globalThis.Highlight || !Intl.Segmenter ||
       !(document.caretPositionFromPoint || document.caretRangeFromPoint)) return;
-  const levelCount = 15, fadeMs = 280;
+  const levelCount = 15, fadeMs = 280, fadeOutMs = 120;
   const names = Array.from({length:levelCount}, (_,i) =>
     i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-weight-" + (i + 1));
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  let visibleNode, glyphs = new Map(), fadeFrame = 0;
+  let visibleNode, fadeFrame = 0, nextNodeId = 0;
+  const glyphs = new Map(), nodeIds = new WeakMap();
+  function sample(entry,now) {
+    const elapsed = Math.max(0,now - entry.changed);
+    return entry.active ? Math.min(1,entry.phase + elapsed / fadeMs)
+      : Math.max(0,entry.phase - elapsed / fadeOutMs);
+  }
+  function aimGlyph(entry,active,now) {
+    if (entry.active === active) return;
+    entry.phase = sample(entry,now);
+    entry.changed = now;
+    entry.active = active;
+  }
   let rendered = names.map(() => []);
   function render(now) {
     if (fadeFrame) cancelAnimationFrame(fadeFrame);
     fadeFrame = 0;
     const groups = names.map(() => []);
     let fading = false;
-    for (const {range,entered} of glyphs.values()) {
-      const t = Math.min(1, Math.max(0, (now - entered) / fadeMs));
+    for (const [key,entry] of glyphs) {
+      const t = sample(entry,now);
+      if (!entry.node.isConnected || entry.range.startContainer !== entry.node ||
+          (!entry.active && (t === 0 || reducedMotion.matches))) {
+        glyphs.delete(key);
+        continue;
+      }
       const level = reducedMotion.matches ? levelCount - 1 :
         Math.floor(t * t * (3 - 2 * t) * (levelCount - 1));
-      groups[level].push(range);
-      fading ||= level < levelCount - 1;
+      groups[level].push(entry.range);
+      fading ||= !reducedMotion.matches && (!entry.active || t < 1);
     }
     groups.forEach((ranges,i) => {
       if (ranges.length === rendered[i].length && ranges.every((r,j) => r === rendered[i][j])) return;
@@ -873,7 +890,7 @@ function mountLocalTextHover() {
   let depthX = .7, depthY = .7, aimX = .7, aimY = .7;
   function steerDepth(now) {
     depthFrame = 0;
-    const blend = 1 - Math.exp(-Math.max(1,now - lastDepthTime) / 58);
+    const blend = 1 - Math.exp(-Math.max(1,now - lastDepthTime) / 72);
     lastDepthTime = now;
     const settled = Math.hypot(aimX - depthX, aimY - depthY) < .02;
     depthX = settled ? aimX : depthX + (aimX - depthX) * blend;
@@ -888,10 +905,12 @@ function mountLocalTextHover() {
     directionAnchor ??= {x,y};
     const dx = x - directionAnchor.x, dy = y - directionAnchor.y;
     const length = Math.hypot(dx,dy);
-    if (length < 5) return;
+    if (length < 8) return;
     directionAnchor = {x,y};
-    aimX = dx / length;
-    aimY = dy / length;
+    const nextX = dx / length, nextY = dy / length;
+    if (Math.hypot(nextX - aimX,nextY - aimY) < .16) return;
+    aimX = nextX;
+    aimY = nextY;
     if (!depthFrame) {
       lastDepthTime = performance.now();
       depthFrame = requestAnimationFrame(steerDepth);
@@ -909,6 +928,17 @@ function mountLocalTextHover() {
     glyphs.clear();
     render(performance.now());
   }
+  function leaveGlyphs() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    point = undefined;
+    const now = performance.now();
+    for (const entry of glyphs.values()) aimGlyph(entry,false,now);
+    if (depthFrame) cancelAnimationFrame(depthFrame);
+    depthFrame = 0;
+    directionAnchor = undefined;
+    render(now);
+  }
   function paint() {
     frame = 0;
     if (!point) return;
@@ -917,7 +947,7 @@ function mountLocalTextHover() {
     const node = caret?.offsetNode ?? caret?.startContainer;
     const offset = caret?.offset ?? caret?.startOffset;
     if (node?.nodeType !== 3 || !node.parentElement || !target.contains(node) ||
-        node.parentElement.closest(controls)) return clear();
+        node.parentElement.closest(controls)) return leaveGlyphs();
 
     const segments = segmenter.segment(node.data);
     const segmentAt = index => index >= 0 && index < node.length ? segments.containing(index) : undefined;
@@ -934,7 +964,7 @@ function mountLocalTextHover() {
       const match = letter(part);
       return match && x >= match.rect.left && x <= match.rect.right;
     });
-    if (!candidate) return clear();
+    if (!candidate) return leaveGlyphs();
     // Keep a glyph through tiny boundary crossings, but never in empty space.
     if (visibleNode === node && activeIndex !== undefined && candidate.index !== activeIndex) {
       const current = segmentAt(activeIndex);
@@ -948,12 +978,14 @@ function mountLocalTextHover() {
       segmentAt(candidate.index + candidate.segment.length)]
       .map(letter).filter(Boolean).map(match => match.range);
     const now = performance.now();
-    const previous = visibleNode === node ? glyphs : new Map();
-    glyphs = new Map(local.map(range => {
-      const key = range.startOffset;
-      const kept = previous.get(key);
-      return [key, kept?.range.endOffset === range.endOffset ? kept : {range,entered:now}];
-    }));
+    if (!nodeIds.has(node)) nodeIds.set(node,++nextNodeId);
+    const id = nodeIds.get(node), activeKeys = new Set();
+    for (const range of local) {
+      const key = id + ":" + range.startOffset + ":" + range.endOffset;
+      activeKeys.add(key);
+      if (!glyphs.has(key)) glyphs.set(key,{range,node,phase:0,changed:now,active:true});
+    }
+    for (const [key,entry] of glyphs) aimGlyph(entry,activeKeys.has(key),now);
     visibleNode = node;
     render(now);
   }
@@ -964,7 +996,7 @@ function mountLocalTextHover() {
     if (!frame) frame = requestAnimationFrame(paint);
   }, {passive:true});
   document.addEventListener("pointerdown",clear,{passive:true});
-  document.documentElement.addEventListener("pointerleave",clear);
+  document.documentElement.addEventListener("pointerleave",leaveGlyphs);
   document.addEventListener("scroll",clear,{capture:true, passive:true});
   addEventListener("blur",clear);
   addEventListener("hashchange",clear);
