@@ -1254,3 +1254,42 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   text-decoration-color: var(--accent);
   text-underline-offset: .2em;
 }
+
+
+/* API guide: align the sections and color the documentation example only. */
+#api.workspace { gap: .8rem; }
+#api > h2:not(:first-child) { margin-block-start: .4rem; }
+#api :is(#api-endpoint,pre[data-legacy],pre[data-example]) {
+  border: 1px solid var(--rim);
+  padding: .85rem 1rem;
+}
+#api details:has(> pre[data-example]) {
+  background: color-mix(in srgb,var(--surface) 92%,var(--accent));
+}
+#api pre[data-example] {
+  --api-code-keyword: #e4adfc;
+  --api-code-string: #a7e6a3;
+  --api-code-comment: #a7b9bf;
+  --api-code-number: #ffc98f;
+  --api-code-call: #8ddcf0;
+  color: var(--ink);
+  background: color-mix(in srgb,var(--surface) 84%,black);
+  font: .85rem/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow-x: auto;
+  tab-size: 4;
+}
+:root:is([data-spoon-theme="light"],[data-spoon-custom-scheme="light"]) #api pre[data-example] {
+  --api-code-keyword: #6924a3;
+  --api-code-string: #245c35;
+  --api-code-comment: #465f6a;
+  --api-code-number: #8c421b;
+  --api-code-call: #135779;
+  background: color-mix(in srgb,var(--surface) 82%,white);
+}
+#api [data-api-token="keyword"] { color: var(--api-code-keyword); }
+#api [data-api-token="string"] { color: var(--api-code-string); }
+#api [data-api-token="comment"] { color: var(--api-code-comment); }
+#api [data-api-token="number"] { color: var(--api-code-number); }
+#api [data-api-token="call"] { color: var(--api-code-call); }

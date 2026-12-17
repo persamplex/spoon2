@@ -1041,3 +1041,47 @@ function mountLocalTextHover() {
   addEventListener("hashchange",clear);
 }
 mountLocalTextHover();
+
+
+/* Paint only the generated Python example; never inspect key fields. */
+function apiPythonTokens(source) {
+  const pattern = /(?<comment>#[^\r\n]*)|(?<string>"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')|(?<word>[A-Za-z_]\w*)|(?<number>\d+(?:\.\d+)?)|(?<plain>[^])/g;
+  return Array.from(source.matchAll(pattern), match => {
+    const {comment,string,word,number} = match.groups;
+    const tail = source.slice(match.index + match[0].length);
+    const kind = comment ? "comment" : string ? "string" : number ? "number" :
+      word && /^(from|import|as|True|False|None|return|def|class)$/.test(word) ? "keyword" :
+      word && /^\s*\(/.test(tail) ? "call" : "";
+    return {text:match[0],kind};
+  });
+}
+function mountApiExampleColors() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  function connect() {
+    const sample = app.querySelector("#api pre[data-example]");
+    if (!sample) return false;
+    let last;
+    function paint() {
+      const source = sample.textContent;
+      if (!source || (last === source && sample.childElementCount)) return;
+      const parts = apiPythonTokens(source);
+      if (!parts.some(part => part.kind)) return;
+      last = source;
+      sample.replaceChildren(...parts.map(({text,kind}) => {
+        if (!kind) return document.createTextNode(text);
+        const token = document.createElement("span");
+        token.dataset.apiToken = kind;
+        token.textContent = text;
+        return token;
+      }));
+    }
+    new MutationObserver(paint).observe(sample,{childList:true,subtree:true,characterData:true});
+    paint();
+    return true;
+  }
+  if (connect()) return;
+  const mount = new MutationObserver(() => { if (connect()) mount.disconnect(); });
+  mount.observe(app,{childList:true,subtree:true});
+}
+mountApiExampleColors();
