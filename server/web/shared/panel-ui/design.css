@@ -1560,3 +1560,40 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   from { opacity: .76; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+/* Float the API options as separate, softly outlined buttons. */
+#api > .spoon-api-guide-bar {
+  gap: .65rem;
+  padding: .3rem .12rem;
+  border: 0;
+  background: transparent;
+}
+#api > .spoon-api-guide-bar > button {
+  border: 1px solid color-mix(in srgb,var(--accent) 26%,var(--rim));
+  background: var(--panel-field,var(--card));
+  box-shadow: 0 0 .45rem color-mix(in srgb,var(--accent) 14%,transparent);
+}
+#api > .spoon-api-guide-bar > button[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 .65rem color-mix(in srgb,var(--accent) 23%,transparent);
+}
+#api > .spoon-api-guide-bar > button:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 .7rem color-mix(in srgb,var(--accent) 30%,transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  #api > .spoon-api-guide-bar > button:hover {
+    border-color: var(--accent);
+    background: var(--panel-field-active,var(--card));
+    box-shadow: 0 0 .8rem color-mix(in srgb,var(--accent) 34%,transparent);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #api > .spoon-api-guide-bar > button {
+    transition: translate .16s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease;
+  }
+  #api > .spoon-api-guide-bar > button:hover { translate: 0 -2px; }
+}
+@media (pointer: coarse) {
+  #api > .spoon-api-guide-bar > button { min-block-size: 44px; }
+}
