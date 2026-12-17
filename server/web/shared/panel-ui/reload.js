@@ -839,9 +839,9 @@ function mountLocalTextHover() {
   const highlights = globalThis.CSS?.highlights;
   if (!highlights || !globalThis.Highlight || !Intl.Segmenter ||
       !(document.caretPositionFromPoint || document.caretRangeFromPoint)) return;
-  const levelCount = 9, fadeMs = 170;
+  const levelCount = 15, fadeMs = 280;
   const names = Array.from({length:levelCount}, (_,i) =>
-    i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-hover-" + (i + 1));
+    i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-weight-" + (i + 1));
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let visibleNode, glyphs = new Map(), fadeFrame = 0;
   let rendered = names.map(() => []);
@@ -853,7 +853,7 @@ function mountLocalTextHover() {
     for (const {range,entered} of glyphs.values()) {
       const t = Math.min(1, Math.max(0, (now - entered) / fadeMs));
       const level = reducedMotion.matches ? levelCount - 1 :
-        Math.min(levelCount - 1, Math.floor((1 - (1 - t) ** 2) * levelCount));
+        Math.floor(t * t * (3 - 2 * t) * (levelCount - 1));
       groups[level].push(range);
       fading ||= level < levelCount - 1;
     }
@@ -868,14 +868,8 @@ function mountLocalTextHover() {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const letters = /[\p{L}\p{N}]/u;
   const controls = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])';
-  const spill = document.createElement("span");
-  spill.className = "spoon-text-spill";
-  spill.setAttribute("aria-hidden","true");
-  document.body.append(spill);
   let frame = 0, point;
-  function clear(event) {
-    spill.removeAttribute("data-lit");
-    spill.toggleAttribute("data-reset", Boolean(event && event.type !== "pointerleave"));
+  function clear() {
     point = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -910,22 +904,9 @@ function mountLocalTextHover() {
     });
     if (!candidate) return clear();
 
-    const matches = [segmentAt(candidate.index - 1), candidate,
-      segmentAt(candidate.index + candidate.segment.length)].map(letter).filter(Boolean);
-    const rects = matches.map(match => match.rect);
-    const left = Math.min(...rects.map(rect => rect.left));
-    const right = Math.max(...rects.map(rect => rect.right));
-    const top = Math.min(...rects.map(rect => rect.top));
-    const bottom = Math.max(...rects.map(rect => rect.bottom));
-    const bleed = Math.min(20, Math.max(12,(bottom - top) * .55));
-    Object.assign(spill.style, {
-      left: (left - bleed) + "px", top: (top - bleed * .45) + "px",
-      width: (right - left + bleed * 2) + "px",
-      height: (bottom - top + bleed * .9) + "px"
-    });
-    spill.removeAttribute("data-reset");
-    spill.setAttribute("data-lit","");
-    const local = matches.map(match => match.range);
+    const local = [segmentAt(candidate.index - 1), candidate,
+      segmentAt(candidate.index + candidate.segment.length)]
+      .map(letter).filter(Boolean).map(match => match.range);
     const now = performance.now();
     const previous = visibleNode === node ? glyphs : new Map();
     glyphs = new Map(local.map(range => {
