@@ -868,8 +868,14 @@ function mountLocalTextHover() {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const letters = /[\p{L}\p{N}]/u;
   const controls = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])';
+  const spill = document.createElement("span");
+  spill.className = "spoon-text-spill";
+  spill.setAttribute("aria-hidden","true");
+  document.body.append(spill);
   let frame = 0, point;
-  function clear() {
+  function clear(event) {
+    spill.removeAttribute("data-lit");
+    spill.toggleAttribute("data-reset", Boolean(event && event.type !== "pointerleave"));
     point = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -904,9 +910,22 @@ function mountLocalTextHover() {
     });
     if (!candidate) return clear();
 
-    const local = [segmentAt(candidate.index - 1), candidate,
-      segmentAt(candidate.index + candidate.segment.length)]
-      .map(letter).filter(Boolean).map(match => match.range);
+    const matches = [segmentAt(candidate.index - 1), candidate,
+      segmentAt(candidate.index + candidate.segment.length)].map(letter).filter(Boolean);
+    const rects = matches.map(match => match.rect);
+    const left = Math.min(...rects.map(rect => rect.left));
+    const right = Math.max(...rects.map(rect => rect.right));
+    const top = Math.min(...rects.map(rect => rect.top));
+    const bottom = Math.max(...rects.map(rect => rect.bottom));
+    const bleed = Math.min(20, Math.max(12,(bottom - top) * .55));
+    Object.assign(spill.style, {
+      left: (left - bleed) + "px", top: (top - bleed * .45) + "px",
+      width: (right - left + bleed * 2) + "px",
+      height: (bottom - top + bleed * .9) + "px"
+    });
+    spill.removeAttribute("data-reset");
+    spill.setAttribute("data-lit","");
+    const local = matches.map(match => match.range);
     const now = performance.now();
     const previous = visibleNode === node ? glyphs : new Map();
     glyphs = new Map(local.map(range => {

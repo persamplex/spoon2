@@ -1122,3 +1122,25 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 
 /* Route headings receive focus for navigation, but are never text inputs. */
 #app-view #page-title { caret-color: transparent; }
+
+/* A small light spill follows the glyph bounds, not the mouse in empty space. */
+.spoon-text-spill {
+  position: fixed;
+  inset: auto;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(ellipse at center,
+    color-mix(in srgb, var(--ink) 19%, transparent),
+    color-mix(in srgb, var(--accent) 10%, transparent) 48%, transparent 76%);
+  transition: opacity .32s ease-out;
+}
+.spoon-text-spill[data-lit] {
+  opacity: 1;
+  transition-duration: .17s;
+}
+.spoon-text-spill[data-reset] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .spoon-text-spill, .spoon-text-spill[data-lit] { transition: none; }
+}
