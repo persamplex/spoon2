@@ -1033,28 +1033,11 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 ) { cursor: text; }
 
 
-/* Mouse-over text glow without changing text metrics or input behavior. */
-@media (hover: hover) and (pointer: fine) {
-  :where(body) {
-    --spoon-hover-text-glow: color-mix(in srgb, var(--accent) 45%, transparent);
-  }
-  :where(:root[data-spoon-theme="light"],
-    :root[data-spoon-theme="custom"][data-spoon-custom-scheme="light"]) body {
-    --spoon-hover-text-glow: color-mix(in srgb, var(--accent) 30%, transparent);
-  }
-  :where(body) :where(
-    h1, h2, h3, h4, h5, h6, p, a[href], button:not(:disabled), label, legend,
-    summary, span, strong, b, em, i, small, time, dt, dd, th, td, blockquote,
-    code, kbd, figcaption, li:not(:has(> :is(button, a, section, article, ul, ol, div))),
-    .chat-turn > div, [role="status"]
-  ):not(:where(
-    input, textarea, select, [contenteditable]:not([contenteditable="false" i]),
-    [contenteditable]:not([contenteditable="false" i]) *, button:disabled *
-  )):hover {
-    text-shadow: 0 0 .4em var(--spoon-hover-text-glow);
-  }
+/* Emphasize only the characters hit by the local hover range. */
+::highlight(spoon-text-hover) {
+  text-shadow: -.022em 0 currentColor, .022em 0 currentColor,
+    0 0 .32em color-mix(in srgb, var(--accent) 45%, transparent);
 }
-
 
 /* Restore the website-tile glow and lift without changing the five tracks. */
 #device-detail .device-boxes {

@@ -832,3 +832,66 @@ if (initial && "adoptedStyleSheets" in document && "replaceSync" in CSSStyleShee
   addEventListener("hashchange", refresh);
   document.addEventListener("visibilitychange", refresh);
 }
+
+
+/* Paint a small text range under the mouse, without wrapping or reflowing text. */
+function mountLocalTextHover() {
+  const highlights = globalThis.CSS?.highlights;
+  if (!highlights || !globalThis.Highlight || !Intl.Segmenter ||
+      !(document.caretPositionFromPoint || document.caretRangeFromPoint)) return;
+  const name = "spoon-text-hover";
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const letters = /[\p{L}\p{N}]/u;
+  const controls = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])';
+  let frame = 0, point;
+  function clear() {
+    point = undefined;
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    highlights.delete(name);
+  }
+  function paint() {
+    frame = 0;
+    if (!point) return;
+    const {x,y,target} = point;
+    const caret = document.caretPositionFromPoint?.(x,y) ?? document.caretRangeFromPoint?.(x,y);
+    const node = caret?.offsetNode ?? caret?.startContainer;
+    const offset = caret?.offset ?? caret?.startOffset;
+    if (node?.nodeType !== 3 || !node.parentElement || !target.contains(node) ||
+        node.parentElement.closest(controls)) return clear();
+
+    const segments = segmenter.segment(node.data);
+    const segmentAt = index => index >= 0 && index < node.length ? segments.containing(index) : undefined;
+    function letter(part) {
+      if (!part || !letters.test(part.segment)) return;
+      const range = document.createRange();
+      range.setStart(node,part.index);
+      range.setEnd(node,part.index + part.segment.length);
+      const rect = range.getBoundingClientRect();
+      if (rect.width <= 0 || rect.top > y || rect.bottom < y) return;
+      return {range,rect};
+    }
+    const candidate = [segmentAt(offset), segmentAt(offset - 1)].find(part => {
+      const match = letter(part);
+      return match && x >= match.rect.left && x <= match.rect.right;
+    });
+    if (!candidate) return clear();
+
+    const local = [segmentAt(candidate.index - 1), candidate,
+      segmentAt(candidate.index + candidate.segment.length)]
+      .map(letter).filter(Boolean).map(match => match.range);
+    highlights.set(name,new Highlight(...local));
+  }
+  document.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse" || e.buttons || !(e.target instanceof Element) ||
+        e.target.closest(controls)) return clear();
+    point = {x:e.clientX,y:e.clientY,target:e.target};
+    if (!frame) frame = requestAnimationFrame(paint);
+  }, {passive:true});
+  document.addEventListener("pointerdown",clear,{passive:true});
+  document.documentElement.addEventListener("pointerleave",clear);
+  document.addEventListener("scroll",clear,{capture:true, passive:true});
+  addEventListener("blur",clear);
+  addEventListener("hashchange",clear);
+}
+mountLocalTextHover();
