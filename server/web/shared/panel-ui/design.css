@@ -1333,3 +1333,17 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 
 /* Keep the Models list without the duplicate cross-site level summary. */
 #api [data-levels] { display: none; }
+
+/* Models uses the same native disclosure as the Python example below it. */
+#api > .spoon-models-details > [data-models] {
+  display: grid;
+  gap: .55rem;
+  min-inline-size: 0;
+  margin-block-end: 0;
+}
+#api > .spoon-models-details .api-row {
+  border: 1px solid var(--rim);
+  border-radius: .75rem;
+  background: var(--card);
+  padding: .65rem .85rem;
+}
