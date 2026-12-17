@@ -869,10 +869,11 @@ function mountLocalTextHover() {
   const letters = /[\p{L}\p{N}]/u;
   const controls = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])';
   let frame = 0, point, depthFrame = 0, lastDepthTime = 0;
+  let directionAnchor, activeIndex;
   let depthX = .7, depthY = .7, aimX = .7, aimY = .7;
   function steerDepth(now) {
     depthFrame = 0;
-    const blend = 1 - Math.exp(-Math.max(1,now - lastDepthTime) / 42);
+    const blend = 1 - Math.exp(-Math.max(1,now - lastDepthTime) / 58);
     lastDepthTime = now;
     const settled = Math.hypot(aimX - depthX, aimY - depthY) < .02;
     depthX = settled ? aimX : depthX + (aimX - depthX) * blend;
@@ -882,9 +883,13 @@ function mountLocalTextHover() {
     style.setProperty("--spoon-depth-y",depthY.toFixed(3));
     if (!settled) depthFrame = requestAnimationFrame(steerDepth);
   }
-  function aimDepth(dx,dy) {
+  function aimDepth(x,y) {
+    if (reducedMotion.matches) return;
+    directionAnchor ??= {x,y};
+    const dx = x - directionAnchor.x, dy = y - directionAnchor.y;
     const length = Math.hypot(dx,dy);
-    if (reducedMotion.matches || length < 1) return;
+    if (length < 5) return;
+    directionAnchor = {x,y};
     aimX = dx / length;
     aimY = dy / length;
     if (!depthFrame) {
@@ -895,6 +900,8 @@ function mountLocalTextHover() {
   function clear() {
     if (depthFrame) cancelAnimationFrame(depthFrame);
     depthFrame = 0;
+    directionAnchor = undefined;
+    activeIndex = undefined;
     point = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -905,7 +912,7 @@ function mountLocalTextHover() {
   function paint() {
     frame = 0;
     if (!point) return;
-    const {x,y,target,dx,dy} = point;
+    const {x,y,target} = point;
     const caret = document.caretPositionFromPoint?.(x,y) ?? document.caretRangeFromPoint?.(x,y);
     const node = caret?.offsetNode ?? caret?.startContainer;
     const offset = caret?.offset ?? caret?.startOffset;
@@ -923,12 +930,19 @@ function mountLocalTextHover() {
       if (rect.width <= 0 || rect.top > y || rect.bottom < y) return;
       return {range,rect};
     }
-    const candidate = [segmentAt(offset), segmentAt(offset - 1)].find(part => {
+    let candidate = [segmentAt(offset), segmentAt(offset - 1)].find(part => {
       const match = letter(part);
       return match && x >= match.rect.left && x <= match.rect.right;
     });
     if (!candidate) return clear();
-    aimDepth(dx,dy);
+    // Keep a glyph through tiny boundary crossings, but never in empty space.
+    if (visibleNode === node && activeIndex !== undefined && candidate.index !== activeIndex) {
+      const current = segmentAt(activeIndex);
+      const old = letter(current);
+      if (old && x >= old.rect.left - 1.25 && x <= old.rect.right + 1.25) candidate = current;
+    }
+    activeIndex = candidate.index;
+    aimDepth(x,y);
 
     const local = [segmentAt(candidate.index - 1), candidate,
       segmentAt(candidate.index + candidate.segment.length)]
@@ -946,9 +960,7 @@ function mountLocalTextHover() {
   document.addEventListener("pointermove", e => {
     if (e.pointerType !== "mouse" || e.buttons || !(e.target instanceof Element) ||
         e.target.closest(controls)) return clear();
-    const dx = point ? e.clientX - point.x : (e.movementX || 0);
-    const dy = point ? e.clientY - point.y : (e.movementY || 0);
-    point = {x:e.clientX,y:e.clientY,target:e.target,dx,dy};
+    point = {x:e.clientX,y:e.clientY,target:e.target};
     if (!frame) frame = requestAnimationFrame(paint);
   }, {passive:true});
   document.addEventListener("pointerdown",clear,{passive:true});
