@@ -839,7 +839,32 @@ function mountLocalTextHover() {
   const highlights = globalThis.CSS?.highlights;
   if (!highlights || !globalThis.Highlight || !Intl.Segmenter ||
       !(document.caretPositionFromPoint || document.caretRangeFromPoint)) return;
-  const name = "spoon-text-hover";
+  const levelCount = 9, fadeMs = 170;
+  const names = Array.from({length:levelCount}, (_,i) =>
+    i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-hover-" + (i + 1));
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let visibleNode, glyphs = new Map(), fadeFrame = 0;
+  let rendered = names.map(() => []);
+  function render(now) {
+    if (fadeFrame) cancelAnimationFrame(fadeFrame);
+    fadeFrame = 0;
+    const groups = names.map(() => []);
+    let fading = false;
+    for (const {range,entered} of glyphs.values()) {
+      const t = Math.min(1, Math.max(0, (now - entered) / fadeMs));
+      const level = reducedMotion.matches ? levelCount - 1 :
+        Math.min(levelCount - 1, Math.floor((1 - (1 - t) ** 2) * levelCount));
+      groups[level].push(range);
+      fading ||= level < levelCount - 1;
+    }
+    groups.forEach((ranges,i) => {
+      if (ranges.length === rendered[i].length && ranges.every((r,j) => r === rendered[i][j])) return;
+      if (ranges.length) highlights.set(names[i],new Highlight(...ranges));
+      else highlights.delete(names[i]);
+    });
+    rendered = groups;
+    if (fading) fadeFrame = requestAnimationFrame(render);
+  }
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const letters = /[\p{L}\p{N}]/u;
   const controls = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])';
@@ -848,7 +873,9 @@ function mountLocalTextHover() {
     point = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    highlights.delete(name);
+    visibleNode = undefined;
+    glyphs.clear();
+    render(performance.now());
   }
   function paint() {
     frame = 0;
@@ -880,7 +907,15 @@ function mountLocalTextHover() {
     const local = [segmentAt(candidate.index - 1), candidate,
       segmentAt(candidate.index + candidate.segment.length)]
       .map(letter).filter(Boolean).map(match => match.range);
-    highlights.set(name,new Highlight(...local));
+    const now = performance.now();
+    const previous = visibleNode === node ? glyphs : new Map();
+    glyphs = new Map(local.map(range => {
+      const key = range.startOffset;
+      const kept = previous.get(key);
+      return [key, kept?.range.endOffset === range.endOffset ? kept : {range,entered:now}];
+    }));
+    visibleNode = node;
+    render(now);
   }
   document.addEventListener("pointermove", e => {
     if (e.pointerType !== "mouse" || e.buttons || !(e.target instanceof Element) ||
