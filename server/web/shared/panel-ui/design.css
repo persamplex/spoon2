@@ -1119,3 +1119,6 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
     .022em 0 color-mix(in srgb, currentColor 89%, transparent),
     0 0 .32em color-mix(in srgb, var(--accent) 40%, transparent);
 }
+
+/* Route headings receive focus for navigation, but are never text inputs. */
+#app-view #page-title { caret-color: transparent; }
