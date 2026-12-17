@@ -1090,7 +1090,7 @@ mountApiExampleColors();
 
 
 
-/* Present the four existing API guide sections as one in-page menu bar. */
+/* Present the existing API guide sections as one in-page menu bar. */
 function mountApiGuideBar() {
   const app = document.querySelector("#app-view");
   if (!app) return;
@@ -1101,10 +1101,11 @@ function mountApiGuideBar() {
     const heading = list?.previousElementSibling;
     if (!heading?.matches("h2") || heading.textContent.trim() !== "Models") return false;
     const disclosures = [...api.querySelectorAll(":scope > details")];
-    const labels = ["Models","Python example","Endpoints and limits","Legacy operator WebSocket"];
+    const labels = ["Models","Python example","Endpoints and limits","Legacy operator WebSocket","Auto routing and browser groups"];
     const sources = labels.slice(1).map(label => disclosures.find(
       details => details.querySelector(":scope > summary")?.textContent.trim() === label));
     if (sources.some(source => !source)) return false;
+    const routingIndex = labels.length - 1, routingBox = sources.at(-1);
     const bar = document.createElement("div"), panels = document.createElement("div");
     bar.className = "spoon-api-guide-bar";
     panels.className = "spoon-api-guide-panels";
@@ -1120,6 +1121,8 @@ function mountApiGuideBar() {
         button.setAttribute("aria-expanded",String(i === active));
         views[i].hidden = i !== active;
       });
+      // Keep the original details element; its open/toggle state drives polling.
+      routingBox.open = active === routingIndex;
     }
     for (const [i,label] of labels.entries()) {
       const button = document.createElement("button"), view = document.createElement("section");
@@ -1138,7 +1141,11 @@ function mountApiGuideBar() {
       bar.append(button);
       panels.append(view);
       if (i === 0) view.append(list);
-      else {
+      else if (i === routingIndex) {
+        view.classList.add("spoon-api-routing-pane");
+        routingBox.open = false;
+        view.append(routingBox);
+      } else {
         const source = sources[i-1];
         view.append(...[...source.children].filter(child => !child.matches("summary")));
         source.remove();
