@@ -839,7 +839,7 @@ function mountLocalTextHover() {
   const highlights = globalThis.CSS?.highlights;
   if (!highlights || !globalThis.Highlight || !Intl.Segmenter ||
       !(document.caretPositionFromPoint || document.caretRangeFromPoint)) return;
-  const levelCount = 15, fadeMs = 280, fadeOutMs = 120;
+  const levelCount = 15, fadeMs = 280, fadeOutMs = 235, leaveMs = 360;
   const names = Array.from({length:levelCount}, (_,i) =>
     i === levelCount - 1 ? "spoon-text-hover" : "spoon-text-weight-" + (i + 1));
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -847,14 +847,16 @@ function mountLocalTextHover() {
   const glyphs = new Map(), nodeIds = new WeakMap();
   function sample(entry,now) {
     const elapsed = Math.max(0,now - entry.changed);
-    return entry.active ? Math.min(1,entry.phase + elapsed / fadeMs)
-      : Math.max(0,entry.phase - elapsed / fadeOutMs);
+    if (entry.active) return Math.min(1,entry.phase + elapsed / fadeMs);
+    const t = Math.min(1,elapsed / entry.releaseMs);
+    return entry.phase * (1 - t * t * (3 - 2 * t));
   }
-  function aimGlyph(entry,active,now) {
+  function aimGlyph(entry,active,now,releaseMs = fadeOutMs) {
     if (entry.active === active) return;
     entry.phase = sample(entry,now);
     entry.changed = now;
     entry.active = active;
+    if (!active) entry.releaseMs = releaseMs;
   }
   let rendered = names.map(() => []);
   function render(now) {
@@ -933,7 +935,7 @@ function mountLocalTextHover() {
     frame = 0;
     point = undefined;
     const now = performance.now();
-    for (const entry of glyphs.values()) aimGlyph(entry,false,now);
+    for (const entry of glyphs.values()) aimGlyph(entry,false,now,leaveMs);
     if (depthFrame) cancelAnimationFrame(depthFrame);
     depthFrame = 0;
     directionAnchor = undefined;
