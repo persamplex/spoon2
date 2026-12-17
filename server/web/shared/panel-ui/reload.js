@@ -868,8 +868,33 @@ function mountLocalTextHover() {
   const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
   const letters = /[\p{L}\p{N}]/u;
   const controls = 'input, textarea, select, [contenteditable]:not([contenteditable="false" i])';
-  let frame = 0, point;
+  let frame = 0, point, depthFrame = 0, lastDepthTime = 0;
+  let depthX = .7, depthY = .7, aimX = .7, aimY = .7;
+  function steerDepth(now) {
+    depthFrame = 0;
+    const blend = 1 - Math.exp(-Math.max(1,now - lastDepthTime) / 42);
+    lastDepthTime = now;
+    const settled = Math.hypot(aimX - depthX, aimY - depthY) < .02;
+    depthX = settled ? aimX : depthX + (aimX - depthX) * blend;
+    depthY = settled ? aimY : depthY + (aimY - depthY) * blend;
+    const style = document.documentElement.style;
+    style.setProperty("--spoon-depth-x",depthX.toFixed(3));
+    style.setProperty("--spoon-depth-y",depthY.toFixed(3));
+    if (!settled) depthFrame = requestAnimationFrame(steerDepth);
+  }
+  function aimDepth(dx,dy) {
+    const length = Math.hypot(dx,dy);
+    if (reducedMotion.matches || length < 1) return;
+    aimX = dx / length;
+    aimY = dy / length;
+    if (!depthFrame) {
+      lastDepthTime = performance.now();
+      depthFrame = requestAnimationFrame(steerDepth);
+    }
+  }
   function clear() {
+    if (depthFrame) cancelAnimationFrame(depthFrame);
+    depthFrame = 0;
     point = undefined;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
@@ -880,7 +905,7 @@ function mountLocalTextHover() {
   function paint() {
     frame = 0;
     if (!point) return;
-    const {x,y,target} = point;
+    const {x,y,target,dx,dy} = point;
     const caret = document.caretPositionFromPoint?.(x,y) ?? document.caretRangeFromPoint?.(x,y);
     const node = caret?.offsetNode ?? caret?.startContainer;
     const offset = caret?.offset ?? caret?.startOffset;
@@ -903,6 +928,7 @@ function mountLocalTextHover() {
       return match && x >= match.rect.left && x <= match.rect.right;
     });
     if (!candidate) return clear();
+    aimDepth(dx,dy);
 
     const local = [segmentAt(candidate.index - 1), candidate,
       segmentAt(candidate.index + candidate.segment.length)]
@@ -920,7 +946,9 @@ function mountLocalTextHover() {
   document.addEventListener("pointermove", e => {
     if (e.pointerType !== "mouse" || e.buttons || !(e.target instanceof Element) ||
         e.target.closest(controls)) return clear();
-    point = {x:e.clientX,y:e.clientY,target:e.target};
+    const dx = point ? e.clientX - point.x : (e.movementX || 0);
+    const dy = point ? e.clientY - point.y : (e.movementY || 0);
+    point = {x:e.clientX,y:e.clientY,target:e.target,dx,dy};
     if (!frame) frame = requestAnimationFrame(paint);
   }, {passive:true});
   document.addEventListener("pointerdown",clear,{passive:true});
