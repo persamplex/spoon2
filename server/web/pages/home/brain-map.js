@@ -8,7 +8,8 @@ const svg=(tag,attrs,parent,text)=>{
 
 function layout(nodes,edges,w,h){
   const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
-  for(let i=0;i<130;i++){
+  const iterations=Math.min(80,Math.max(16,Math.floor(4600/Math.max(1,nodes.length))));
+  for(let i=0;i<iterations;i++){
     for(const n of nodes){
       n.dx=(w/2-n.x)*.028;n.dy=(h/2-n.y)*.035;
     }
@@ -17,7 +18,8 @@ function layout(nodes,edges,w,h){
       const f=force(d)/d;
       a.dx+=dx*f;a.dy+=dy*f;b.dx-=dx*f;b.dy-=dy*f;
     }
-    for(const [i,a] of nodes.entries())for(const b of nodes.slice(0,i)){
+    for(const [i,a] of nodes.entries())for(let j=0;j<i;j++){
+      const b=nodes[j];
       push(a,b,d=>-Math.min(18,5300/(d*d)));
       if(Math.abs(a.x-b.x)<95&&Math.abs(a.y-b.y)<46){
         const off=(a.y>b.y?1:-1)*(46-Math.abs(a.y-b.y))*.33;
@@ -33,12 +35,12 @@ function layout(nodes,edges,w,h){
 
 // Replay is paced by elapsed wall time, so delayed frames never add delay per edge.
 function replayPace(count){
-  const first=55, settle=650, cap=10000, frameMargin=150;
-  const step=Math.min(365,(cap-first-settle-frameMargin)/Math.max(1,count-1));
-  return {first,step,settle,draw:Math.min(250,Math.max(32,step*.82))};
+  const first=55, cap=10000, frameMargin=240;
+  const step=Math.min(365,(cap-first-frameMargin)/Math.max(1,count-1));
+  return {first,step,draw:Math.min(135,Math.max(45,step*.65))};
 }
 
-export function charts(body,lab,make,selected,remember,motion={live:false}){
+export function charts(body,lab,make,selected,remember){
   const wrap=make("section",null,"br-sky");
   const stage=make("div",null,"br-stage");
   const bar=make("div",null,"br-graphbar");
@@ -84,8 +86,7 @@ export function charts(body,lab,make,selected,remember,motion={live:false}){
   const order=new Map(ordered.map((e,i)=>[e,i]));
   const pace=replayPace(edges.length);
   let replayStart=0,resumeIndex=0;
-  let frame=0;
-  const activeNodes=new Set();
+  let finishTimer;
   let view={x:0,y:0,s:1},hover=null,index=edges.length,current=null,playing=false,timer,drag,suppressClick=false;
   selected=nodeById.has(selected)?selected:null;
   function geometry(){
@@ -170,9 +171,6 @@ export function charts(body,lab,make,selected,remember,motion={live:false}){
   };
   function end(e){
     if(drag?.id!==e.pointerId)return;
-    if(drag.moved&&drag.node&&drift.has(drag.node)){
-      const a=drift.get(drag.node);a.x+=drag.node.x-a.lastX;a.y+=drag.node.y-a.lastY;
-    }
     suppressClick=drag.moved;drag=null;stage.classList.remove("br-grabbing");
     if(suppressClick)setTimeout(()=>{suppressClick=false;},0);
   }
@@ -185,128 +183,28 @@ export function charts(body,lab,make,selected,remember,motion={live:false}){
     }else if(["+","=","-"].includes(e.key)){e.preventDefault();zoom(e.key==="-"?.8:1.25);}
     else if(e.key==="Escape"){selected=null;remember(null);hover=null;current=null;refresh();}
   };
-  const play=btn("▶︎","Play graph",()=>{if(playing){pause();cancelAnimationFrame(frame);frame=0;refresh();}else start();});
+  const play=btn("▶︎","Play graph",()=>{if(playing){pause();refresh();}else start();});
   function pause(){
     clearTimeout(timer);playing=false;
     play.textContent="▶︎";play.title="Play graph";play.setAttribute("aria-label","Play graph");
   }
+  // Reveal fixed connections with one small animation per batch. Do not
+  // redraw geometry or run a physics loop while playing or resting.
   function animateEdge(e){
     if(reduced.matches||!e)return;
-    for(const n of [e.a,e.b])n.el.querySelector(".br-point").animate([{opacity:.25},{opacity:1}],{duration:pace.draw});
-    if(e.similar){e.el.animate([{opacity:0},{opacity:1}],{duration:pace.draw});return;}
-    e.el.setAttribute("pathLength",1);
-    e.el.animate([{strokeDasharray:"1 1",strokeDashoffset:1},{strokeDasharray:"1 1",strokeDashoffset:0}],{duration:pace.draw});
+    e.el.animate([{opacity:.15},{opacity:1}],{duration:pace.draw,easing:"ease-out"});
   }
   const homes=new Map(nodes.map(n=>[n,{x:n.x,y:n.y}]));
   function resetMotion(){
-    cancelAnimationFrame(frame);frame=0;activeNodes.clear();stopDrift();
-    for(const n of nodes)Object.assign(n,homes.get(n),{vx:0,vy:0});
+    clearTimeout(finishTimer);
+    for(const n of nodes)Object.assign(n,homes.get(n));
+    geometry();
     for(const a of graph.getAnimations({subtree:true}))a.cancel();
   }
-  function join(batch,step){
-    for(const [offset,e] of batch.entries()){
-      const attached=activeNodes.has(e.a)?e.a:activeNodes.has(e.b)?e.b:null;
-      const angle=(step-batch.length+offset+1)*2.399963;
-      const center=attached||{x:w/2,y:h/2};
-      const origin={x:center.x,y:center.y};
-      for(const [i,n] of [e.a,e.b].entries()){
-        if(activeNodes.has(n))continue;
-        activeNodes.add(n);
-        const distance=attached?Math.min(170,w*.34):Math.min(115,w*.27);
-        const direction=attached||i?1:-1;
-        Object.assign(n,reduced.matches?homes.get(n):{
-          x:Math.max(28,Math.min(w-28,origin.x+Math.cos(angle)*distance*direction)),
-          y:Math.max(36,Math.min(h-36,origin.y+Math.sin(angle)*distance*direction))
-        },{vx:0,vy:0});
-      }
-    }
-    cancelAnimationFrame(frame);frame=0;
-    if(reduced.matches)return;
-    const visible=[...activeNodes],springs=ordered.slice(0,step);
-    const settleBy=performance.now()+pace.settle;
-    let then=performance.now(),carry=0;
-    function advance(now){
-      if(!stage.isConnected||reduced.matches){frame=0;return;}
-      carry+=Math.min(50, Math.max(0,now-then));then=now;
-      while(carry>=16){
-        carry-=16;
-        for(const n of visible){
-          const home=homes.get(n);
-          n.vx+=(home.x-n.x)*.005;
-          n.vy+=(home.y-n.y)*.005;
-        }
-        for(const [i,a] of visible.entries())for(let j=0;j<i;j++){
-          const b=visible[j],dx=b.x-a.x||.01,dy=b.y-a.y,d=Math.max(2,Math.hypot(dx,dy));
-          const f=Math.min(5,2800/(d*d))/d;
-          a.vx-=dx*f;a.vy-=dy*f;b.vx+=dx*f;b.vy+=dy*f;
-        }
-        for(const {a,b,similar} of springs){
-          const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(1,Math.hypot(dx,dy));
-          const f=(d-Math.min(w*.23,104))*(similar?.013:.037)/d;
-          a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f;
-        }
-        for(const n of visible){
-          if(drag?.node===n){n.vx=n.vy=0;continue;}
-          n.vx*=.83;n.vy*=.83;
-          n.x=Math.max(28,Math.min(w-28,n.x+n.vx));
-          n.y=Math.max(36,Math.min(h-36,n.y+n.vy));
-        }
-      }
-      geometry();
-      frame=now<settleBy?requestAnimationFrame(advance):0;
-      if(!frame&&index===edges.length&&motion.live){current=null;refresh();startDrift();}
-    }
-    frame=requestAnimationFrame(advance);
-  }
-  // After replay, float a few pixels around the settled graph. No force solver
-  // runs in this state; stop drawing when the graph is offscreen.
-  const drift=new Map();
-  let floatFrame=0,lastFloat=0,floatTime=0,onscreen=false;
-  const canFloat=()=>onscreen&&!document.hidden&&!reduced.matches&&motion.live&&drift.size>0;
-  function scheduleDrift(){
-    if(!floatFrame&&canFloat())floatFrame=requestAnimationFrame(float);
-  }
-  function stopFloatFrame(){
-    cancelAnimationFrame(floatFrame);floatFrame=0;lastFloat=0;
-  }
-  function stopDrift(){
-    stopFloatFrame();drift.clear();floatTime=0;
-  }
-  function float(now){
-    floatFrame=0;
-    if(!stage.isConnected||!canFloat()){lastFloat=0;return;}
-    if(!lastFloat)lastFloat=now-34;
-    if(now-lastFloat>=33){
-      const dt=Math.min(45,now-lastFloat);lastFloat=now;
-      if(!hover&&!drag){
-        floatTime+=dt;
-        const fade=Math.min(1,floatTime/850);
-        for(const [n,a] of drift){
-          n.x=a.lastX=a.x+fade*(Math.sin(floatTime/a.period+a.phase)-Math.sin(a.phase))*3.5;
-          n.y=a.lastY=a.y+fade*(Math.cos(floatTime/(a.period*1.25)+a.phase)-Math.cos(a.phase))*2.8;
-        }
-        geometry();
-      }
-    }
-    scheduleDrift();
-  }
-  function startDrift(){
-    if(!edges.length)return;
-    for(const [i,n] of nodes.entries())drift.set(n,{x:n.x,y:n.y,lastX:n.x,lastY:n.y,phase:i*2.399963,period:440+i%7*39});
-    scheduleDrift();
-  }
-  const observer=new IntersectionObserver(([entry])=>{
-    onscreen=entry.isIntersecting;
-    if(!onscreen)stopFloatFrame();else scheduleDrift();
-  });
-  const visibility=()=>{if(canFloat())scheduleDrift();else stopFloatFrame();};
-  observer.observe(stage);
-  document.addEventListener("visibilitychange",visibility);
-  reduced.addEventListener("change",visibility);
   function dispose(){
-    pause();resetMotion();observer.disconnect();
-    document.removeEventListener("visibilitychange",visibility);
-    reduced.removeEventListener("change",visibility);
+    pause();
+    clearTimeout(finishTimer);
+    for(const a of graph.getAnimations({subtree:true}))a.cancel();
   }
   function tick(){
     if(!stage.isConnected||!playing)return;
@@ -316,24 +214,22 @@ export function charts(body,lab,make,selected,remember,motion={live:false}){
     if(batch.length){
       index=due;
       current=batch.at(-1);
-      join(batch,index);
       if(index>=edges.length){
-        motion.live=true;
         pause();
         if(reduced.matches)current=null;
+        else finishTimer=setTimeout(()=>{if(stage.isConnected){current=null;refresh();}},pace.draw);
       }
-      geometry();refresh();
-      if(batch.length<=12)for(const edge of batch)animateEdge(edge);
-      else animateEdge(current);
+      refresh();
+      animateEdge(current);
     }
     if(playing){
       const nextAt=replayStart+(index-resumeIndex)*pace.step;
-      timer=setTimeout(tick,Math.max(1,nextAt-performance.now()));
+      timer=setTimeout(tick,Math.max(33,nextAt-performance.now()));
     }
   }
   function start(){
     if(!edges.length)return;
-    if(index===edges.length){index=0;motion.live=false;resetMotion();}
+    if(index===edges.length){index=0;resetMotion();}
     selected=null;remember(null);hover=null;current=null;
     for(const a of graph.getAnimations({subtree:true}))a.cancel();
     playing=true;play.textContent="Ⅱ";play.title="Pause graph";play.setAttribute("aria-label","Pause graph");
@@ -352,7 +248,6 @@ export function charts(body,lab,make,selected,remember,motion={live:false}){
     }));
   stage.append(controls,play,empty);
   refresh();
-  if(motion.live)startDrift();
   const sums=lab.hours.reduce(([a,b],[x,y])=>[a+x,b+y],[0,0]);
   const head=make("div",null,"br-caption");
   head.append(make("strong","Last 24 hours"),make("span",sums[0]+" attempts · "+sums[1]+" new examples"));
