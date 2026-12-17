@@ -1171,3 +1171,62 @@ function mountApiGuideBar() {
   observer.observe(app,{childList:true,subtree:true});
 }
 mountApiGuideBar();
+
+
+/* Arrange the existing overview without changing the graph or its data. */
+function mountBrainOverviewLayout() {
+  const app = document.querySelector("#app-view");
+  if (!app) return;
+  function connect() {
+    const body = app.querySelector("#brain > [data-body]");
+    if (!body) return false;
+    let reportOpen = false;
+    function arrange() {
+      const graph = body.querySelector(":scope > .br-sky");
+      if (!graph) return;
+      if (graph !== body.firstElementChild) body.insertBefore(graph,body.firstElementChild);
+      const graphTitle = graph.querySelector(".br-graphbar strong");
+      if (graphTitle?.textContent === "Graph view") graphTitle.textContent = "Knowledge map";
+      const legend = graph.querySelector(":scope > .br-map-key");
+      if (legend && !graph.querySelector(".spoon-brain-map-help")) {
+        const help = document.createElement("small");
+        help.className = "spoon-brain-map-help";
+        help.textContent = "This map shows recorded connections. Play replays them; it does not start a new learning run.";
+        legend.after(help);
+      }
+      const stats = body.querySelector(":scope > .br-stats");
+      if (stats && !body.querySelector(":scope > .spoon-brain-summary-title")) {
+        const title = document.createElement("h3");
+        title.className = "spoon-brain-summary-title";
+        title.textContent = "Summary";
+        stats.before(title);
+        const names = new Map([
+          ["Interactions","Recorded interactions"],["With context","Used prior context"],
+          ["Indexed vectors","Search index entries"],["Avg. lookup","Avg. memory lookup"]
+        ]);
+        for (const label of stats.querySelectorAll("small")) {
+          if (names.has(label.textContent)) label.textContent = names.get(label.textContent);
+        }
+      }
+      const report = [...body.querySelectorAll(":scope > .br-routing")].find(section =>
+        section.querySelector("h3")?.textContent.includes("Last 24 hours"));
+      if (report) {
+        const details = document.createElement("details"), summary = document.createElement("summary");
+        details.className = "spoon-brain-detail";
+        details.open = reportOpen;
+        summary.textContent = "Detailed metrics";
+        details.append(summary);
+        report.before(details);
+        details.append(report);
+        details.addEventListener("toggle",() => { if (details.isConnected) reportOpen = details.open; });
+      }
+    }
+    new MutationObserver(arrange).observe(body,{childList:true});
+    arrange();
+    return true;
+  }
+  if (connect()) return;
+  const observer = new MutationObserver(() => { if (connect()) observer.disconnect(); });
+  observer.observe(app,{childList:true,subtree:true});
+}
+mountBrainOverviewLayout();
