@@ -1089,26 +1089,78 @@ function mountApiExampleColors() {
 mountApiExampleColors();
 
 
-/* Keep the API-owned model list inside a native in-page disclosure. */
-function mountApiModelsDisclosure() {
+
+/* Present the four existing API guide sections as one in-page menu bar. */
+function mountApiGuideBar() {
   const app = document.querySelector("#app-view");
   if (!app) return;
   function connect() {
     const api = app.querySelector("#api");
-    const list = api?.querySelector(":scope > [data-models]");
+    if (!api) return false;
+    const list = api.querySelector(":scope > [data-models]");
     const heading = list?.previousElementSibling;
     if (!heading?.matches("h2") || heading.textContent.trim() !== "Models") return false;
-    const details = document.createElement("details");
-    const summary = document.createElement("summary");
-    details.className = "spoon-models-details";
-    summary.textContent = heading.textContent;
-    api.insertBefore(details,heading);
-    details.append(summary,list);
+    const disclosures = [...api.querySelectorAll(":scope > details")];
+    const labels = ["Models","Python example","Endpoints and limits","Legacy operator WebSocket"];
+    const sources = labels.slice(1).map(label => disclosures.find(
+      details => details.querySelector(":scope > summary")?.textContent.trim() === label));
+    if (sources.some(source => !source)) return false;
+    const bar = document.createElement("div"), panels = document.createElement("div");
+    bar.className = "spoon-api-guide-bar";
+    panels.className = "spoon-api-guide-panels";
+    bar.setAttribute("role","group");
+    bar.setAttribute("aria-label","API guide options");
+    api.insertBefore(bar,heading);
+    api.insertBefore(panels,heading);
+    const buttons = [], views = [];
+    let active = -1;
+    function select(index) {
+      active = active === index ? -1 : index;
+      buttons.forEach((button,i) => {
+        button.setAttribute("aria-expanded",String(i === active));
+        views[i].hidden = i !== active;
+      });
+    }
+    for (const [i,label] of labels.entries()) {
+      const button = document.createElement("button"), view = document.createElement("section");
+      button.type = "button";
+      button.textContent = label;
+      button.id = "spoon-api-guide-button-" + i;
+      view.id = "spoon-api-guide-panel-" + i;
+      view.className = "spoon-api-guide-panel";
+      view.hidden = true;
+      view.setAttribute("aria-labelledby",button.id);
+      button.setAttribute("aria-controls",view.id);
+      button.setAttribute("aria-expanded","false");
+      button.addEventListener("click",() => select(i));
+      buttons.push(button);
+      views.push(view);
+      bar.append(button);
+      panels.append(view);
+      if (i === 0) view.append(list);
+      else {
+        const source = sources[i-1];
+        view.append(...[...source.children].filter(child => !child.matches("summary")));
+        source.remove();
+      }
+    }
     heading.remove();
+    bar.addEventListener("keydown",event => {
+      const i = buttons.indexOf(event.target);
+      if (i < 0 || !["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+      const rtl = getComputedStyle(bar).direction === "rtl";
+      const step = (event.key === "ArrowRight" ? 1 : -1) * (rtl ? -1 : 1);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length-1 :
+        (i + step + buttons.length) % buttons.length;
+      event.preventDefault();
+      buttons[next].focus();
+    });
+    new MutationObserver(() => { if (api.hidden && active >= 0) select(active); })
+      .observe(api,{attributes:true,attributeFilter:["hidden"]});
     return true;
   }
   if (connect()) return;
   const observer = new MutationObserver(() => { if (connect()) observer.disconnect(); });
   observer.observe(app,{childList:true,subtree:true});
 }
-mountApiModelsDisclosure();
+mountApiGuideBar();

@@ -1505,3 +1505,58 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   color: color-mix(in srgb,var(--ink) 64%,transparent);
   opacity: 1;
 }
+
+/* API guide menu: one bar, one content region at a time. */
+#api > .spoon-api-guide-bar {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: .35rem;
+  padding: .3rem;
+  border: 1px solid var(--rim);
+  border-radius: .82rem;
+  background: var(--card);
+}
+#api > .spoon-api-guide-bar > button {
+  justify-self: stretch;
+  min-block-size: 2.45rem;
+  min-inline-size: 0;
+  padding: .45rem .55rem;
+  border: 1px solid transparent;
+  border-radius: .58rem;
+  background: transparent;
+  color: var(--ink);
+  font-size: inherit;
+  line-height: 1.25;
+  white-space: normal;
+}
+#api > .spoon-api-guide-bar > button:hover,
+#api > .spoon-api-guide-bar > button[aria-expanded="true"] {
+  border-color: color-mix(in srgb,var(--accent) 45%,var(--rim));
+  background: var(--panel-field-active,var(--card));
+}
+#api > .spoon-api-guide-bar > button[aria-expanded="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#api > .spoon-api-guide-panels:not(:has(> :not([hidden]))),
+#api .spoon-api-guide-panel[hidden] { display: none; }
+#api .spoon-api-guide-panel:not([hidden]) {
+  display: grid;
+  min-inline-size: 0;
+  gap: .65rem;
+  padding: .8rem;
+  border: 1px solid var(--rim);
+  border-radius: .8rem;
+  background: var(--card);
+}
+#api .spoon-api-guide-panel .api-row:first-child { border-block-start: 0; }
+@media (max-width: 46rem) {
+  #api > .spoon-api-guide-bar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #api .spoon-api-guide-panel:not([hidden]) { animation: spoon-api-guide-open 150ms ease-out both; }
+}
+@keyframes spoon-api-guide-open {
+  from { opacity: .76; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
