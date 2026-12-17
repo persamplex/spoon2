@@ -1072,3 +1072,8 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   #device-detail .device-boxes > li:hover { scale: 1.02; }
   #device-detail .device-boxes > li:hover .website-icon { scale: 1.09; }
 }
+
+/* Breadcrumb hover keeps its text color, without a filled card behind it. */
+.masthead .crumbs > button:hover:not(:disabled) {
+  background-color: transparent;
+}
