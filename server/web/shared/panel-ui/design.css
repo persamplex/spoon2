@@ -1019,3 +1019,15 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   #device-detail #website-count { transition: box-shadow .22s ease, border-color .22s ease, scale .22s ease; }
   #device-detail #website-count:hover { scale: 1.06; }
 }
+
+
+/* Read-only page text keeps the arrow; preserve typing and control cursors. */
+:where(body) { cursor: default; }
+:where(:any-link) { cursor: pointer; }
+:where(
+  textarea:not(:disabled),
+  input:not(:disabled):is(:not([type]), [type="text" i], [type="search" i],
+    [type="email" i], [type="password" i], [type="tel" i],
+    [type="url" i], [type="number" i]),
+  [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i]
+) { cursor: text; }
