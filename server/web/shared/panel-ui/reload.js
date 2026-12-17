@@ -1061,6 +1061,8 @@ function mountApiExampleColors() {
   function connect() {
     const sample = app.querySelector("#api pre[data-example]");
     if (!sample) return false;
+    // Start collapsed once; native disclosure still handles later clicks.
+    if (sample.parentElement?.matches("details")) sample.parentElement.open = false;
     let last;
     function paint() {
       const source = sample.textContent;
