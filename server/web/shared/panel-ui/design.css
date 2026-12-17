@@ -1347,3 +1347,36 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   background: var(--card);
   padding: .65rem .85rem;
 }
+
+/* Compact the four documentation disclosures without shrinking their tap area. */
+#api > details:has(> [data-models]) { --guide-hue: #77aafa; }
+#api > details:has(> [data-example]) { --guide-hue: #b6a2f6; }
+#api > details:has(+ details > [data-legacy]) { --guide-hue: #70c4b8; }
+#api > details:has(> [data-legacy]) { --guide-hue: #e3b476; }
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) {
+  --guide-tone: color-mix(in srgb,var(--guide-hue) 65%,var(--accent));
+  padding: 0;
+  border-radius: .72rem;
+  border-color: color-mix(in srgb,var(--guide-tone) 30%,var(--rim));
+  background: linear-gradient(105deg,color-mix(in srgb,var(--guide-tone) 12%,var(--surface)),var(--surface) 72%);
+}
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > summary {
+  box-sizing: border-box;
+  min-block-size: 2.6rem;
+  padding: .62rem .82rem;
+  border-radius: inherit;
+  color: var(--ink);
+  font-size: .88rem;
+  line-height: 1.4;
+}
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > summary::marker {
+  color: color-mix(in srgb,var(--guide-tone) 62%,var(--ink));
+}
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])):is([open],:hover) {
+  border-color: color-mix(in srgb,var(--guide-tone) 58%,var(--rim));
+}
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > summary:focus-visible {
+  outline: 2px solid color-mix(in srgb,var(--guide-tone) 68%,var(--ink));
+  outline-offset: -2px;
+}
+#api > details:is(:has(> :is([data-models],[data-example],[data-legacy])), :has(+ details > [data-legacy])) > :not(summary) { margin: .15rem .82rem .72rem; }
