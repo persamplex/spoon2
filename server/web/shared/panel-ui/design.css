@@ -1242,3 +1242,15 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
 @media (prefers-reduced-motion: reduce) {
   .spoon-text-edge[data-active] { animation: none; }
 }
+
+
+/* Do not draw the full SVG focus rectangle around the Brain graph. */
+#brain .br-stage > svg.br-map:focus {
+  outline: none;
+}
+/* Keep a keyboard-focus cue on the graph label, not around the graph. */
+#brain .br-stage:has(> svg.br-map:focus-visible) > .br-graphbar strong {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: .2em;
+}
