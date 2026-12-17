@@ -1330,3 +1330,6 @@ body:has(> #dock[hidden]) #app-view > .page-panel:has(> #unlock[hidden]):has(> #
   background: var(--card);
   padding: .65rem .85rem;
 }
+
+/* Keep the Models list without the duplicate cross-site level summary. */
+#api [data-levels] { display: none; }
